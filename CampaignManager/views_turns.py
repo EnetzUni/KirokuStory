@@ -118,7 +118,7 @@ def turns_context(request, campaign, is_master):
             "c": combatant, "current": g == current, "pc": pc, "mine": mine, "shown": shown,
             # The card: its side of the table, its place in the order, its picture.
             "party": combatant.with_party, "position": i + 1, "next": g == after,
-            "portrait": character.portrait.url if character is not None and character.portrait else "",
+            "portrait": character.portrait if character is not None else "",
             "color": avatar_color(character if character is not None else combatant),
             "can_touch": is_master or mine,
             "kind": gettext_noop("PJ") if pc else (gettext_noop("PNJ") if character else gettext_noop("Enemigo")),

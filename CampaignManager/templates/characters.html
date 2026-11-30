@@ -40,7 +40,7 @@
         {# Each character opens with its portrait (or its initial on its colour) and its name over it. #}
         <article class="tarjeta sin-relleno personaje">
             <a class="retrato" href="{% url 'sheet' campaign.pk c.pk %}" style="background:{{ c|avatar_color }}">
-                {% if c.portrait %}<img src="{{ c.portrait.url }}" alt="" loading="lazy" decoding="async">{% else %}<span class="retrato-inicial" aria-hidden="true">{{ c.name|initial }}</span>{% endif %}
+                {% if c.portrait %}<img src="{{ c.portrait }}" referrerpolicy="no-referrer" alt="" loading="lazy" decoding="async">{% else %}<span class="retrato-inicial" aria-hidden="true">{{ c.name|initial }}</span>{% endif %}
                 <h3 class="retrato-nombre">{{ c.name }}</h3>
                 <span class="nivel">{% translate "Nivel" %} {{ c.level }}</span>
             </a>
@@ -97,7 +97,7 @@
     <div class="tarjeta sin-relleno">
         {% for c in npcs %}
         <div class="fila-tabla">
-            <span class="avatar" style="background:{{ c|avatar_color }}">{% if c.portrait %}<img src="{{ c.portrait.url }}" alt="" loading="lazy">{% else %}{{ c.name|initial }}{% endif %}</span>
+            <span class="avatar" style="background:{{ c|avatar_color }}">{% if c.portrait %}<img src="{{ c.portrait }}" referrerpolicy="no-referrer" alt="" loading="lazy">{% else %}{{ c.name|initial }}{% endif %}</span>
             <span style="flex:1 1 180px"><b>{{ c.name }}</b><br><span class="pequeno atenuado">{% if c.template %}{% translate "Copia de" %} {{ c.template.name }}{% else %}{% translate "Plantilla" %}{% endif %}</span></span>
             <span class="pequeno">{% translate "Vida" %} <b>{{ c.temp_hp }}/{{ c.hp }}</b> · AP <b>{{ c.temp_ap }}</b></span>
             <a class="btn btn-pequeno" href="{% url 'sheet' campaign.pk c.pk %}">{% translate "Ficha" %}</a>

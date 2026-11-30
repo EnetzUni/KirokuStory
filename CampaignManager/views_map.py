@@ -144,7 +144,7 @@ def map_new(request, campaign):
 def map_edit(request, campaign, map_id):
     master_only(request)
     map_ = get_object_or_404(Map, pk=map_id, campaign=campaign)
-    form = MapForm(request.POST, request.FILES, instance=map_, campaign=campaign)
+    form = MapForm(request.POST, instance=map_, campaign=campaign)
     if form.is_valid():
         form.save()
         return respond(request, redirect_to=_map_url(campaign, map_.pk), msg="Mapa guardado.")

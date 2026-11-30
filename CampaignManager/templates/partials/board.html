@@ -1,4 +1,4 @@
-{% load i18n l10n %}
+{% load i18n l10n almacen %}
 <div id="pizarra" class="pila-s" style="gap:12px">
     {% if mode %}
     <div class="aviso" role="status" style="flex-direction:row;flex-wrap:wrap;justify-content:space-between;align-items:center">
@@ -26,7 +26,7 @@
                     {% if item.locked %}
                     <strong>???</strong><span>{% translate "Pista clasificada. El máster la revelará cuando toque." %}</span>
                     {% elif item.person %}
-                    <span class="foto">{% if item.card.image %}<img src="{{ item.card.image.url }}" alt="" loading="lazy" draggable="false">{% else %}<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4.5"></circle><path d="M3 23c0-5.5 4-9 9-9s9 3.5 9 9z"></path></svg>{% endif %}</span>
+                    <span class="foto">{% if item.card.image %}<img src="{{ item.card.image }}" referrerpolicy="no-referrer" alt="" loading="lazy" draggable="false">{% else %}<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4.5"></circle><path d="M3 23c0-5.5 4-9 9-9s9 3.5 9 9z"></path></svg>{% endif %}</span>
                     <strong>{{ item.card.title }}</strong>{% if item.card.text %}<span>{{ item.card.text }}</span>{% endif %}
                     {% if item.crossed %}<span class="tachon" aria-hidden="true"></span><span class="sr-only">{% translate "(tachada con una cruz roja)" %}</span>{% endif %}
                     {% else %}
@@ -78,11 +78,11 @@
                 <div class="pila-s" style="border-top:1px solid var(--line);padding-top:8px;gap:8px">
                     <form method="post" action="{% url 'diary_card_action' campaign.pk detail.card.pk %}" data-ajax data-target="#pizarra" class="en-linea">{% csrf_token %}
                         <button type="submit" name="accion" value="tachar" class="btn{% if not detail.card.crossed %} btn-peligro{% endif %}">{% if detail.card.crossed %}{% translate "Quitar la cruz" %}{% else %}✕ {% translate "Tachar con una cruz roja" %}{% endif %}</button></form>
-                    <form method="post" action="{% url 'diary_card_action' campaign.pk detail.card.pk %}" enctype="multipart/form-data" data-ajax data-target="#pizarra" class="fila-s">{% csrf_token %}
+                    <form method="post" action="{% url 'diary_card_action' campaign.pk detail.card.pk %}" data-ajax data-target="#pizarra" class="fila-s">{% csrf_token %}
                         <input type="hidden" name="accion" value="foto">
-                        <label class="campo" style="flex:1">{% if detail.card.image %}{% translate "Cambiar la foto" %}{% else %}{% translate "Poner una foto" %}{% endif %}
-                            <input type="file" name="foto" accept="image/*" required></label>
-                        <button type="submit" class="btn">{% translate "Subir" %}</button>
+                        {% if detail.card.image %}{% translate "Cambiar la foto" as photo_label %}{% else %}{% translate "Poner una foto" as photo_label %}{% endif %}
+                        {% selector_imagen "foto" detail.card.image id="nota-foto" vista=False enlace=False quitar=False autoenviar=True etiqueta=photo_label %}
+                        <button type="submit" class="btn sin-js">{% translate "Subir" %}</button>
                     </form>
                     {% if detail.card.image %}
                     <form method="post" action="{% url 'diary_card_action' campaign.pk detail.card.pk %}" data-ajax data-target="#pizarra" class="en-linea">{% csrf_token %}
@@ -117,7 +117,7 @@
                 {% endif %}
             </div>
 
-            <form method="post" action="{% url 'diary_card_add' campaign.pk %}" enctype="multipart/form-data" class="tarjeta compacta" data-ajax data-target="#pizarra" data-en-vista=".corcho-marco[data-zoom]">
+            <form method="post" action="{% url 'diary_card_add' campaign.pk %}" class="tarjeta compacta" data-ajax data-target="#pizarra" data-en-vista=".corcho-marco[data-zoom]">
                 {% csrf_token %}
                 {# Filled by mesa.js with the middle of what the board window shows, so the note appears in view. #}
                 <input type="hidden" name="x" value=""><input type="hidden" name="y" value="">
@@ -128,7 +128,7 @@
                 </div>
                 <div class="campo"><label for="bn-titulo">{% translate "Título" %}</label><input id="bn-titulo" class="entrada" type="text" name="title" required maxlength="120"></div>
                 <div class="campo"><label for="bn-texto">{% translate "Texto" %}</label><textarea id="bn-texto" class="entrada" name="text" rows="3"></textarea></div>
-                <div class="campo" data-solo-persona><label for="bn-foto">{% translate "Foto (solo personas, opcional)" %}</label><input id="bn-foto" type="file" name="image" accept="image/*"></div>
+                <div class="campo" data-solo-persona><label for="bn-foto">{% translate "Foto (solo personas, opcional)" %}</label>{% selector_imagen "image" "" id="bn-foto" %}</div>
                 {% if is_master %}<label class="casilla"><input type="checkbox" name="classified"> {% translate "Clasificada: los jugadores la verán oculta hasta que la reveles" %}</label>{% endif %}
                 <button type="submit" class="btn btn-principal">{% translate "Clavar en la pizarra" %}</button>
             </form>

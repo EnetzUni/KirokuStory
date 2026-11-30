@@ -5,7 +5,6 @@ import secrets
 from urllib.parse import urlencode
 
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.forms import ImageField
 from django.db import transaction
 from django.db.models import Max, Prefetch
 from django.http import Http404, JsonResponse
@@ -15,6 +14,8 @@ from django.urls import reverse
 from django.views.decorators.http import require_POST
 from django.views.generic import CreateView, RedirectView, TemplateView, UpdateView
 from django.utils.translation import gettext_noop
+
+from almacen.fields import ImagenURLFormField
 
 from .ajax import is_ajax, respond
 from .forms import BoardCardForm, EventForm, ObjectiveFormSet, PostForm, QuestForm, SceneForm, SessionForm
@@ -364,9 +365,9 @@ def _board_response(request, campaign, msg="", error=False, selected=None, mode=
 @campaign_member
 def card_add(request, campaign):
     visible_pages = Page.objects.visible_for(request.user, campaign)
-    form = BoardCardForm(request.POST, request.FILES, campaign=campaign, is_master=request.is_master, visible_pages=visible_pages)
+    form = BoardCardForm(request.POST, campaign=campaign, is_master=request.is_master, visible_pages=visible_pages)
     if not form.is_valid():
-        msg = "La foto tiene que ser una imagen (JPG, PNG o WebP)." if "image" in form.errors else "La nota necesita un título."
+        msg = "La foto tiene que ser una imagen subida o el enlace de una (https://…)." if "image" in form.errors else "La nota necesita un título."
         return _board_response(request, campaign, msg, error=True)
     card = form.save(commit=False)
     # Where the board window was looking (sent by mesa.js); otherwise near the middle of the board.
@@ -416,9 +417,9 @@ def card_action(request, campaign, pk):
             card.save(update_fields=["image"])
             return _board_response(request, campaign, "Foto quitada.", selected=card.pk)
         try:
-            card.image = ImageField().clean(request.FILES.get("foto"))
+            card.image = ImagenURLFormField().clean(request.POST.get("foto", ""))
         except ValidationError:
-            return _board_response(request, campaign, "Sube una imagen (JPG, PNG o WebP).", error=True, selected=card.pk)
+            return _board_response(request, campaign, "Sube una foto o pega su enlace (https://…).", error=True, selected=card.pk)
         card.save(update_fields=["image"])
         return _board_response(request, campaign, "Foto cambiada.", selected=card.pk)
     if action == "unir":

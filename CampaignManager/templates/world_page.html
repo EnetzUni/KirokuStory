@@ -31,7 +31,7 @@
         {% endif %}
     </article>
     <aside class="tarjeta sin-relleno" style="flex:1 1 270px;min-width:0">
-        <div class="ficha-pagina cat-{{ page.category }}" style="height:170px;font-size:64px">{% if page.image %}<img src="{{ page.image.url }}" alt="{{ page.title }}">{% else %}{{ page.title|initial }}{% endif %}</div>
+        <div class="ficha-pagina cat-{{ page.category }}" style="height:170px;font-size:64px">{% if page.image %}<img src="{{ page.image }}" referrerpolicy="no-referrer" alt="{{ page.title }}">{% else %}{{ page.title|initial }}{% endif %}</div>
         <div class="pila-s" style="padding:14px 16px;gap:10px">
             <b style="font-size:19px;text-align:center">{{ page.title }}</b>
             {% if page.location and location_visible %}
@@ -44,7 +44,7 @@
                 <h2 class="rotulo">{% translate "Fichas" %}</h2>
                 {% for s in sheets %}
                 <a class="ficha-mini" href="{{ s.url }}">
-                    <span class="avatar" style="background:{{ s.character|avatar_color }}">{% if s.character.portrait %}<img src="{{ s.character.portrait.url }}" alt="">{% else %}{{ s.character.name|initial }}{% endif %}</span>
+                    <span class="avatar" style="background:{{ s.character|avatar_color }}">{% if s.character.portrait %}<img src="{{ s.character.portrait }}" referrerpolicy="no-referrer" alt="">{% else %}{{ s.character.name|initial }}{% endif %}</span>
                     <span class="ficha-mini-datos"><b>{{ s.character.name }}</b>
                         <span class="pequeno atenuado">{% if s.character.is_npc %}{% translate "PNJ" %}{% else %}{% translate "PJ" %}{% endif %} · {{ s.character.char_class.name }} · {% translate "nivel" %} {{ s.character.level }}</span>
                         <span class="pequeno">{% translate "PV" %} {{ s.character.hp }} · {% translate "CA" %} {{ s.character.ac }} · AP {{ s.max_ap }}</span></span>

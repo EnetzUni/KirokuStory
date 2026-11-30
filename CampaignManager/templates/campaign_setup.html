@@ -20,7 +20,7 @@
         {% endfor %}
     </ol>
 
-    <form id="asistente" method="post" enctype="multipart/form-data" class="tarjeta pila" novalidate
+    <form id="asistente" method="post" class="tarjeta pila" novalidate
           action="{% if campaign %}{% url 'campaign_setup' campaign.pk %}{% else %}{% url 'campaign_new' %}{% endif %}">
         {% csrf_token %}<input type="hidden" name="paso" value="{{ step }}">
         <div class="pila-s">
@@ -138,5 +138,7 @@
             {% if campaign and step > 0 %}<button class="btn" name="ir" value="atras">← {% translate "Atrás" %}</button>{% endif %}
         </div>
     </form>
+    {# Only masters reach the assistant. Deleting asks first, on a page of its own. #}
+    {% if campaign %}<p class="fila-s" style="justify-content:flex-end"><a class="btn btn-texto enlace-borrar" href="{% url 'campaign_delete' campaign.pk %}">{% translate "Borrar la campaña" %}</a></p>{% endif %}
 </section>
 {% endblock %}

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load i18n %}
+{% load i18n almacen %}
 {% block content %}
 <section class="pila" aria-labelledby="h-mapa">
     <div class="cabeza-seccion">
@@ -10,13 +10,14 @@
     {% if is_master %}
     <div class="fila-s">
         {% if current_map %}
-        <form method="post" action="{% url 'map_edit' campaign.pk current_map.pk %}" enctype="multipart/form-data" class="fila-s" data-subir-imagen=".mapa-lienzo">
+        <form method="post" action="{% url 'map_edit' campaign.pk current_map.pk %}" class="fila-s" data-subir-imagen=".mapa-lienzo">
             {% csrf_token %}
             <label for="mapa-nombre" class="pequeno atenuado">{% translate "Nombre" %}</label>
             <input id="mapa-nombre" class="entrada" style="width:170px" type="text" name="name" value="{{ current_map.name }}" required maxlength="100">
             <input type="hidden" name="order" value="{{ current_map.order }}">
-            <label class="btn" style="position:relative">{% if current_map.image %}{% translate "Cambiar imagen" %}{% else %}{% translate "Subir imagen" %}{% endif %}
-                <input type="file" name="image" accept="image/*" style="position:absolute;inset:0;opacity:0;cursor:pointer"></label>
+            {% if current_map.image %}{% translate "Cambiar imagen" as image_label %}{% else %}{% translate "Subir imagen" as image_label %}{% endif %}
+            {# The original file goes to the image store as it is (almacen/imagenes.js); the map then saves its URL by itself. #}
+            {% selector_imagen "image" current_map.image id="mapa-imagen" vista=False enlace=False quitar=False autoenviar=True etiqueta=image_label %}
             <button type="submit" class="btn">{% translate "Guardar mapa" %}</button>
         </form>
         <a class="btn" href="?mapa={{ current_map.pk }}&amp;colocar=1" data-ajax-link>{% translate "Añadir lugar" %}</a>

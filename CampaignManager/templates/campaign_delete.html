@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% comment %}Deleting a campaign (views_setup.campaign_delete), for its masters: what goes with it, what stays,
+and its name written to confirm. It cannot be undone.{% endcomment %}
+{% block title %}{% translate "Borrar la campaña" %} · {{ campaign.name }}{% endblock %}
+{% block content %}
+<section class="pila lectura" aria-labelledby="h-borrar">
+    <nav class="migas" aria-label="{% translate 'Ruta' %}"><a href="{% url 'home' campaign.pk %}">{{ campaign.name }}</a> <span aria-hidden="true">›</span>
+        <a href="{% url 'campaign_setup' campaign.pk %}">{% translate "Asistente de la campaña" %}</a> <span aria-hidden="true">›</span> <span>{% translate "Borrar la campaña" %}</span></nav>
+    <h1 id="h-borrar">{% blocktranslate with name=campaign.name %}¿Borrar «{{ name }}»?{% endblocktranslate %}</h1>
+
+    <div class="aviso">
+        <p><b>{% translate "No se puede deshacer." %}</b> {% translate "Se borra la campaña con todo lo que tiene:" %}</p>
+        <ul>
+            {% for label, n in content %}<li>{% translate label %}: {{ n }}</li>{% endfor %}
+            {% if loose_sheets %}<li>{% translate "Las fichas sin jugador que solo están en esta campaña" %}: {% for c in loose_sheets %}{{ c.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</li>{% endif %}
+            <li>{% translate "Sus imágenes (portada, mapas, retratos...), que se borran del almacén en su siguiente limpieza." %}</li>
+        </ul>
+    </div>
+
+    <div class="tarjeta compacta pila-s">
+        <h2 class="rotulo">{% translate "Lo que se queda" %}</h2>
+        <p>{% translate "Las cuentas de los jugadores y de los demás másteres. Las fichas de los jugadores siguen siendo suyas, ya sin esta campaña, como las que también están en otra campaña." %}</p>
+        {% if kept %}<ul class="lista-limpia fila-s" style="gap:6px">{% for c in kept %}<li class="chip">{{ c.name }}{% if c.player %} <span class="atenuado pequeno">· {{ c.player.username }}</span>{% endif %}</li>{% endfor %}</ul>{% endif %}
+    </div>
+
+    <form method="post" class="tarjeta pila-s">{% csrf_token %}
+        <div class="campo">
+            <label for="nombre">{% blocktranslate with name=campaign.name %}Para confirmarlo, escribe el nombre de la campaña: «{{ name }}»{% endblocktranslate %}</label>
+            <input id="nombre" class="entrada" type="text" name="nombre" required autocomplete="off" spellcheck="false"{% if error %} aria-invalid="true" aria-describedby="nombre-error"{% endif %}>
+            {% if error %}<ul class="errorlist" id="nombre-error"><li>{% translate error %}</li></ul>{% endif %}
+        </div>
+        <div class="fila-s">
+            <button type="submit" class="btn btn-peligro">{% translate "Borrar la campaña para siempre" %}</button>
+            <a class="btn" href="{% url 'campaign_setup' campaign.pk %}">{% translate "No, volver" %}</a>
+        </div>
+    </form>
+</section>
+{% endblock %}

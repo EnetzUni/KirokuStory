@@ -7,7 +7,7 @@ suffers: a tag under its name and an animation over its picture (`r.fx`: it blee
     {# How wounded it looks: a red veil that thickens as it loses hit points (everyone sees it; the numbers, only the master). #}
     <div class="carta-retrato herida-{{ r.wound }}" style="background:{{ r.color }}">
         {% if r.wound %}<span class="sr-only">{% translate r.wound_label %}</span>{% endif %}
-        {% if r.portrait %}<img src="{{ r.portrait }}" alt="" loading="lazy" decoding="async">{% else %}<span class="carta-inicial" aria-hidden="true">{{ r.c.display_name|initial }}</span>{% endif %}
+        {% if r.portrait %}<img src="{{ r.portrait }}" referrerpolicy="no-referrer" alt="" loading="lazy" decoding="async">{% else %}<span class="carta-inicial" aria-hidden="true">{{ r.c.display_name|initial }}</span>{% endif %}
         {# What it suffers, over its picture: one animation per kind of state (mesa.css, .fx-*); its name is in the tags. #}
         {% for kind in r.fx %}<span class="fx fx-{{ kind }}" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>{% endfor %}
         <span class="carta-orden" title="{% translate 'Puesto en el orden de combate' %}">{{ r.position }}</span>

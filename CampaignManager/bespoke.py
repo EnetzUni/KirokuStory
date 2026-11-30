@@ -57,7 +57,8 @@ def char_class(name, magic):
 @transaction.atomic
 def weapon(data):
     """A unique weapon from the form data (BespokeWeaponFields.weapon_data). Returns the template."""
-    item = Item.objects.create(name=data["name"], description=data.get("description", ""), bespoke=True)
+    item = Item.objects.create(name=data["name"], description=data.get("description", ""), bespoke=True,
+                               image=data.get("image") or "")
     bonus, stat = data.get("hit_bonus") or 0, data.get("hit_stat") or "str"
     to_hit = f"{bonus} + {stat}" if bonus else stat
     new = Weapon.objects.create(item=item, to_hit=to_hit)
@@ -78,7 +79,8 @@ def weapon(data):
 def armor(data):
     """An armor of the master's own: its type and its total AP and magic AP. Returns the template."""
     armor_type, _ = ArmorType.objects.get_or_create(type=data["type"], defaults={"ap": 0, "magic_ap": 0})
-    item = Item.objects.create(name=data["name"], description=data.get("description", ""), bespoke=True)
+    item = Item.objects.create(name=data["name"], description=data.get("description", ""), bespoke=True,
+                               image=data.get("image") or "")
     # The character's AP is the piece's AP plus its type's: the piece takes the rest.
     Armor.objects.create(item=item, armor_type=armor_type, ap=(data.get("ap") or 0) - armor_type.ap,
                          magic_ap=(data.get("magic_ap") or 0) - armor_type.magic_ap)

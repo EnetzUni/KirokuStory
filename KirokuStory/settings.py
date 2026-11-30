@@ -37,6 +37,7 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "almacen",
     "CampaignManager",
 ]
 
@@ -100,10 +101,25 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
-MEDIA_URL = "media/"
+# Uploaded images no longer go to media/ but to the image store (app «almacen», below). MEDIA_ROOT is
+# only read by `migrar_imagenes_al_almacen`, which moves the images of the old ImageFields there.
 MEDIA_ROOT = BASE_DIR / "media"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# --- Kiroku Almacén (app «almacen»): the original images, untouched, each with its own URL ---
+ALMACEN_DATA_DIR = Path(os.environ.get("ALMACEN_DATA_DIR") or BASE_DIR / "datos_almacen")
+ALMACEN_OBJETOS_DIR = ALMACEN_DATA_DIR / "objetos"
+ALMACEN_TMP_DIR = ALMACEN_DATA_DIR / "tmp"  # on the same disk as objetos/, so moving a finished upload is atomic
+# The address the users' BROWSERS reach this site with: it goes inside every image URL saved in the
+# database. Never «localhost» in production (for another user that is their own computer).
+ALMACEN_URL_PUBLICA = os.environ.get("ALMACEN_URL_PUBLICA", "http://127.0.0.1:8000" if DEBUG else "").rstrip("/")
+ALMACEN_MAX_BYTES = int(os.environ.get("ALMACEN_MAX_BYTES", 100 * 1024 * 1024))  # 100 MB per image
+ALMACEN_MAX_PIXELES = 400_000_000  # 400 MP: against «decompression bombs»
+ALMACEN_MIN_ESPACIO_LIBRE = int(os.environ.get("ALMACEN_MIN_ESPACIO_LIBRE", 2 * 1024**3))  # 2 GB
+# An image no saved URL points to (uploaded and never saved, replaced...) is deleted by
+# `limpiar_almacen` after this long. A week, since the character creator keeps its draft in the session.
+ALMACEN_TTL_SIN_USO_HORAS = int(os.environ.get("ALMACEN_TTL_SIN_USO_HORAS", 24 * 7))
 
 # Production security (python manage.py check --deploy, with DJANGO_DEBUG=0).
 if not DEBUG:

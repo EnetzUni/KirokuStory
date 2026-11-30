@@ -1,7 +1,7 @@
 {% load i18n %}{% comment %}The folded line of an adventure or a mission: its cover as a small header (seen folded too),
 title, sessions and status.{% endcomment %}
 <summary>
-    {% if quest.cover %}<img class="aventura-cabecera" src="{{ quest.cover.url }}" alt="" loading="lazy" decoding="async">{% endif %}
+    {% if quest.cover %}<img class="aventura-cabecera" src="{{ quest.cover }}" referrerpolicy="no-referrer" alt="" loading="lazy" decoding="async">{% endif %}
     <span class="flecha" aria-hidden="true">›</span>
     <span class="pila-s" style="gap:2px;flex:1 1 0;min-width:0">
         <b>{{ quest.title }}</b>

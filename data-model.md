@@ -6,6 +6,7 @@ Text version of the entity-relationship diagram (`ER.drawio`), written as contex
 
 - Every model has an auto-increment primary key `id`.
 - Diagram types map to Django fields as follows: `int` → `IntegerField`, `string` → `CharField`, `text` → `TextField`, `bool` → `BooleanField`, `date` → `DateField`.
+- `image URL` → `ImagenURLField` (app `almacen`), a `URLField`: the URL of the picture, never a file (see «Images»).
 - A column written `something_id` is a foreign key. In Django, declare it as `something = models.ForeignKey(...)`; Django adds the `_id` to the database column itself.
 - Words in italics (*contiene*, *aplica*…) are the relationship labels used on the diagram.
 
@@ -20,6 +21,7 @@ Text version of the entity-relationship diagram (`ER.drawio`), written as contex
 | Effects | Effect, ActiveEffect |
 | Items and equipment | Item, ItemEffect, Inventory, Weapon, Armor, ArmorType |
 | Campaign contents (E4) | Session, TimelineEvent, Page, Quest, QuestObjective, BoardCard, BoardLink, Scene, Post, Map, MapLocation, PartyMove, WeatherRegion, RumourCategory, Rumour, Encounter, Combatant |
+| Images (app `almacen`) | Objeto |
 
 CharacterAbility, RaceAbility, SubraceAbility, ClassAbility, SubclassAbility, ItemEffect, Inventory and ActiveEffect are **link tables** (yellow in the diagram): they join two models and carry extra data of their own.
 
@@ -44,7 +46,7 @@ Use Django's authentication system: a custom user model `class User(AbstractUser
 | start_date | date | |
 | status | string | One of `activa`, `pausada`, `terminada` |
 | ruleset | string | `aegis` (default) or `srd`: the rules the campaign plays with (rule 18). The master changes it on the home page |
-| cover | image | **Optional.** Cover picture of the home page (`portadas/`) |
+| cover | image URL | **Optional.** Cover picture of the home page |
 | notice | text | **Optional.** «Aviso del máster», shown on the home page |
 | world_day | string | **Optional.** The day in the world, e.g. «Día 9 de Brumaluz» |
 | world_year | string | **Optional.** The year in the world |
@@ -85,7 +87,7 @@ Use Django's authentication system: a custom user model `class User(AbstractUser
 | template_id | FK → Character | **Optional.** Only for NPC copies: the NPC template it was made from |
 | acts_with_id | FK → Character | **Optional.** `SET_NULL`. Only for NPCs: the NPC template it acts with in one activation (a pair of the bestiary, Shayne and Aurox). Each of the two templates points to the other (the master's editor keeps it both ways); copies keep their template's |
 | status | string | `aprobado` (default) or `pendiente`: a player's new character waits for the master's approval |
-| portrait | image | **Optional.** (`retratos/`) |
+| portrait | image URL | **Optional.** |
 | background | text | **Optional.** The character's background (*trasfondo*) |
 | notes | text | **Optional.** The player's own notes |
 | death_successes | int | 0 to 3. Marked only at 0 hit points; cleared when hit points go above 0 or on a long rest |
@@ -374,6 +376,7 @@ The effects currently on a character (or on an enemy without a sheet). A state a
 | price | int | **Optional.** The sample data has no prices |
 | description | text | |
 | consumable | bool | |
+| image | image URL | **Optional.** A picture of the item, weapon or armor. A copy gets its template's when it is made; one made before shows its template's (`shown_image`) |
 | template_id | FK → Item | **Optional.** Only for copies: the item template it was made from |
 
 - Gold is an Item; how much a character has is the quantity in Inventory.
@@ -498,7 +501,7 @@ Everything that belongs to one campaign: its diary, its world wiki, its board, i
 | summary | text | Shown in the floating preview of `[[links]]` |
 | body | text | `[[Name]]` links to another page; `[[Name|other words]]` shows those words, linked to the page called Name |
 | secret | text | Only masters see it. Links as in `body` |
-| image | image | **Optional.** (`mundo/`) |
+| image | image URL | **Optional.** |
 | revealed | bool | A page that is not revealed does not exist for players: 404, no preview, its links become plain text |
 | location_id | One-to-one → MapLocation | **Optional.** `SET_NULL`. Only for places. Revealing or hiding the page moves its location between `oculto` and `conocido`, and the other way round |
 | sheets | Many-to-many → Character | **Optional.** The sheets of the page (`world_pages` from the character): its NPC, the troops of a faction or a place, a character from here. The page shows them with their numbers and each sheet links back to its pages. Masters see every one; players only the party's |
@@ -514,7 +517,7 @@ Everything that belongs to one campaign: its diary, its world wiki, its board, i
 | giver_id | FK → Page | **Optional.** `SET_NULL`. Who gave it |
 | parent_id | FK → Quest | **Optional.** `SET_NULL`. The adventure a mission belongs to; empty for an adventure (one level deep) |
 | color | string | **Optional.** `#RRGGBB`, chosen by the master to tell adventures apart. A mission without one takes its adventure's (`shown_color`) |
-| cover | image | **Optional.** (`aventuras/`) A small header image, shown over the adventure in «Aventuras», folded too |
+| cover | image URL | **Optional.** A small header image, shown over the adventure in «Aventuras», folded too |
 
 | QuestObjective field | Type | Notes |
 |---|---|---|
@@ -531,6 +534,9 @@ Everything that belongs to one campaign: its diary, its world wiki, its board, i
 | campaign_id | FK → Campaign | |
 | title | string | |
 | text | text | |
+| kind | string | `pista` (default) or `persona` |
+| image | image URL | **Optional.** Only for people: their photo |
+| crossed | bool | Only for people: dealt with, a red cross over the card |
 | x, y | int | Position on a 1100 × 640 board, so a 200 × 120 note fits |
 | page_id | FK → Page | **Optional.** `SET_NULL` |
 | classified | bool | Players see «CLASIFICADO» and not its title or text until it is revealed |
@@ -566,7 +572,7 @@ BoardLink joins two notes with red thread (`card_a`, `card_b`, both `CASCADE`). 
 |---|---|---|
 | campaign_id | FK → Campaign | |
 | name | string | |
-| image | image | **Optional.** (`mapas/`) |
+| image | image URL | **Optional.** |
 | order | int | |
 
 | MapLocation field | Type | Notes |
@@ -645,13 +651,36 @@ A pair that acts at once (`Character.acts_with`), side by side in the order, tak
 
 ---
 
+## Images (app `almacen`)
+
+Every image of the site (campaign cover, portraits, world pages, adventure covers, board photos, maps, items, weapons and armor) is an `image URL` field: the database keeps only the URL of the picture. It is either the URL of a file in the **image store**, the app `almacen` («Kiroku Almacén», a small S3 of our own), or a link to an image of another site. The pages show it with `<img src="…">`, whatever it is.
+
+### Objeto (an image in the store)
+
+| Field | Type | Notes |
+|---|---|---|
+| id | UUID | Primary key, random (UUID4). Its URL is `/almacen/o/<id>.<ext>`, impossible to guess |
+| ext, mime | string | From the format found in the file's **content** (JPEG, PNG, WebP, GIF, AVIF), never from its name |
+| tamano | int | Bytes |
+| sha256 | string | Of the file as it was uploaded; also its `ETag` |
+| ancho, alto | int | As the browser shows it (EXIF rotation applied) |
+| nombre_original | string | Only shown, never used as a path |
+| subido_por_id | FK → User | **Optional.** `SET_NULL` |
+| creado | datetime | |
+
+- The file on disk (`datos_almacen/objetos/ab/cd/<id>.<ext>`) is the **original, byte for byte**: never resized, recompressed, converted or stripped of its metadata (EXIF stays, location included). SVG is refused (it can carry JavaScript), and HEIC, TIFF and BMP too (most browsers do not show them).
+- No image field holds a local path (`C:\…`, `/home/…`, `blob:…`, `file://…`): only `http` and `https` URLs are accepted.
+- An image no saved URL points to (uploaded and never saved, replaced, or its row deleted) is deleted by `limpiar_almacen` after a week. Which images are in use is found by looking at every `ImagenURLField` of every model.
+
+---
+
 ## Initial data
 
 The database starts from three sources, loaded in this order on a database with empty tables. For E4 the whole demo loads with one command:
 
 ```bash
 python manage.py migrate
-python manage.py cargar_demo    # datos_iniciales_srd + armas_caseras + demo_campana + demo images
+python manage.py cargar_demo    # datos_iniciales_srd + armas_caseras + demo_campana, and the demo images to the image store
 ```
 
 `demo_campana.json` holds the prototype's campaigns (La Corona de Ceniza, Ecos de Kioto, Prólogo en Puerto Gris), its users, armor types and armors, characters, NPC templates and copies, and at least one row of every campaign model. It is generated by `python manage.py generar_demo --output CampaignManager/fixtures/demo_campana.json` on a database with only the two rules fixtures. Users and groups go by natural key (`["carlos"]`, `["Campañas"]`), because the groups come from a migration.

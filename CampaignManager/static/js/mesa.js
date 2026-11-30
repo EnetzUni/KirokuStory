@@ -285,22 +285,17 @@
   $(document).on("touchend touchmove", "a.wikilink[data-preview]", function () { clearTimeout(pressTimer); });
 
   // ---- Subir la imagen del mapa ----
-  // Choosing a file shows it at once in the map and sends the form (a normal
-  // multipart POST: the page reloads with the saved image).
-  $(document).on("change", "form[data-subir-imagen] input[type=file]", function () {
-    var file = this.files && this.files[0];
-    if (!file) { return; }
-    var form = this.form;
-    if (form.checkValidity && !form.checkValidity()) { form.reportValidity(); return; }
-    var $surface = $($(form).data("subir-imagen")).first();
-    if ($surface.length && window.URL && URL.createObjectURL) {
-      $surface.find(".vacio").remove();
-      var $img = $surface.children("img");
-      if (!$img.length) { $img = $("<img>").prependTo($surface); }
-      $img.attr({ src: URL.createObjectURL(file), alt: file.name });
-    }
-    $(form).find(":submit").prop("disabled", true).text("Subiendo…");
-    if (form.requestSubmit) { form.requestSubmit(); } else { form.submit(); }
+  // The image picker (almacen/imagenes.js) uploads the chosen file to the image store as it is and
+  // then sends the form by itself (the page reloads with the saved image). Meanwhile the map shows it.
+  $(document).on("imagen:previa", "form[data-subir-imagen]", function (event) {
+    var detail = event.originalEvent && event.originalEvent.detail, src = detail ? detail.src : "";
+    var $surface = $($(this).data("subir-imagen")).first();
+    if (!$surface.length) { return; }
+    var $img = $surface.children("img");
+    if (!src) { $img.remove(); return; }
+    $surface.find(".vacio").remove();
+    if (!$img.length) { $img = $("<img alt='' draggable='false'>").prependTo($surface); }
+    $img.attr("src", src);
   });
 
   // ---- Zoom: mapa y pizarra ----
@@ -1210,26 +1205,16 @@
 
     $form.find("[name=revealed]").on("change", function () { $form.find("[data-vista-oculta]").prop("hidden", this.checked); });
 
-    var $image = $form.find("input[type=file][name=image]"), $clear = $form.find("input[name=image-clear]");
-    var savedImage = $tile.children("img").attr("src") || "";
     function tileImage(src) {
       var $img = $tile.children("img");
       if (!src) { $img.remove(); return; }
-      if (!$img.length) { $img = $("<img alt=''>").appendTo($tile); }
+      if (!$img.length) { $img = $("<img alt='' referrerpolicy='no-referrer'>").appendTo($tile); }
       $img.attr("src", src);
     }
-    $image.on("change", function () {
-      var file = this.files && this.files[0];
-      $form.find("[data-nombre-imagen]").text(file ? file.name : "");
-      if (file && window.URL && URL.createObjectURL) {
-        tileImage(URL.createObjectURL(file));
-        $clear.prop("checked", false);
-      } else {
-        tileImage($clear.prop("checked") ? "" : savedImage);
-      }
-    });
-    $clear.on("change", function () {
-      if (!($image[0] && $image[0].files && $image[0].files.length)) { tileImage(this.checked ? "" : savedImage); }
+    // The image picker (almacen/imagenes.js) says what to show: the file while it uploads, then the saved image.
+    $form.on("imagen:previa", "[data-selector-imagen]", function (event) {
+      var detail = event.originalEvent && event.originalEvent.detail;
+      tileImage(detail ? detail.src : "");
     });
 
     $form.on("change", ".lista-fichas input", function () {

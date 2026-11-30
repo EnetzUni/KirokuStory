@@ -15,14 +15,14 @@
     {% for card in cards %}
     {% if card.character %}
     <a class="tarjeta sin-relleno tarjeta-enlace" href="{% url 'sheet' campaign.pk card.character.pk %}">
-        <span class="ficha-pagina" style="background:{{ card.character|avatar_color }}">{% if card.character.portrait %}<img src="{{ card.character.portrait.url }}" alt="">{% else %}{{ card.character.name|initial }}{% endif %}</span>
+        <span class="ficha-pagina" style="background:{{ card.character|avatar_color }}">{% if card.character.portrait %}<img src="{{ card.character.portrait }}" referrerpolicy="no-referrer" alt="">{% else %}{{ card.character.name|initial }}{% endif %}</span>
         <span class="pila-s" style="padding:12px 14px 14px;gap:4px"><b style="font-size:18px">{{ card.character.name }}</b><span class="pequeno atenuado">{{ card.character.race }} · {{ card.character.char_class }}</span></span>
     </a>
     {% else %}
     {# The master's cards carry a pencil to edit the page straight away (a link of its own, beside the card's). #}
     <div class="tarjeta-con-accion">
         <a class="tarjeta sin-relleno tarjeta-enlace" href="{% url 'world_page' campaign.pk card.page.slug %}">
-            <span class="ficha-pagina cat-{{ card.page.category }}">{% if card.page.image %}<img src="{{ card.page.image.url }}" alt="">{% else %}{{ card.page.title|initial }}{% endif %}</span>
+            <span class="ficha-pagina cat-{{ card.page.category }}">{% if card.page.image %}<img src="{{ card.page.image }}" referrerpolicy="no-referrer" alt="">{% else %}{{ card.page.title|initial }}{% endif %}</span>
             <span class="pila-s" style="padding:12px 14px 14px;gap:4px">
                 <span class="fila-s" style="justify-content:space-between"><b style="font-size:18px">{{ card.page.title }}</b>{% if not card.page.revealed %}<span class="pastilla p-morado" style="font-size:10px">{% translate "OCULTO" %}</span>{% endif %}</span>
                 {% if card.page.parent %}<span class="pequeno" style="color:var(--link);font-weight:700">{% translate "En" %} {{ card.page.parent.title }}</span>{% endif %}

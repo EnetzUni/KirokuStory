@@ -10,7 +10,7 @@
         <table class="tabla">
             <thead><tr><th>{% translate "Nombre" %}</th><th>{% translate "Tipo" %}</th><th>{% translate "Precio" %}</th><th>{% translate "Consumible" %}</th></tr></thead>
             <tbody>
-                {% for item in items %}<tr><td><a href="{% url 'item_detail' item.pk %}">{{ item.name }}</a></td><td>{% if item.weapon %}{% translate "Arma" %}{% elif item.armor %}{% translate "Armadura" %}{% else %}{% translate "Objeto" %}{% endif %}</td><td>{{ item.price|default_if_none:"—" }}</td><td>{% if item.consumable %}{% translate "Sí" %}{% else %}{% translate "No" %}{% endif %}</td></tr>
+                {% for item in items %}<tr><td>{% if item.image %}<img class="miniatura-objeto" src="{{ item.image }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% endif %}<a href="{% url 'item_detail' item.pk %}">{{ item.name }}</a></td><td>{% if item.weapon %}{% translate "Arma" %}{% elif item.armor %}{% translate "Armadura" %}{% else %}{% translate "Objeto" %}{% endif %}</td><td>{{ item.price|default_if_none:"—" }}</td><td>{% if item.consumable %}{% translate "Sí" %}{% else %}{% translate "No" %}{% endif %}</td></tr>
                 {% empty %}<tr><td colspan="4" class="atenuado">{% translate "Todavía no hay objetos." %}</td></tr>{% endfor %}
             </tbody>
         </table>

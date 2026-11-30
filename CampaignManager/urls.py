@@ -13,6 +13,7 @@ urlpatterns = [
     # Asistente de campaña: create a campaign and fill it tab by tab
     path("campanas/nueva/", views_setup.campaign_new, name="campaign_new"),
     path(campaign + "asistente/", views_setup.campaign_setup, name="campaign_setup"),
+    path(campaign + "borrar/", views_setup.campaign_delete, name="campaign_delete"),
 
     # Inicio
     path(campaign, views_home.HomeView.as_view(), name="home"),

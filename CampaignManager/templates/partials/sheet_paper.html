@@ -1,4 +1,4 @@
-{% load i18n mesa %}{% comment %}
+{% load i18n mesa almacen %}{% comment %}
 «Vista ficha»: the character in the layout of the paper sheet (ficha_plantilla.pdf), over the same
 data as the web view. Every control posts to the same sheet action as the web view. Read-only
 sheets show the controls disabled (<fieldset disabled>). Only what the data model has is shown:
@@ -12,7 +12,7 @@ The affinities are empty boxes; skills and saves show the ability modifier.
         <p class="hoja-campana">{{ campaign.name }}</p>
         <div class="hoja-identidad">
         {# The portrait, as in the web view (the paper sheet did not show it). #}
-        <span class="avatar grande hoja-retrato" style="background:{{ character|avatar_color }}">{% if character.portrait %}<img src="{{ character.portrait.url }}" alt="{% blocktranslate with name=character.name %}Retrato de {{ name }}{% endblocktranslate %}">{% else %}{{ character.name|initial }}{% endif %}</span>
+        <span class="avatar grande hoja-retrato" style="background:{{ character|avatar_color }}">{% if character.portrait %}<img src="{{ character.portrait }}" referrerpolicy="no-referrer" alt="{% blocktranslate with name=character.name %}Retrato de {{ name }}{% endblocktranslate %}">{% else %}{{ character.name|initial }}{% endif %}</span>
         <div class="hoja-campos">
             <div class="hoja-campo"><b>{{ character.name }}</b><span class="hoja-rotulo">{% translate "Nombre" %}</span></div>
             <div class="hoja-campo"><b>{{ character.char_class.name }}{% if character.subclass %} ({{ character.subclass.name }}){% endif %} · {{ character.race.name }}{% if character.subrace %} ({{ character.subrace.name }}){% endif %}</b><span class="hoja-rotulo">{% translate "Clase y especie" %}</span></div>
@@ -22,10 +22,11 @@ The affinities are empty boxes; skills and saves show the ability modifier.
         </div>
         {% if can_edit %}
         {# The portrait shown on the sheet and on «Personajes», as in the web view's «Biografía». #}
-        <form method="post" action="{{ act }}" enctype="multipart/form-data" class="hoja-retrato-form">{% include "partials/sheet_hidden.html" %}
+        <form method="post" action="{{ act }}" class="hoja-retrato-form">{% include "partials/sheet_hidden.html" %}
             <label class="hoja-rotulo" for="retrato">{% translate "Retrato" %}</label>
-            <input id="retrato" type="file" name="retrato" accept="image/*">
-            <button class="btn" name="accion" value="retrato">{% if character.portrait %}{% translate "Cambiar retrato" %}{% else %}{% translate "Subir retrato" %}{% endif %}</button>
+            {% if character.portrait %}{% translate "Cambiar retrato" as portrait_label %}{% else %}{% translate "Subir retrato" as portrait_label %}{% endif %}
+            {% selector_imagen "retrato" character.portrait id="retrato" vista=False enlace=False quitar=False autoenviar=True etiqueta=portrait_label %}
+            <button class="btn sin-js" name="accion" value="retrato">{% translate "Guardar" %}</button>
         </form>
         {% endif %}
     </header>

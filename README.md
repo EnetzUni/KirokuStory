@@ -14,15 +14,16 @@ python -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 python manage.py migrate
-python manage.py cargar_demo       # rules + homemade weapons + demo campaigns + demo images
+python manage.py cargar_demo       # rules + homemade weapons + demo campaigns + demo images (to the image store)
 python manage.py runserver
 ```
 
 Open http://127.0.0.1:8000/ and log in with a demo user.
 
-- `cargar_demo` loads, in order, `datos_iniciales_srd`, `armas_caseras`, `clases_aegis` and `demo_campana`, and copies the demo images (`CampaignManager/fixtures/demo_media/`) into `media/`. The fixtures have fixed ids, so it refuses to run on a database that already has data: delete `db.sqlite3` and run `migrate` again.
+- `cargar_demo` loads, in order, `datos_iniciales_srd`, `armas_caseras`, `clases_aegis` and `demo_campana`, and uploads the demo images (`CampaignManager/fixtures/demo_media/`) to the image store (see «Image store»). The fixtures have fixed ids, so it refuses to run on a database that already has data: delete `db.sqlite3` and run `migrate` again.
 - `cargar_sokoku` (optional, on the database with the real campaign) loads the 82 NPCs of the master's bestiary and the sheets of Zarek, Leah, Thalion and Balasar into «Infinity Blade» (`--campana` for another one). It can run again: it keeps the sheets it finds, and `--actualizar` rewrites them.
-- Tests: `python manage.py test CampaignManager` (210 tests).
+- A database from before the image store (migration 0036): after `migrate`, run `python manage.py migrar_imagenes_al_almacen` once to move its images from `media/` to the store.
+- Tests: `python manage.py test` (CampaignManager and almacen).
 - The interface is in Spanish; English is at `/en/…` or with the selector in the footer.
 
 ### Demo users
@@ -51,6 +52,39 @@ Settings come from environment variables (see `.env.example`); the defaults are 
 | `DJANGO_SECRET_KEY` | a development key, only when debugging | |
 | `DJANGO_ALLOWED_HOSTS` | `localhost,127.0.0.1,[::1]` when debugging | Comma-separated |
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | empty | Comma-separated, with scheme |
+| `ALMACEN_URL_PUBLICA` | `http://127.0.0.1:8000` when debugging, empty otherwise | The address the users' browsers reach the site with; it goes inside every image URL. **Never `localhost` in production.** Empty: uploads answer 503 and the rest of the site works |
+| `ALMACEN_DATA_DIR` | `datos_almacen/` | Where the original images are kept. Back it up with the database |
+| `ALMACEN_MAX_BYTES` | `104857600` (100 MB) | Largest image |
+| `ALMACEN_MIN_ESPACIO_LIBRE` | 2 GB | Below this free disk space, uploads are refused (507) |
+| `ALMACEN_TTL_SIN_USO_HORAS` | `168` (a week) | How long an image nobody uses is kept before `limpiar_almacen` deletes it |
+
+## Image store (Kiroku Almacén)
+
+Every image of the site is saved as its **URL** (`almacen.fields.ImagenURLField`, a `URLField`): the campaign cover, portraits, world pages, adventure covers, board photos, maps, and the pictures of items, weapons and armor. A URL either points to the image store, the app `almacen` (a small S3 of our own inside this project), or is a link to an image of another site. Templates show it with `<img src="{{ character.portrait }}">`, whatever it is.
+
+- **Originals, untouched.** The store keeps the bytes as they were uploaded: never resized, recompressed, converted or stripped of their metadata (EXIF stays). The format comes from the file's content, not from its name: JPEG, PNG, WebP, GIF and AVIF; SVG (it can carry JavaScript), HEIC, TIFF and BMP are refused. Each file has its SHA-256, and a download is identical bit for bit.
+- **The picker** (`almacen.widgets.SelectorImagen`, `almacen/static/almacen/imagenes.js`): choose, drag or paste a file and it is uploaded as it is (no `<canvas>`, no compression) to `POST /almacen/subir/` with a progress bar, a local preview and clear errors; or paste the link of an image. Only the URL goes with the form, so no form is `multipart` any more. Without JavaScript the URL box still works. The admin uses it too (`almacen.admin.ImagenesAdminMixin`).
+- **Reading:** `GET /almacen/o/<uuid>.<ext>` serves the original, with `ETag` = SHA-256, a one-year immutable cache, `nosniff` and a sandboxing CSP; `?descargar=1` downloads it with its original name. No login and no signature, like a public S3 object: the id is a random UUID4 (122 bits), impossible to guess, and the site is private (see Tailscale below).
+- **Files:** `datos_almacen/objetos/ab/cd/<uuid>.<ext>` (`ALMACEN_DATA_DIR`), with a row per image in the database (`almacen.Objeto`, listed in the admin). Never versioned.
+
+| Command | What it does |
+|---|---|
+| `python manage.py migrar_imagenes_al_almacen [--simular] [--vaciar-fallidas]` | Uploads the files of the old `ImageField`s (`media/`) to the store and saves their URLs. Run it once after `migrate` on a database from before migration 0036. `media/` is not touched |
+| `python manage.py limpiar_almacen [--simular]` | Deletes the images no saved URL points to after a week (`ALMACEN_TTL_SIN_USO_HORAS`) and broken temporary uploads. Run it once a day |
+| `python manage.py verificar_integridad [--hash]` | Database and disk agree; with `--hash` every SHA-256 is checked. After restoring a backup |
+| `python manage.py estado_almacen` | Images, space used and free disk. Under 2 GB free (`ALMACEN_MIN_ESPACIO_LIBRE`) uploads are refused (507) |
+| `python manage.py cambiar_url_almacen --de URL --a URL [--aplicar]` | Rewrites the saved URLs when the server's address changes (then change `ALMACEN_URL_PUBLICA` too) |
+
+**On the server laptop.**
+
+1. `ALMACEN_URL_PUBLICA` is the address the **users' browsers** reach the site with, e.g. `http://kiroku-server:8000`. It goes inside every saved URL, so never `localhost`: for another user that is their own computer.
+2. Private access with **Tailscale** on the laptop and on each user's devices: with MagicDNS the laptop has a fixed name, no router ports are opened and the traffic is encrypted.
+3. Run it with `waitress-serve --listen=0.0.0.0:8000 KirokuStory.wsgi:application`, started with the system (Task Scheduler or NSSM on Windows, `systemd` on Linux), and keep the laptop from sleeping (lid closed or idle).
+4. Once a day: `python manage.py limpiar_almacen`.
+5. **Backups:** copy `datos_almacen/` and the database together, to another disk or computer. After restoring, `python manage.py verificar_integridad --hash`.
+6. Same scheme everywhere: if the site goes by HTTPS, `ALMACEN_URL_PUBLICA` must be `https://` too, or browsers block the images (mixed content).
+
+**Manual end-to-end check:** upload a big phone photo (over 5 MB) from a portrait; open its URL with `?descargar=1` and compare the SHA-256 with the original (`certutil -hashfile foto.jpg SHA256` on Windows, `sha256sum` on Linux); open the URL from another device of the network or the tailnet.
 
 ## Where each E4a option is
 
@@ -104,6 +138,8 @@ Run on 17 November 2026 and again on 24 November 2026, after the last features.
 17. **Balasar, turns by hand and wounds.** `cargar_sokoku` also loads Balasar (Julen's druid of the Círculo de la Luna, level 10) into «Infinity Blade», with his player, his own speed (wood elf, 12 m), his dart thrower, his house spell «Curación dañina» and his unique skill; the Balasar of the Alforge sample stays as it was. In «Turnos» the master decides who acts: «Le toca» gives the turn to any card, ‹ › move a card one place in the order (whoever has the turn keeps it), and «Nueva ronda» starts a round when the master says so (cooldowns and effects tick, the first of the order acts); «Ordenar por iniciativa» is still there. Only the master gets the numbers of the enemy side; instead, every picture of the fight (cards, the order strip, «Turno de») takes a red veil that thickens as the fighter loses hit points, in four steps and never solid, for the party and the enemies alike.
 18. **Shayne and Aurox, and states on the cards.** The bestiary grew to 85 pages: `cargar_sokoku` loads its two new sheets, Shayne and Aurox, a pair that fights as one (`Character.acts_with`, migration 0035). Each carries the pair's story, «Lo que se cuenta» and «Cómo pelean juntos»; Shayne her six orders (¡Trae! every 2 rounds, Juntos once per fight) and Aurox his grab, his taunt and his reactions. In «Turnos» a pair side by side takes one turn: a copy of one brings the other, «Turno de» names both and «Siguiente», «Le toca», ‹ › and the initiative order treat them as one. Tokiasa Yarikawa's sheet keeps only that name: the loader renames a sheet loaded under an older one (`was_like`) and rewrites it, and his page links are his own page and Yarikawa. Every combat card has a list of states at its foot and shows the ones it suffers as tags with a ×, and as an animation over its picture (blood, fire, frost, poison…, in CSS, still with reduced motion); enemies without a sheet can suffer them too (`ActiveEffect.combatant`). The house states the bestiary uses (Aterrado, Atado, Congelado, Quemado, Sangrando, Suspendido) are in the catalog.
 19. **The page editor of the world.** Creating, editing and deleting a page of the world is one compact screen (`world_edit.html`): the title, the category as five coloured choices, and the two texts (what the group knows, the master's secret) on the left; on the right the page as it will look, live (its colour or image, its title, whether the group sees it), with the switch to show it to the group, its image, where it is, its summary and its sheets; save, cancel and delete stay at the foot. «Enlazar» links words of a text to another page (choose them and press it, or Ctrl + K, or type `[[`): a finder lists the pages and sheets as you type, and a link can show words of its own, `[[Shayne (nómada)|la niña]]` (`wiki.py`). Under each text, its links as chips: one finds it in the text, its × unlinks it and keeps the words; a link to a page that does not exist yet is dashed. Deleting a page (from the editor or the page) says first what it leaves behind: the pages inside it go loose, its links stay as words, its sheets and map place stay. A category's cards start a new page or, with the pencil, edit one. Without JavaScript the same form works and links are written by hand.
+20. **Images as URLs: Kiroku Almacén.** Every image field is now the image's URL (`ImagenURLField`, migration 0036), and items, weapons and armor have a picture (`Item.image`; a copy gets its template's, and the master can give one to a unique weapon or armor). The files go to the image store, the new app `almacen`: the original bytes untouched, checked by their content and served at a URL of their own (see «Image store»). Every image box is now the same picker: upload a file (also by dragging or pasting it) with a progress bar, or paste a link; the map, the board photo and the paper sheet save it by themselves once it is uploaded. The demo maps are PNG now (the store does not take SVG), and `cargar_demo` and `cargar_sokoku` upload their images to the store.
+21. **Deleting a campaign.** Its masters can delete it from the foot of the campaign assistant («Borrar la campaña», `views_setup.campaign_delete`, `campaign_delete.html`). The page says first what goes (sessions, events, adventures, pages, maps, board notes, scenes, rumours, fights, its NPCs and the sheets without a player that are only in it) and what stays (the players' characters, still theirs, and the accounts), and the campaign's name is written to confirm. Its NPCs go with it because an NPC template without a campaign would become a general one that every master sees; an NPC template whose copies fight in another campaign moves to that campaign instead. Its images are no longer used, so `limpiar_almacen` deletes them from the store. Players get a 403 and anyone else a 404.
 
 ## Deviations from the spec and decisions
 
@@ -135,5 +171,5 @@ IW-BI-01-E4.zip
 └── E4b/                 the Vue SPA (contact list)
 ```
 
-- Leave out of `E4a/`: `db.sqlite3`, `.venv/`, `media/`, `staticfiles/` and every `__pycache__/`. The demo images are inside `CampaignManager/fixtures/demo_media/`, and `cargar_demo` rebuilds the database and copies them to `media/` (see «Installation»).
+- Leave out of `E4a/`: `db.sqlite3`, `.venv/`, `media/`, `datos_almacen/`, `staticfiles/` and every `__pycache__/`. The demo images are inside `CampaignManager/fixtures/demo_media/`, and `cargar_demo` rebuilds the database and uploads them to the image store (see «Installation»).
 - Dates: the project before 5 December; the documentation can be added until 11 December.

@@ -21,6 +21,10 @@ from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
+from almacen.models import Objeto
+from almacen.servicios import id_de_url, ids_en_uso
+from almacen.tests import almacen_temporal
+
 from . import rules, weather
 from .models import (
     Rumour, RumourCategory, WeatherRegion,
@@ -28,6 +32,7 @@ from .models import (
     ClassAbility, ClassAddon, Combatant, Effect, Encounter, Inventory, Item, Map, MapLocation, Page, PartyMove, Post, Quest, QuestObjective,
     Race, Session, Spell, Subclass, SubclassAbility, Subrace, TimelineEvent, UniqueSkill, User, Weapon,
 )
+from .permissions import npc_templates_for
 from .views_characters import hit_die, level_up_plan
 
 AJAX = {"HTTP_X_REQUESTED_WITH": "XMLHttpRequest"}
@@ -1256,9 +1261,10 @@ class ObjectiveEditorTests(DemoData):
         self.assertIn(f"width:{round(100 * done / total)}%", card[:card.index("</article>")])
 
 
-@override_settings(MEDIA_ROOT=tempfile.mkdtemp(prefix="kiroku-test-media-"))
+@almacen_temporal()
 class PersonCardTests(DemoData):
     """The board also has person cards: with a photo, and a red cross once dealt with."""
+    PHOTO = "https://ejemplo.org/encapuchado.jpg"
 
     def add(self, user=None, **data):
         self.client.force_login(user or self.lucia)
@@ -1266,16 +1272,34 @@ class PersonCardTests(DemoData):
         return BoardCard.objects.get(campaign=self.corona, title="El encapuchado")
 
     def test_a_person_card_with_a_photo(self):
-        card = self.add(image=png_upload())
+        card = self.add(image=self.PHOTO)
         self.assertTrue(card.is_person)
-        self.assertTrue(card.image.name.startswith("pizarra/"))
+        self.assertEqual(card.image, self.PHOTO)
         page = self.player().get(self.url("diary_board")).content.decode()
         self.assertIn("nota persona", page)
-        self.assertIn(card.image.url, page)
+        self.assertIn(f'src="{self.PHOTO}" referrerpolicy="no-referrer"', page)
+
+    def test_a_photo_uploaded_to_the_store(self):
+        """What the picker does: the file goes to the image store as it is, and the card keeps its URL."""
+        self.client.force_login(self.lucia)
+        upload = self.client.post("/almacen/subir/", {"archivo": png_upload("encapuchado.png")})
+        self.assertEqual(upload.status_code, 201)
+        url = upload.json()["url"]
+        card = self.add(image=url)
+        self.assertEqual(card.image, url)
+        self.assertEqual(self.client.get(url).status_code, 200)
+        self.assertIn(id_de_url(url), ids_en_uso())  # in use: the store's cleaning keeps it
 
     def test_clues_do_not_keep_a_photo(self):
-        card = self.add(kind="pista", image=png_upload())
-        self.assertEqual((card.kind, card.image.name), ("pista", ""))
+        card = self.add(kind="pista", image=self.PHOTO)
+        self.assertEqual((card.kind, card.image), ("pista", ""))
+
+    def test_a_local_path_is_not_a_photo(self):
+        self.client.force_login(self.lucia)
+        response = self.client.post(self.url("diary_card_add"), {"title": "El encapuchado", "kind": "persona",
+                                                                 "image": "C:/Users/lucia/foto.png"}, **AJAX)
+        self.assertTrue(response.json()["error"])
+        self.assertFalse(BoardCard.objects.filter(campaign=self.corona, title="El encapuchado").exists())
 
     def test_crossing_out_a_person_and_back(self):
         card = self.add()
@@ -1291,12 +1315,16 @@ class PersonCardTests(DemoData):
     def test_changing_and_removing_the_photo(self):
         card = self.add()
         url = self.url("diary_card_action", card.pk)
-        self.client.post(url, {"accion": "foto", "foto": png_upload("otra.png")})
+        self.client.post(url, {"accion": "foto", "foto": "https://ejemplo.org/otra.png"}, **AJAX)
         card.refresh_from_db()
-        self.assertTrue(card.image.name.startswith("pizarra/otra"))
+        self.assertEqual(card.image, "https://ejemplo.org/otra.png")
+        response = self.client.post(url, {"accion": "foto", "foto": "javascript:alert(1)"}, **AJAX)
+        self.assertTrue(response.json()["error"])
+        card.refresh_from_db()
+        self.assertEqual(card.image, "https://ejemplo.org/otra.png")
         self.client.post(url, {"accion": "foto_quitar"}, **AJAX)
         card.refresh_from_db()
-        self.assertEqual(card.image.name, "")
+        self.assertEqual(card.image, "")
 
     def test_clues_cannot_be_crossed_out(self):
         self.client.force_login(self.lucia)
@@ -1305,11 +1333,11 @@ class PersonCardTests(DemoData):
         self.assertTrue(response.json()["error"])
 
     def test_a_classified_person_shows_nothing_to_players(self):
-        card = self.add(user=self.carlos, image=png_upload(), classified="on")
+        card = self.add(user=self.carlos, image=self.PHOTO, classified="on")
         card.crossed = True
         card.save()
         page = self.player().get(self.url("diary_board")).content.decode()
-        self.assertNotIn(card.image.url, page)
+        self.assertNotIn(card.image, page)
         self.assertNotIn("El encapuchado", page)
         self.assertNotIn('class="tachon"', page)
         self.assertEqual(self.client.post(self.url("diary_card_action", card.pk), {"accion": "tachar"}, **AJAX).status_code, 403)
@@ -1495,7 +1523,6 @@ class FoldingTests(DemoData):
         self.assertTrue(sections and all(re.search(r"\bopen\b", s) for s in sections))
 
 
-@override_settings(MEDIA_ROOT=tempfile.mkdtemp(prefix="kiroku-test-media-"))
 class FreeNpcTests(DemoData):
     """The NPC creator lets the master choose freely: a new race and class, any level, hit points,
     armor class, a unique weapon and an armor of their own. Players never see those pieces."""
@@ -1508,10 +1535,12 @@ class FreeNpcTests(DemoData):
         self.post(0, race_name="Inmortal", race_speed=12)
         self.post(1, class_name="Guerrero inmortal", class_magic="ninguna")
         self.post(2, method="libre", strength=24, dexterity=14, constitution=22, intelligence=10, wisdom=12, charisma=8)
-        self.post(3, name="Ealoseum", level=19, hp=520, ac=21)
+        self.post(3, name="Ealoseum", level=19, hp=520, ac=21, portrait="https://ejemplo.org/ealoseum.png")
         self.post(4, weapon_name="Martillo del Inquisidor", weapon_damage="2d10 + 1d6", weapon_extra=4,
                   weapon_stat_bonus="str", weapon_hit_bonus=3, weapon_hit_stat="str", weapon_range=2, weapon_shred=3,
-                  armor_name="Coraza de cazamagos", armor_type="Pesada", armor_ap=11, armor_magic_ap=2)
+                  weapon_image="https://ejemplo.org/martillo.png",
+                  armor_name="Coraza de cazamagos", armor_type="Pesada", armor_ap=11, armor_magic_ap=2,
+                  armor_image="https://ejemplo.org/coraza.png")
         self.post(5)
         self.client.post(self.url("npc_creator"), {"paso": 6, "ir": "enviar"})
         npc = Character.objects.get(name="Ealoseum")
@@ -1525,6 +1554,13 @@ class FreeNpcTests(DemoData):
         self.assertTrue(weapon.equipped and weapon.item.template.bespoke)
         self.assertEqual((weapon.to_hit, attack.damage_text(npc), attack.range), ("3 + str", "2d10 + 1d6 + 11", 2))
         self.assertEqual([(d.type, d.amount) for d in attack.armor_damages.all()], [("shredding", 3)])
+        # Its portrait and the pictures of its pieces (the copy it carries too), shown on its sheet.
+        self.assertEqual(npc.portrait, "https://ejemplo.org/ealoseum.png")
+        self.assertEqual((weapon.item.template.image, weapon.item.image), ("https://ejemplo.org/martillo.png",) * 2)
+        self.assertEqual(Armor.objects.get(item__inventory__character=npc).item.image, "https://ejemplo.org/coraza.png")
+        self.client.force_login(self.carlos)
+        sheet = self.client.get(self.url("sheet", npc.pk) + "?tab=act").content.decode()
+        self.assertIn('class="miniatura-objeto" src="https://ejemplo.org/martillo.png"', sheet)
         # Players do not see the master's pieces in their creator.
         page = self.player().get(self.url("creator") + "?paso=4").content.decode()
         self.assertNotIn("Martillo del Inquisidor", page)
@@ -1546,17 +1582,18 @@ class FreeNpcTests(DemoData):
     def test_jumping_to_another_step_keeps_the_portrait(self):
         self.client.force_login(self.carlos)
         url = self.url("npc_creator")
-        # A step link of the list on top: what is written is saved, the image too.
-        self.client.post(url, {"paso": 3, "ir": "paso-6", "name": "Kaledric", "portrait": png_upload("kaledric.png")})
+        # A step link of the list on top: what is written is saved, the portrait's URL too.
+        self.client.post(url, {"paso": 3, "ir": "paso-6", "name": "Kaledric", "portrait": "https://ejemplo.org/kaledric.png"})
         draft = self.client.session[f"creador-pnj:{self.corona.pk}"]
         self.assertEqual(draft["name"], "Kaledric")
-        self.assertTrue(draft["portrait"].startswith("retratos/kaledric"))
-        # With another field wrong, the image is kept anyway (the browser empties the file box).
-        self.client.post(url, {"paso": 3, "ir": "siguiente", "name": "", "portrait": png_upload("otra.png")})
-        self.assertTrue(self.client.session[f"creador-pnj:{self.corona.pk}"]["portrait"].startswith("retratos/otra"))
+        self.assertEqual(draft["portrait"], "https://ejemplo.org/kaledric.png")
+        # With another field wrong, the portrait is kept anyway, and the step shows it in its picker.
+        response = self.client.post(url, {"paso": 3, "ir": "siguiente", "name": "", "portrait": "https://ejemplo.org/otra.png"})
+        self.assertEqual(self.client.session[f"creador-pnj:{self.corona.pk}"]["portrait"], "https://ejemplo.org/otra.png")
+        self.assertContains(response, 'value="https://ejemplo.org/otra.png"')
+        self.assertContains(self.client.get(url + "?paso=3"), 'data-valor="https://ejemplo.org/otra.png"')
 
 
-@override_settings(MEDIA_ROOT=tempfile.mkdtemp(prefix="kiroku-test-media-"))
 class MasterEditTests(DemoData):
     """The master changes anything on a sheet, with or without the rules."""
 
@@ -1565,8 +1602,7 @@ class MasterEditTests(DemoData):
         url = self.url("character_edit", character.pk)
         context = self.client.get(url).context
         form = context["form"]
-        data = {name: ("" if value is None else value) for name, value in form.initial.items()
-                if name in form.fields and name != "portrait"}
+        data = {name: ("" if value is None else value) for name, value in form.initial.items() if name in form.fields}
         if context["worn_form"] is not None:  # what the browser sends already filled in
             data.update(context["worn_form"].initial)
         data = {k: (v.pk if hasattr(v, "pk") else v) for k, v in data.items()}
@@ -1624,12 +1660,39 @@ class MasterEditTests(DemoData):
 
     def test_the_paper_sheet_shows_the_portrait(self):
         aria = Character.objects.get(name="Aria")
-        aria.portrait = png_upload("aria.png")
+        aria.portrait = "https://ejemplo.org/aria.png"
         aria.save()
         self.client.force_login(self.lucia)
         self.client.post(self.url("sheet_view", aria.pk), {"vista": "ficha"})
-        self.assertContains(self.client.get(self.url("sheet", aria.pk)), 'class="avatar grande hoja-retrato"')
-        self.assertContains(self.client.get(self.url("sheet", aria.pk)), aria.portrait.url)
+        page = self.client.get(self.url("sheet", aria.pk)).content.decode()
+        self.assertIn('class="avatar grande hoja-retrato"', page)
+        self.assertIn(f'<img src="{aria.portrait}" referrerpolicy="no-referrer"', page)
+        self.assertIn('data-autoenviar', page)  # its picker saves the portrait as soon as it is uploaded
+
+    def test_the_portrait_from_the_sheet(self):
+        aria = Character.objects.get(name="Aria")
+        url = self.url("sheet_action", aria.pk)
+        self.client.force_login(self.lucia)
+        self.client.post(url, {"accion": "retrato", "retrato": "https://ejemplo.org/aria.webp"})
+        aria.refresh_from_db()
+        self.assertEqual(aria.portrait, "https://ejemplo.org/aria.webp")
+        self.client.post(url, {"accion": "retrato", "retrato": "file:///C:/aria.png"})
+        aria.refresh_from_db()
+        self.assertEqual(aria.portrait, "https://ejemplo.org/aria.webp")  # a local path is refused
+        self.client.post(url, {"accion": "retrato", "retrato": ""})
+        aria.refresh_from_db()
+        self.assertEqual(aria.portrait, "")  # «Quitar» in the picker
+
+    def test_the_master_gives_a_unique_weapon_with_its_picture(self):
+        brom = Character.objects.get(name="Brom")
+        self.edit(brom, portrait="https://ejemplo.org/brom.png", weapon_name="Hacha de Brom", weapon_damage="1d12",
+                  weapon_image="https://ejemplo.org/hacha.png")
+        brom.refresh_from_db()
+        self.assertEqual(brom.portrait, "https://ejemplo.org/brom.png")
+        axe = Item.objects.get(inventory__character=brom, name="Hacha de Brom")
+        self.assertEqual((axe.image, axe.template.image), ("https://ejemplo.org/hacha.png",) * 2)
+        self.assertContains(self.client.get(reverse("item_detail", args=[axe.pk])),
+                            '<img class="objeto-imagen" src="https://ejemplo.org/hacha.png"')
 
 
 class WorldBranchesTests(DemoData):
@@ -2326,10 +2389,10 @@ class PortraitCardTests(DemoData):
 
     def test_portraits_and_names_on_the_cards(self):
         aria = Character.objects.get(name="Aria")
-        aria.portrait = "retratos/aria.png"
+        aria.portrait = "https://ejemplo.org/aria.png"
         aria.save(update_fields=["portrait"])
         page = self.player().get(self.url("characters")).content.decode()
-        self.assertIn(f'<img src="{aria.portrait.url}"', page)
+        self.assertIn(f'<img src="{aria.portrait}" referrerpolicy="no-referrer"', page)
         self.assertIn('<h3 class="retrato-nombre">Aria</h3>', page)
         self.assertIn('<h3 class="retrato-nombre">Brom</h3>', page)  # without a portrait: its initial
         self.assertIn('class="retrato-inicial" aria-hidden="true">B<', page)
@@ -2382,7 +2445,6 @@ class RouteColourTests(DemoData):
         self.assertEqual(PartyMove.objects.filter(map=last.map).last().color, "#6B46C1")
 
 
-@override_settings(MEDIA_ROOT=tempfile.mkdtemp(prefix="kiroku-test-media-"))
 class AdventureLookTests(DemoData):
     """Adventures and missions can have a colour and a small header image; a mission without
     a colour takes its adventure's."""
@@ -2421,18 +2483,22 @@ class AdventureLookTests(DemoData):
         self.assertIn('class="punto-color" style="background:#9E2A2B"', self.player().get(self.url("home")).content.decode())
 
     def test_a_cover_shows_as_a_header_and_can_be_removed(self):
-        self.save(self.adventure, cover=png_upload("portada.png"))
+        cover = "https://ejemplo.org/portada.png"
+        self.save(self.adventure, cover=cover)
         self.adventure.refresh_from_db()
-        self.assertTrue(self.adventure.cover.name.startswith("aventuras/"))
+        self.assertEqual(self.adventure.cover, cover)
         page = self.player().get(self.url("diary")).content.decode()
-        self.assertIn(f'<img class="aventura-portada" src="{self.adventure.cover.url}"', page)
+        self.assertIn(f'<img class="aventura-portada" src="{cover}"', page)
         self.client.force_login(self.carlos)
         form = self.client.get(self.url("diary_quest_edit", self.adventure.pk)).content.decode()
-        self.assertIn('enctype="multipart/form-data"', form)
-        self.assertIn("Quitar la portada", form)
-        self.save(self.adventure, **{"cover-clear": "on"})
+        self.assertIn("data-selector-imagen", form)  # the picker: upload a file or paste a link
+        self.assertIn(f'name="cover" value="{cover}"', form)
+        self.assertNotIn('enctype="multipart/form-data"', form)  # no file goes with the form, only the URL
+        response = self.save(self.adventure, cover="blob:http://127.0.0.1:8000/1234")
+        self.assertEqual(response.status_code, 200)  # the form again, with the error
+        self.save(self.adventure, cover="")
         self.adventure.refresh_from_db()
-        self.assertEqual(self.adventure.cover.name, "")
+        self.assertEqual(self.adventure.cover, "")
 
 
 class BattleTableTests(DemoData):
@@ -2681,7 +2747,7 @@ class WorldSheetsTests(RulesData):
         self.assertEqual(self.samurai.speed, 12)
 
 
-@override_settings(MEDIA_ROOT=tempfile.mkdtemp(prefix="kiroku-test-media-"))
+@almacen_temporal(MEDIA_ROOT=tempfile.mkdtemp(prefix="kiroku-test-media-"))
 class LoadSokokuTests(TestCase):
     """«cargar_sokoku»: the 82 NPCs of the bestiary and the sheets of Zarek, Leah, Thalion and Balasar,
     with their numbers and their pages of the world. A second run keeps them; --actualizar rewrites them."""
@@ -2723,7 +2789,14 @@ class LoadSokokuTests(TestCase):
                          ("Paladín", "Juramento de entrega", 107, 110))
         self.assertEqual((thalion.temp_ap, thalion.max_ap, thalion.max_magic_ap, thalion.magic_points), (7, 11, 5, 16))
         self.assertEqual(thalion.spells.count(), 23)
-        self.assertTrue(thalion.portrait.name.endswith("thalion.jpg"))
+        # Its portrait, from data/sokoku_retratos, uploaded to the image store as it is.
+        portrait = Objeto.objects.get(pk=id_de_url(thalion.portrait))
+        self.assertEqual(portrait.nombre_original, "thalion.jpg")
+        self.assertEqual(portrait.ruta_absoluta.read_bytes(),
+                         (Path(__file__).parent / "data" / "sokoku_retratos" / "thalion.jpg").read_bytes())
+        self.assertEqual(Objeto.objects.count(), 4)  # the party's four; the NPC's picture in media/ is not here
+        self.load()
+        self.assertEqual(Objeto.objects.count(), 4)  # a second run uploads nothing again
         zarek = self.sheet("Zarek", npc=False)
         self.assertEqual((zarek.char_class.name, zarek.subclass.name, zarek.subrace.name),
                          ("Artífice", "Artillero", "Legado infernal: infernal"))
@@ -2790,3 +2863,156 @@ class LoadSokokuTests(TestCase):
         self.assertNotIn("Hattori", tokiasa.background)
         self.assertFalse(tokiasa.abilities.filter(name="Nombre verdadero").exists())
         self.assertTrue(tokiasa.abilities.filter(name="Resistencia legendaria").exists())
+
+
+@almacen_temporal()
+class ImagesAsUrlsTests(DemoData):
+    """Every image is saved as its URL (ImagenURLField): a file uploaded to the image store by the picker
+    (app «almacen»), or a link to an image of another site. The pages show it with <img src>."""
+
+    def upload(self, name="foto.png"):
+        response = self.client.post("/almacen/subir/", {"archivo": png_upload(name)})
+        self.assertEqual(response.status_code, 201)
+        return response.json()["url"]
+
+    def test_the_map_image(self):
+        map_ = Map.objects.filter(campaign=self.corona).first()
+        self.client.force_login(self.carlos)
+        url = self.upload("alforge.png")
+        self.client.post(self.url("map_edit", map_.pk), {"name": map_.name, "order": map_.order, "image": url})
+        map_.refresh_from_db()
+        self.assertEqual(map_.image, url)
+        page = self.client.get(self.url("map") + f"?mapa={map_.pk}").content.decode()
+        self.assertIn(f'<img src="{url}" referrerpolicy="no-referrer"', page)
+        self.assertIn("data-autoenviar", page)  # the toolbar's picker saves the map once the image is uploaded
+        self.assertEqual(self.player().get(url).status_code, 200)  # every user of the site sees it
+
+    def test_a_world_page_image(self):
+        page = Page.objects.filter(campaign=self.corona, revealed=True).first()
+        Page.objects.filter(pk=page.pk).update(image="https://ejemplo.org/faro.jpg")
+        shown = self.player().get(self.url("world_page", page.slug)).content.decode()
+        self.assertIn('src="https://ejemplo.org/faro.jpg" referrerpolicy="no-referrer"', shown)
+        self.client.force_login(self.carlos)
+        editor = self.client.get(self.url("world_edit", page.slug)).content.decode()
+        self.assertIn("selector-imagen sin-vista", editor)  # the editor's preview shows the picture
+        self.assertIn('name="image" value="https://ejemplo.org/faro.jpg"', editor)
+
+    def test_the_campaign_cover(self):
+        Campaign.objects.filter(pk=self.corona.pk).update(cover="https://ejemplo.org/corona.jpg")
+        self.assertContains(self.player().get(self.url("home")), '<img src="https://ejemplo.org/corona.jpg" referrerpolicy="no-referrer"')
+
+    def test_an_item_picture_and_its_copies(self):
+        sword = Item.objects.filter(weapon__isnull=False, template__isnull=True, bespoke=False).first()
+        old_copy = sword.make_copy()  # made before the template had a picture
+        sword.image = "https://ejemplo.org/espada.png"
+        sword.save()
+        self.assertEqual((old_copy.image, Item.objects.get(pk=old_copy.pk).shown_image), ("", sword.image))
+        self.assertEqual(sword.make_copy().image, sword.image)
+        self.client.force_login(self.lucia)
+        self.assertContains(self.client.get(reverse("item_list")), f'class="miniatura-objeto" src="{sword.image}"')
+        self.assertContains(self.client.get(reverse("item_detail", args=[sword.pk])),
+                            f'<img class="objeto-imagen" src="{sword.image}"')
+
+    def test_no_page_saves_files_any_more(self):
+        """The forms with an image send only its URL: no multipart, no file box with a name."""
+        self.client.force_login(self.carlos)
+        aria = Character.objects.get(name="Aria")
+        for url in [self.url("character_edit", aria.pk), self.url("sheet", aria.pk) + "?tab=bio", self.url("diary_board"),
+                    self.url("npc_creator") + "?paso=3", self.url("campaign_setup") + "?paso=2"]:
+            with self.subTest(url):
+                page = self.client.get(url).content.decode()
+                self.assertIn("data-selector-imagen", page)
+                self.assertNotIn("multipart/form-data", page)
+                self.assertIsNone(re.search(r'type="file"[^>]* name=', page))
+
+
+class CampaignDeleteTests(DemoData):
+    """A master deletes their own campaign: the page says first what goes and what stays, and the
+    campaign's name is written to confirm. Its NPCs and the sheets without a player go with it;
+    the players' characters stay theirs."""
+
+    def setUp(self):
+        self.ecos = Campaign.objects.get(name="Ecos de Kioto")
+        self.race, self.char_class = Race.objects.first(), CharacterClass.objects.first()
+
+    def sheet(self, name, *campaigns, **fields):
+        values = dict(name=name, race=self.race, char_class=self.char_class, hp=10, temp_hp=10, ac=12, strength=10,
+                      dexterity=10, constitution=10, intelligence=10, wisdom=10, charisma=10)
+        values.update(fields)
+        character = Character.objects.create(**values)
+        character.campaigns.set(campaigns)
+        return character
+
+    def test_the_page_says_what_goes_and_what_stays(self):
+        self.sheet("Zarek", self.corona)  # a sheet without a player, only here
+        self.client.force_login(self.carlos)
+        page = self.client.get(self.url("campaign_delete")).content.decode()
+        self.assertIn("¿Borrar «La Corona de Ceniza»?", page)
+        self.assertIn(f"Sesiones del diario: {Session.objects.filter(campaign=self.corona).count()}", page)
+        self.assertIn("Personajes no jugadores (plantillas y copias): 4", page)  # Oswin, Morwen and two orcs
+        self.assertIn("Las fichas sin jugador que solo están en esta campaña: Zarek", page)
+        for name in ("Aria", "Brom", "Kaida"):
+            self.assertIn(f'<li class="chip">{name} <span', page)
+        self.assertIn('name="nombre"', page)
+        # The assistant, at its foot, takes there.
+        self.assertContains(self.client.get(self.url("campaign_setup")), self.url("campaign_delete"))
+
+    def test_only_its_masters(self):
+        for user, status in [(self.lucia, 403), (User.objects.get(username="iker"), 403),
+                             (User.objects.create_user("ajena", password="x"), 404)]:
+            self.client.force_login(user)
+            self.assertEqual(self.client.get(self.url("campaign_delete")).status_code, status)
+            self.assertEqual(self.client.post(self.url("campaign_delete"), {"nombre": self.corona.name}).status_code, status)
+        self.assertTrue(Campaign.objects.filter(pk=self.corona.pk).exists())
+
+    def test_a_wrong_name_deletes_nothing(self):
+        self.client.force_login(self.carlos)
+        response = self.client.post(self.url("campaign_delete"), {"nombre": "La Corona"})
+        self.assertContains(response, "El nombre no coincide")
+        self.assertTrue(Campaign.objects.filter(pk=self.corona.pk).exists())
+
+    def test_deleting_it(self):
+        from . import bespoke
+        pk, other_campaigns = self.corona.pk, Campaign.objects.exclude(pk=self.corona.pk)
+        content = ["sessions", "events", "pages", "quests", "board_cards", "scenes", "maps", "rumours", "encounters"]
+        before = {(c.pk, name): getattr(c, name).count() for c in other_campaigns for name in content}
+        loose = self.sheet("Zarek", self.corona)                       # no player, only here: goes
+        shared = self.sheet("Mercenario", self.corona, self.ecos, is_npc=True)  # also in Ecos: stays
+        lent = self.sheet("Ronin", self.corona, is_npc=True)           # only here, but a copy fights in Ecos
+        lent_copy = lent.make_copy(campaigns=[self.ecos])
+        oswin = Character.objects.get(name="Oswin, el mercader")
+        sword = bespoke.give(oswin, Item.objects.filter(weapon__isnull=False, template__isnull=True).first())
+        aria_items = set(Item.objects.filter(inventory__character__name="Aria").values_list("pk", flat=True))
+
+        self.client.force_login(self.carlos)
+        response = self.client.post(self.url("campaign_delete"), {"nombre": "  la corona de ceniza "}, follow=True)
+        self.assertContains(response, "Campaña «La Corona de Ceniza» borrada.")
+        self.assertFalse(Campaign.objects.filter(pk=pk).exists())
+        for model in (Session, TimelineEvent, Page, Quest, BoardCard, Map, Encounter, Rumour):
+            self.assertFalse(model.objects.filter(campaign_id=pk).exists(), model.__name__)
+        # The players' characters stay, with what they carry.
+        for name in ("Aria", "Brom", "Kaida"):
+            self.assertTrue(Character.objects.filter(name=name).exists())
+        self.assertEqual(set(Item.objects.filter(inventory__character__name="Aria").values_list("pk", flat=True)), aria_items)
+        # Its NPCs and the sheet without a player go, with their own weapons; the general template stays.
+        gone = ["Oswin, el mercader", "Lady Morwen", "Saqueador orco 1", "Saqueador orco 2", "Zarek"]
+        self.assertFalse(Character.objects.filter(name__in=gone).exists())
+        self.assertFalse(Item.objects.filter(pk=sword.pk).exists())
+        self.assertTrue(Item.objects.filter(pk=sword.template_id).exists())
+        self.assertTrue(Character.objects.filter(name="Saqueador orco", campaigns__isnull=True).exists())
+        # What another campaign uses stays: the shared NPC, and the template of a copy in Ecos, now Ecos's.
+        self.assertEqual(list(Character.objects.get(pk=shared.pk).campaigns.all()), [self.ecos])
+        self.assertTrue(Character.objects.filter(pk=lent_copy.pk).exists())
+        self.assertEqual(list(Character.objects.get(pk=lent.pk).campaigns.all()), [self.ecos])
+        self.assertIn(Character.objects.get(pk=lent.pk), npc_templates_for(self.ecos))
+        self.assertFalse(Character.objects.filter(pk=loose.pk).exists())
+        # The other campaigns, untouched.
+        self.assertEqual({(c.pk, name): getattr(c, name).count() for c in other_campaigns for name in content}, before)
+
+    def test_in_english(self):
+        from django.utils import translation
+        self.client.force_login(self.carlos)
+        with translation.override("es"):  # the request switches to English: back to Spanish after it
+            page = self.client.get(f"/en/c/{self.corona.pk}/borrar/").content.decode()
+        self.assertIn("Delete «La Corona de Ceniza»?", page)
+        self.assertIn("Delete the campaign for good", page)

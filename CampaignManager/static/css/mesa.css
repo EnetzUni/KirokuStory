@@ -104,6 +104,7 @@ button:disabled,.btn[aria-disabled="true"]{cursor:not-allowed;opacity:.5}
 .btn-principal{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:700}
 .btn-principal:hover{background:#4E5A2C}
 .btn-peligro{background:var(--danger-bg);border-color:var(--danger-text);color:var(--danger-text);font-weight:700}
+.enlace-borrar{color:var(--danger-text)}  /* «Borrar la campaña», at the foot of the assistant */
 .btn-bien{background:var(--ok-bg);border-color:var(--ok-text);color:var(--ok-text);font-weight:700}
 .btn-secreto{background:var(--secret-bg);border-color:var(--secret-text);color:var(--secret-text);font-weight:700}
 .btn-magia{background:transparent;border-color:var(--magic);color:var(--magic);font-weight:700}
@@ -349,9 +350,11 @@ form:has(input[data-tipo-nota][value="pista"]:checked) [data-solo-persona]{displ
 .muestra-otra{position:relative;min-height:34px;padding:0 12px;border-radius:var(--r-ctl);border:1px solid var(--line);display:inline-flex;align-items:center;font-size:14px;cursor:pointer}
 .muestra-otra:has(input:checked){background:var(--accent-soft);border-color:var(--accent);font-weight:700}
 .campo .paleta input.color-tramo[type=color]{width:44px;min-height:36px;height:36px;padding:2px;background:var(--surface)}
-/* A cover in a form (forms.CoverInput): the picture now, small, over its controls. */
-.portada-campo{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
-.portada-actual{width:min(100%,320px);height:90px;object-fit:cover;border-radius:var(--r-ctl);border:1px solid var(--line)}
+/* Pictures of items, weapons and armor: a thumbnail in lists and on the sheet, bigger on their page. */
+.miniatura-objeto{width:40px;height:40px;object-fit:cover;border-radius:var(--r-ctl);border:1px solid var(--line);
+  background:var(--surface);vertical-align:middle;margin-right:8px}
+.objeto-imagen{display:block;max-width:min(100%,360px);max-height:280px;object-fit:contain;border-radius:var(--r-card);
+  border:1px solid var(--line);background:var(--surface)}
 /* Branches inside a section of the world menu: each level indented, folded by its arrow. */
 .arbol .rama-lista{gap:0;padding-left:10px}
 .arbol .seccion-arbol>.rama-lista{padding-left:4px}
@@ -467,14 +470,7 @@ div.lista-fichas input{width:20px;height:20px;flex:none;accent-color:var(--accen
 .vista-cabeza{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;padding-bottom:12px;border-bottom:1px solid var(--line)}
 .vista-cabeza b{font-size:19px;line-height:1.25;overflow-wrap:anywhere}
 .vista-cabeza b.vacio{color:var(--muted);font-weight:400;font-style:italic}
-.editor-lateral .portada-actual{display:none}  /* the picture above already shows it */
 .editor-lateral .campo textarea{min-height:72px}
-/* The image: a button that opens the file box (hidden over it), the name of the file chosen, «Quitar». */
-.imagen-campo{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
-.elegir-imagen{position:relative;overflow:hidden;cursor:pointer}
-.elegir-imagen input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
-.elegir-imagen:has(input:focus-visible){outline:3px solid var(--accent);outline-offset:2px}
-.imagen-campo [data-nombre-imagen]{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
 .editor-fichas>summary{list-style:none;display:flex;align-items:center;gap:8px;min-height:var(--tap);font-size:14px;font-weight:700;cursor:pointer}
 .editor-fichas>summary::-webkit-details-marker{display:none}
 .editor-fichas .flecha{display:inline-block;transition:transform .15s}

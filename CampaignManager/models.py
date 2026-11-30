@@ -10,6 +10,8 @@ from django.db.models.signals import m2m_changed, post_delete, pre_delete
 from django.dispatch import receiver
 from django.utils.translation import gettext_noop
 
+from almacen.fields import ImagenURLField
+
 from . import rules
 
 
@@ -58,7 +60,7 @@ class Campaign(models.Model):
     # Aegis: our variant of the SRD 5.2.1 with our additions. Or the standard SRD.
     ruleset = models.CharField(max_length=10, choices=Ruleset.choices, default=Ruleset.AEGIS,
                                help_text="The rules the campaign plays with (see rules.py)")
-    cover = models.ImageField(upload_to="portadas/", blank=True)
+    cover = ImagenURLField(help_text="URL of the cover image (the image store's or another site's)")
     notice = models.TextField(blank=True, help_text="«Aviso del máster» on the home page")
     world_day = models.CharField(max_length=100, blank=True, help_text="Day in the world, e.g. «3 de Brumario»")
     world_year = models.CharField(max_length=100, blank=True)
@@ -144,7 +146,7 @@ class Character(models.Model):
     intelligence = models.IntegerField()
     wisdom = models.IntegerField()
     charisma = models.IntegerField()
-    portrait = models.ImageField(upload_to="retratos/", blank=True)
+    portrait = ImagenURLField(help_text="URL of the portrait (the image store's or another site's)")
     background = models.TextField(blank=True)
     notes = models.TextField(blank=True, help_text="The player's own notes")
     # Characters made by a player wait for a master's approval.
@@ -975,6 +977,8 @@ class Item(models.Model):
     price = models.IntegerField(null=True, blank=True)
     description = models.TextField(blank=True)
     consumable = models.BooleanField(default=False)
+    # A picture of the item, weapon or armor. Copies get their template's (see shown_image).
+    image = ImagenURLField(help_text="URL of a picture of the item (the image store's or another site's)")
     # Made by a master for one character (NPC creator, sheet editor): kept out of the players' lists.
     bespoke = models.BooleanField(default=False, help_text="Made by a master for a character: players do not see it in the catalog lists")
 
@@ -998,6 +1002,12 @@ class Item(models.Model):
 
     def __str__(self):
         return self.name
+
+    @property
+    def shown_image(self):
+        """Its own picture, or its template's: a copy made before the template had one shows it too.
+        Load `template` with select_related where many items are listed."""
+        return self.image or (self.template.image if self.template_id else "")
 
     @property
     def is_template(self):
@@ -1029,6 +1039,7 @@ class Item(models.Model):
             price=self.price,
             description=self.description,
             consumable=self.consumable,
+            image=self.image,
             template=self.template or self,
         )
         ItemEffect.objects.bulk_create(

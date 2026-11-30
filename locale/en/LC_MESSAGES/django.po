@@ -4615,3 +4615,76 @@ msgstr "Page created."
 #: CampaignManager/views_world.py
 msgid "Cambios guardados."
 msgstr "Changes saved."
+
+#: almacen/templates/almacen/widgets/selector.html:14
+msgid "o arrástrala aquí"
+msgstr "or drop it here"
+
+#: CampaignManager/templates/campaign_delete.html
+#: CampaignManager/templates/campaign_setup.html
+msgid "Borrar la campaña"
+msgstr "Delete the campaign"
+
+#: CampaignManager/templates/campaign_delete.html
+msgid "¿Borrar «%(name)s»?"
+msgstr "Delete «%(name)s»?"
+
+#: CampaignManager/templates/campaign_delete.html
+msgid "Se borra la campaña con todo lo que tiene:"
+msgstr "The campaign is deleted with everything in it:"
+
+#: CampaignManager/templates/campaign_delete.html
+msgid "Las fichas sin jugador que solo están en esta campaña"
+msgstr "The sheets without a player that are only in this campaign"
+
+#: CampaignManager/templates/campaign_delete.html
+msgid "Sus imágenes (portada, mapas, retratos...), que se borran del almacén en su siguiente limpieza."
+msgstr "Its images (cover, maps, portraits...), deleted from the image store at its next cleaning."
+
+#: CampaignManager/templates/campaign_delete.html
+msgid "Lo que se queda"
+msgstr "What stays"
+
+#: CampaignManager/templates/campaign_delete.html
+msgid "Las cuentas de los jugadores y de los demás másteres. Las fichas de los jugadores siguen siendo suyas, ya sin esta campaña, como las que también están en otra campaña."
+msgstr "The accounts of the players and of the other masters. The players' sheets are still theirs, without this campaign, like the ones that are also in another campaign."
+
+#: CampaignManager/templates/campaign_delete.html
+msgid "Para confirmarlo, escribe el nombre de la campaña: «%(name)s»"
+msgstr "To confirm, write the campaign's name: «%(name)s»"
+
+#: CampaignManager/templates/campaign_delete.html
+msgid "Borrar la campaña para siempre"
+msgstr "Delete the campaign for good"
+
+#: CampaignManager/templates/campaign_delete.html
+msgid "No, volver"
+msgstr "No, go back"
+
+#: CampaignManager/views_setup.py
+msgid "Sesiones del diario"
+msgstr "Diary sessions"
+
+#: CampaignManager/views_setup.py
+msgid "Sucesos de la línea del tiempo"
+msgstr "Timeline events"
+
+#: CampaignManager/views_setup.py
+msgid "Aventuras y misiones"
+msgstr "Adventures and missions"
+
+#: CampaignManager/views_setup.py
+msgid "Notas de la pizarra"
+msgstr "Board notes"
+
+#: CampaignManager/views_setup.py
+msgid "Combates"
+msgstr "Fights"
+
+#: CampaignManager/views_setup.py
+msgid "Personajes no jugadores (plantillas y copias)"
+msgstr "Non-player characters (templates and copies)"
+
+#: CampaignManager/views_setup.py
+msgid "El nombre no coincide: escríbelo tal cual para borrar la campaña."
+msgstr "The name does not match: write it as it is to delete the campaign."

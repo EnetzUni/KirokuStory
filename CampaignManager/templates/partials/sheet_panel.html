@@ -1,11 +1,11 @@
-{% load i18n mesa %}{% url 'sheet_action' campaign.pk character.pk as act %}{% url 'sheet' campaign.pk character.pk as here %}
+{% load i18n mesa almacen %}{% url 'sheet_action' campaign.pk character.pk as act %}{% url 'sheet' campaign.pk character.pk as here %}
 <div id="ficha" class="pila">
     {% include "partials/sheet_toolbar.html" %}
     {% if sheet_view == "ficha" %}{% include "partials/sheet_paper.html" %}{% else %}
     <article class="tarjeta sin-relleno" aria-labelledby="h-ficha">
         <div class="ficha-franja" style="background:{{ character|avatar_color }}"></div>
         <div class="ficha-cabeza">
-            <span class="avatar grande" style="background:{{ character|avatar_color }}">{% if character.portrait %}<img src="{{ character.portrait.url }}" alt="">{% else %}{{ character.name|initial }}{% endif %}</span>
+            <span class="avatar grande" style="background:{{ character|avatar_color }}">{% if character.portrait %}<img src="{{ character.portrait }}" referrerpolicy="no-referrer" alt="">{% else %}{{ character.name|initial }}{% endif %}</span>
             <div class="ficha-datos">
                 <div class="fila-s" style="justify-content:space-between">
                     <h1 id="h-ficha" style="font-size:30px">{{ character.name }}</h1>
@@ -186,7 +186,7 @@
         {% for w in weapons %}
         <article class="tarjeta sin-relleno">
             <div class="arma-cabeza">
-                <span><b style="font-size:18px">{{ w.item.name }}</b>{% for t in w.traits %} <span class="rasgo" title="{{ t.title }}">{{ t.label }}</span>{% endfor %}</span>
+                <span>{% if w.item.shown_image %}<img class="miniatura-objeto" src="{{ w.item.shown_image }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% endif %}<b style="font-size:18px">{{ w.item.name }}</b>{% for t in w.traits %} <span class="rasgo" title="{{ t.title }}">{{ t.label }}</span>{% endfor %}</span>
                 <span class="pastilla p-acento" style="font-size:15px">{% translate "Golpe" %} {% if w.to_hit is None %}?{% else %}{{ w.to_hit|signed }}{% endif %}</span>
             </div>
             {% if w.item.description %}<p class="pequeno atenuado arma-nota">{{ w.item.description }}</p>{% endif %}
@@ -292,7 +292,7 @@
             <div class="cabeza-tabla">{% translate "Equipo y objetos" %}</div>
             {% for r in inventory %}
             <div class="fila-tabla">
-                <span style="flex:1 1 180px"><b>{{ r.item.name }}</b> <span class="pastilla{% if r.equipped %} p-verde{% endif %}">{% if r.equipped %}{% translate "Equipado" %}{% else %}{% translate r.kind %}{% endif %}</span>{% if r.desc %}<br><span class="pequeno atenuado">{{ r.desc }}</span>{% endif %}</span>
+                <span style="flex:1 1 180px">{% if r.item.shown_image %}<img class="miniatura-objeto" src="{{ r.item.shown_image }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% endif %}<b>{{ r.item.name }}</b> <span class="pastilla{% if r.equipped %} p-verde{% endif %}">{% if r.equipped %}{% translate "Equipado" %}{% else %}{% translate r.kind %}{% endif %}</span>{% if r.desc %}<br><span class="pequeno atenuado">{{ r.desc }}</span>{% endif %}</span>
                 {% if can_edit %}
                 <form method="post" action="{{ act }}" data-ajax data-target="#ficha" class="fila-s">{% include "partials/sheet_hidden.html" %}<input type="hidden" name="valor" value="{{ r.row.pk }}">
                     {% if r.equipment %}
@@ -408,9 +408,9 @@
             <div class="campo"><label for="notas">{% translate "Notas" %}</label><textarea id="notas" name="notas" rows="6">{{ character.notes }}</textarea></div>
             <button class="btn btn-principal" style="align-self:flex-start" name="accion" value="notas">{% translate "Guardar" %}</button>
         </form>
-        <form method="post" action="{{ act }}" enctype="multipart/form-data" class="tarjeta compacta">{% include "partials/sheet_hidden.html" %}
-            <div class="campo"><label for="retrato">{% translate "Retrato" %}</label><input id="retrato" type="file" name="retrato" accept="image/*"></div>
-            <button class="btn" style="align-self:flex-start" name="accion" value="retrato">{% translate "Cambiar retrato" %}</button>
+        <form method="post" action="{{ act }}" class="tarjeta compacta">{% include "partials/sheet_hidden.html" %}
+            <div class="campo"><label for="retrato">{% translate "Retrato" %}</label>{% selector_imagen "retrato" character.portrait id="retrato" %}</div>
+            <button class="btn" style="align-self:flex-start" name="accion" value="retrato">{% translate "Guardar" %}</button>
         </form>
         {% else %}
         <div class="tarjeta compacta"><h2 class="rotulo">{% translate "Trasfondo" %}</h2><p style="white-space:pre-line">{{ character.background|default:_("Sin trasfondo.") }}</p></div>

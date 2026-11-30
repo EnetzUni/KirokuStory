@@ -43,7 +43,7 @@
         {% with quest=item.q.quest %}
         {# Its colour on the left edge and its cover as a header (QuestForm: «Color», «Portada»). #}
         <section id="aventura-{{ quest.pk }}" class="tarjeta pila-s aventura-abierta{% if quest.shown_color %} con-color{% endif %}{% if quest.cover %} con-portada{% endif %}" style="gap:10px{% if quest.shown_color %};--aventura:{{ quest.shown_color }}{% endif %}" aria-label="{{ quest.title }}">
-            {% if quest.cover %}<img class="aventura-portada" src="{{ quest.cover.url }}" alt="" loading="lazy" decoding="async">{% endif %}
+            {% if quest.cover %}<img class="aventura-portada" src="{{ quest.cover }}" referrerpolicy="no-referrer" alt="" loading="lazy" decoding="async">{% endif %}
             {% include "partials/adventure_body.html" %}
         </section>
         {% endwith %}

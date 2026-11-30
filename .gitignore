@@ -22,6 +22,7 @@ db.sqlite3-journal
 db.sqlite3-wal
 db.sqlite3-shm
 /media/
+/datos_almacen/
 /staticfiles/
 *.log
 

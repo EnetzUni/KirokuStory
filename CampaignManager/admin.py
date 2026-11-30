@@ -5,6 +5,8 @@ from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin
 from django.db import models
 
+from almacen.admin import ImagenesAdminMixin
+
 from .models import (
     Ability, ActiveEffect, Armor, ArmorDamage, ArmorType, Attack, BoardCard, BoardLink, Campaign, Character,
     CharacterAbility, CharacterClass, ClassAbility, ClassAddon, Combatant, Component, DiceRoll, Effect, Encounter, Inventory,
@@ -202,7 +204,7 @@ class ArmorInline(admin.StackedInline):
 
 
 @admin.register(Item)
-class ItemAdmin(admin.ModelAdmin):
+class ItemAdmin(ImagenesAdminMixin, admin.ModelAdmin):
     list_display = ("name", "template", "price", "consumable")
     list_filter = (IsTemplateFilter, "consumable")
     search_fields = ["name", "description"]
@@ -256,7 +258,7 @@ class ArmorTypeAdmin(admin.ModelAdmin):
 # ---------------------------------------------------------------------------
 
 @admin.register(Campaign)
-class CampaignAdmin(admin.ModelAdmin):
+class CampaignAdmin(ImagenesAdminMixin, admin.ModelAdmin):
     list_display = ("name", "ruleset", "status", "start_date", "world_day")
     list_filter = ("ruleset", "status")
     search_fields = ["name", "description"]
@@ -318,7 +320,7 @@ class ActiveEffectInline(admin.TabularInline):
 
 
 @admin.register(Character)
-class CharacterAdmin(admin.ModelAdmin):
+class CharacterAdmin(ImagenesAdminMixin, admin.ModelAdmin):
     form = CharacterAdminForm
     inlines = [CharacterAbilityInline, InventoryInline, ActiveEffectInline, UniqueSkillInline]
     list_display = ("name", "is_npc", "status", "template", "player", "race", "char_class", "level", "xp")
@@ -394,7 +396,7 @@ class TimelineEventAdmin(admin.ModelAdmin):
 
 
 @admin.register(Page)
-class PageAdmin(admin.ModelAdmin):
+class PageAdmin(ImagenesAdminMixin, admin.ModelAdmin):
     list_display = ("title", "campaign", "category", "parent", "revealed")
     list_filter = ("campaign", "category", "revealed")
     search_fields = ["title", "summary", "body", "secret"]
@@ -409,7 +411,7 @@ class QuestObjectiveInline(admin.TabularInline):
 
 
 @admin.register(Quest)
-class QuestAdmin(admin.ModelAdmin):
+class QuestAdmin(ImagenesAdminMixin, admin.ModelAdmin):
     list_display = ("title", "campaign", "status", "giver", "hidden")
     list_filter = ("campaign", "status", "hidden")
     search_fields = ["title", "description", "secret", "objectives__text"]
@@ -418,7 +420,7 @@ class QuestAdmin(admin.ModelAdmin):
 
 
 @admin.register(BoardCard)
-class BoardCardAdmin(admin.ModelAdmin):
+class BoardCardAdmin(ImagenesAdminMixin, admin.ModelAdmin):
     list_display = ("title", "kind", "campaign", "author", "classified", "revealed", "crossed", "x", "y")
     list_filter = ("campaign", "classified", "revealed")
     search_fields = ["title", "text"]
@@ -467,7 +469,7 @@ class WeatherRegionInline(admin.StackedInline):
 
 
 @admin.register(Map)
-class MapAdmin(admin.ModelAdmin):
+class MapAdmin(ImagenesAdminMixin, admin.ModelAdmin):
     list_display = ("name", "campaign", "order")
     list_filter = ("campaign",)
     list_select_related = ["campaign"]

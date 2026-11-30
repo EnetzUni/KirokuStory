@@ -14,6 +14,8 @@ from django.utils import timezone
 from django.utils.text import slugify
 from django.utils.translation import gettext_noop
 
+from almacen.fields import ImagenURLField
+
 from .models import Campaign, Character, User
 
 # A colour the master chooses: a rumour category's, a stretch of the route's, an adventure's.
@@ -151,7 +153,7 @@ class Page(models.Model):
     summary = models.TextField(blank=True)
     body = models.TextField(blank=True, help_text="[[Name]] links to another page")
     secret = models.TextField(blank=True, help_text="Only masters see it")
-    image = models.ImageField(upload_to="mundo/", blank=True)
+    image = ImagenURLField()
     revealed = models.BooleanField(default=False, help_text="Pages that are not revealed do not exist for players")
     location = models.OneToOneField(
         "MapLocation", on_delete=models.SET_NULL, null=True, blank=True, related_name="page",
@@ -270,7 +272,7 @@ class Quest(models.Model):
     # To tell them apart at a glance, as the master likes: a colour, a small header image, or both.
     color = models.CharField(max_length=7, blank=True, validators=[validate_color],
                              help_text="Empty: no colour, or for a mission its adventure's")
-    cover = models.ImageField(upload_to="aventuras/", blank=True, help_text="A small header image, like the campaign's cover")
+    cover = ImagenURLField(help_text="A small header image, like the campaign's cover")
 
     objects = QuestQuerySet.as_manager()
 
@@ -362,7 +364,7 @@ class BoardCard(models.Model):
 
     campaign = models.ForeignKey(Campaign, on_delete=models.CASCADE, related_name="board_cards")
     kind = models.CharField(max_length=10, choices=Kind.choices, default=Kind.PISTA)
-    image = models.ImageField(upload_to="pizarra/", blank=True, help_text="Only for people: their photo or portrait")
+    image = ImagenURLField(help_text="Only for people: their photo or portrait")
     crossed = models.BooleanField(default=False, help_text="Only for people: dealt with, a red cross over the card")
     title = models.CharField(max_length=120)
     text = models.TextField(blank=True)
@@ -487,7 +489,7 @@ class Post(models.Model):
 class Map(models.Model):
     campaign = models.ForeignKey(Campaign, on_delete=models.CASCADE, related_name="maps")
     name = models.CharField(max_length=100)
-    image = models.ImageField(upload_to="mapas/", blank=True)
+    image = ImagenURLField()
     order = models.PositiveIntegerField(default=0)
 
     objects = CampaignQuerySet.as_manager()

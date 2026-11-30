@@ -4,13 +4,14 @@ The first tab creates the campaign with the least it needs, and whoever creates 
 its master. The next tabs fill it little by little: the table, the world, its map, places,
 factions, NPCs, objects and stories, its plots and the first session. Every tab saves what
 it has as soon as you move on; a tab left empty saves nothing. Masters can come back to any
-tab later from the campaign's home page.
+tab later from the campaign's home page, and delete the campaign from the end of the assistant.
 """
 import datetime
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
+from django.db.models import Q
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils.translation import gettext_noop
@@ -20,7 +21,7 @@ from .forms import (
     CampaignBasicsForm, CampaignMapForm, CampaignTableForm, CampaignWorldForm, PlotFormSet, SessionForm,
     WorldEntryFormSet, WorldPageForm,
 )
-from .models import Campaign, Page, Quest, QuestObjective, Session
+from .models import Campaign, Character, Item, Page, Quest, QuestObjective, Session
 from .permissions import campaign_member, master_only
 
 STEPS = [
@@ -56,7 +57,7 @@ def step_url(campaign, step):
     return reverse("campaign_setup", args=[campaign.pk]) + f"?paso={rules.clamp(step, 0, LAST_STEP)}"
 
 
-def step_forms(step, campaign, user, data=None, files=None):
+def step_forms(step, campaign, user, data=None):
     """The forms of a tab, by name. Unbound without data."""
     if step == 0:
         return {"form": CampaignBasicsForm(data, instance=campaign)}
@@ -66,10 +67,10 @@ def step_forms(step, campaign, user, data=None, files=None):
         root = world_root(campaign)
         initial = ({"title": root.title, "summary": root.summary, "body": root.body, "secret": root.secret,
                     "revealed": root.revealed} if root else {"revealed": True})
-        return {"form": CampaignWorldForm(data, files, instance=campaign),
+        return {"form": CampaignWorldForm(data, instance=campaign),
                 "page_form": WorldPageForm(data, initial=initial, prefix="mundo")}
     if step == MAP_STEP:
-        return {"form": CampaignMapForm(data, files, prefix="mapa")}
+        return {"form": CampaignMapForm(data, prefix="mapa")}
     if step in LIST_STEPS:
         categories = LIST_STEPS[step]
         root = world_root(campaign) if categories == ("lugar",) else None
@@ -227,7 +228,7 @@ def campaign_setup(request, campaign):
             return redirect("home", campaign_id=campaign.pk)
         if going == "saltar":
             return redirect(step_url(campaign, step + 1))
-        forms = step_forms(step, campaign, request.user, request.POST, request.FILES)
+        forms = step_forms(step, campaign, request.user, request.POST)
         changed = any(f.has_changed() for f in forms.values())
         if changed:
             if not all(f.is_valid() for f in forms.values()):
@@ -239,3 +240,81 @@ def campaign_setup(request, campaign):
         return redirect(step_url(campaign, _target(going, step)))
     return render(request, "campaign_setup.html",
                   _context(request, campaign, step, step_forms(step, campaign, request.user)))
+
+
+# ---------------------------------------------------------------------------
+# Borrar la campaña: only its masters, after seeing what goes and writing its name
+# ---------------------------------------------------------------------------
+
+def sheets_going(campaign):
+    """The sheets that only exist for this campaign, deleted with it: its NPCs (templates and copies) and the
+    sheets without a player that are in no other campaign. Left without a campaign, an NPC template would turn
+    into a general one that every master sees, and a sheet without a player would belong to nobody.
+    Player characters stay with their players. An NPC template with copies in another campaign stays too:
+    deleting it would take those copies with it."""
+    others = Campaign.objects.exclude(pk=campaign.pk)
+    elsewhere = Character.objects.filter(campaigns__in=others).values("pk")
+    templates_used_elsewhere = Character.objects.filter(is_npc=True, template__isnull=True,
+                                                        copies__campaigns__in=others).values("pk")
+    return (Character.objects.filter(campaigns=campaign).filter(Q(is_npc=True) | Q(player__isnull=True))
+            .exclude(pk__in=elsewhere).exclude(pk__in=templates_used_elsewhere))
+
+
+def deletion_summary(campaign):
+    """What deleting the campaign takes with it, and the sheets that stay."""
+    going = sheets_going(campaign)
+    content = [
+        (gettext_noop("Sesiones del diario"), campaign.sessions.count()),
+        (gettext_noop("Sucesos de la línea del tiempo"), campaign.events.count()),
+        (gettext_noop("Aventuras y misiones"), campaign.quests.count()),
+        (gettext_noop("Páginas del mundo"), campaign.pages.count()),
+        (gettext_noop("Mapas"), campaign.maps.count()),
+        (gettext_noop("Notas de la pizarra"), campaign.board_cards.count()),
+        (gettext_noop("Escenas de rol"), campaign.scenes.count()),
+        (gettext_noop("Rumores"), campaign.rumours.count()),
+        (gettext_noop("Combates"), campaign.encounters.count()),
+        (gettext_noop("Personajes no jugadores (plantillas y copias)"), going.filter(is_npc=True).count()),
+    ]
+    return {
+        "content": [(label, n) for label, n in content if n],
+        "loose_sheets": list(going.filter(is_npc=False).order_by("name")),
+        "kept": list(Character.objects.filter(campaigns=campaign).exclude(pk__in=going.values("pk"))
+                     .select_related("player").order_by("is_npc", "name")),
+    }
+
+
+@transaction.atomic
+def delete_campaign(campaign):
+    """Delete the campaign with everything in it (its models go by CASCADE) and the sheets that only
+    exist for it (sheets_going), with the weapons and armor they carried. The other sheets lose it."""
+    others = Campaign.objects.exclude(pk=campaign.pk)
+    # An NPC template of only this campaign that stays for its copies in other campaigns goes with them:
+    # left without a campaign it would be a general template that every master sees.
+    lent = (Character.objects.filter(campaigns=campaign, is_npc=True, template__isnull=True, copies__campaigns__in=others)
+            .exclude(pk__in=Character.objects.filter(campaigns__in=others).values("pk")).distinct())
+    for template in lent:
+        template.campaigns.add(*others.filter(characters__template=template).distinct())
+    going = list(sheets_going(campaign).values_list("pk", flat=True))
+    # Their own pieces (copies of weapons and armor); item templates (gold, potions) are shared.
+    pieces = list(Item.objects.filter(inventory__character__in=going, template__isnull=False).values_list("pk", flat=True))
+    Character.objects.filter(pk__in=going).delete()
+    Item.objects.filter(pk__in=pieces, inventory__isnull=True).delete()
+    campaign.delete()
+    # Its images are no longer used by anyone: `limpiar_almacen` deletes them from the store.
+
+
+@campaign_member
+def campaign_delete(request, campaign):
+    """The master deletes the campaign. The page says first what goes and what stays; to confirm,
+    the campaign's name is written (upper or lower case does not matter)."""
+    master_only(request)
+    error = ""
+    if request.method == "POST":
+        if request.POST.get("nombre", "").strip().casefold() == campaign.name.strip().casefold():
+            name = campaign.name
+            delete_campaign(campaign)
+            messages.success(request, f"Campaña «{name}» borrada.")
+            return redirect("start")
+        error = gettext_noop("El nombre no coincide: escríbelo tal cual para borrar la campaña.")
+    return render(request, "campaign_delete.html",
+                  {"campaign": campaign, "is_master": True, "error": error, **deletion_summary(campaign)})

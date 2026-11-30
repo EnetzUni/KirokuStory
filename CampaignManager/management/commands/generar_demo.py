@@ -147,13 +147,13 @@ MINOR_PLACES = {"faro", "robleda", "cuervo", "santuario", "pg_ancla", "pg_mercad
 # map key: (name, image, [locations: key, name, x, y, status], [moves: session, location])
 MAPS = {
     "corona": [
-        ("valcendra", "Valcendra", "demo/valcendra.svg", [
+        ("valcendra", "Valcendra", "demo/valcendra.png", [
             ("pg", "Puerto Gris", 19, 68.8, "visitado"), ("faro", "Camino del Faro", 30, 52.8, "visitado"),
             ("robleda", "Robleda", 43, 60.8, "visitado"), ("bosque", "Bosque de Ceniza", 56, 43.2, "visitado"),
             ("ruinas", "Ruinas de Vel-Ithar", 72, 32, "visitado"), ("torre", "Torre de Morwen", 87, 17.6, "conocido"),
             ("cuervo", "Paso del Cuervo", 79, 68.8, "conocido"), ("santuario", "Santuario hundido", 10.5, 40, "oculto"),
         ], [(1, "pg"), (2, "faro"), (2, "robleda"), (4, "bosque"), (5, "ruinas")]),
-        ("puertogris", "Puerto Gris", "demo/puerto-gris.svg", [
+        ("puertogris", "Puerto Gris", "demo/puerto-gris.png", [
             ("pg_ancla", "El Ancla Rota", 33, 57.6, "visitado"), ("pg_mercado", "Tienda de Oswin", 50, 44.8, "visitado"),
             ("pg_muelles", "Muelles", 21.5, 79.2, "visitado"), ("pg_templo", "Templo de la Llama", 66, 32, "conocido"),
             ("pg_alto", "Barrio Alto", 82, 20.8, "oculto"),

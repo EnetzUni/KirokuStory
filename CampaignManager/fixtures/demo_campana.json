@@ -3467,7 +3467,7 @@
  "fields": {
   "campaign": 1,
   "name": "Valcendra",
-  "image": "demo/valcendra.svg",
+  "image": "demo/valcendra.png",
   "order": 0
  }
 },
@@ -3477,7 +3477,7 @@
  "fields": {
   "campaign": 1,
   "name": "Puerto Gris",
-  "image": "demo/puerto-gris.svg",
+  "image": "demo/puerto-gris.png",
   "order": 1
  }
 },

@@ -14,7 +14,7 @@ Without JavaScript it is a plain form; mesa.js («Editor de páginas del mundo»
     {% if object %}<a href="{% url 'world_page' campaign.pk object.slug %}">{{ object.title }}</a><span aria-hidden="true">›</span><span style="color:var(--text)">{% translate "Editar" %}</span>
     {% else %}<span style="color:var(--text)">{% translate "Nueva página" %}</span>{% endif %}
 </nav>
-<form method="post" enctype="multipart/form-data" class="editor-pagina" data-editor-pagina>
+<form method="post" class="editor-pagina" data-editor-pagina>
     {% csrf_token %}
     {% if form.non_field_errors %}<div class="aviso">{{ form.non_field_errors }}</div>{% endif %}
     <div class="editor-rejilla">
@@ -42,7 +42,7 @@ Without JavaScript it is a plain form; mesa.js («Editor de páginas del mundo»
         <aside class="editor-lateral tarjeta sin-relleno" aria-label="{% translate 'Cómo se verá y otros detalles' %}">
             <div class="ficha-pagina cat-{{ form.category.value }}" data-vista-portada>
                 <span data-vista-inicial>{% if form.title.value %}{{ form.title.value|initial }}{% endif %}</span>
-                {% if object.image %}<img src="{{ object.image.url }}" alt="">{% endif %}
+                {% if object.image %}<img src="{{ object.image }}" referrerpolicy="no-referrer" alt="">{% endif %}
             </div>
             <div class="editor-lateral-cuerpo">
                 <div class="vista-cabeza">

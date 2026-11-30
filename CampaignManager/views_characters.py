@@ -5,19 +5,19 @@ import secrets
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.core.files.storage import default_storage
 from django.db import transaction
 from django.db.models import F, Q
-from django.forms import ImageField
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils.safestring import mark_safe
-from django.utils.text import Truncator, get_valid_filename
+from django.utils.text import Truncator
 from django.views.decorators.http import require_POST
 from django.views.generic import TemplateView
 from django.utils.translation import gettext_noop
+
+from almacen.fields import ImagenURLFormField
 
 from . import bespoke, rules
 from .ajax import is_ajax, respond
@@ -293,7 +293,8 @@ def sheet_context(request, campaign, character):
     if tab not in dict(SHEET_TABS):
         tab = "res"
 
-    inventory = list(character.inventory_set.select_related("item__weapon", "item__armor__armor_type").order_by("item__name"))
+    inventory = list(character.inventory_set.select_related("item__template", "item__weapon", "item__armor__armor_type")
+                     .order_by("item__name"))
     gold = next((row for row in inventory if row.item.name == GOLD), None)
     rows, weapons = [], []
     for row in inventory:
@@ -848,13 +849,14 @@ def sheet_action(request, campaign, pk):
 
 
 def _portrait(request, campaign, character):
+    """The portrait's URL: an image uploaded to the store by the picker, or a link. Empty removes it."""
     try:
-        upload = ImageField().clean(request.FILES.get("retrato"))
+        url = ImagenURLFormField(required=False).clean(request.POST.get("retrato", ""))
     except ValidationError:
-        return _sheet_response(request, campaign, character, "Sube una imagen (JPG, PNG o WebP).", error=True)
-    character.portrait = upload
+        return _sheet_response(request, campaign, character, "Sube una imagen o pega su enlace (https://…).", error=True)
+    character.portrait = url
     character.save(update_fields=["portrait"])
-    return _sheet_response(request, campaign, character, "Retrato cambiado.")
+    return _sheet_response(request, campaign, character, "Retrato cambiado." if url else "Retrato quitado.")
 
 
 # ---------------------------------------------------------------------------
@@ -869,7 +871,7 @@ def character_edit(request, campaign, pk):
     master_only(request)
     character = character_in_campaign(campaign, pk, request.user)
     worn = character.equipped_armor
-    data = (request.POST, request.FILES) if request.method == "POST" else ()
+    data = (request.POST,) if request.method == "POST" else ()
     form = CharacterMasterForm(*data, instance=character, campaign=campaign)
     weapon_form = BespokeWeaponFields(*data[:1])
     armor_form = BespokeArmorFields(*data[:1])
@@ -964,7 +966,8 @@ def _initial(draft, step):
         return {"method": draft.get("method", "puntos"), **draft.get("scores", {})}
     if step == 3:
         return {"name": draft.get("name", ""), "background": draft.get("background", ""), "player": draft.get("player"),
-                "hp": draft.get("hp"), "level": draft.get("level") or 1, "ac": draft.get("ac")}
+                "hp": draft.get("hp"), "level": draft.get("level") or 1, "ac": draft.get("ac"),
+                "portrait": draft.get("portrait", "")}
     if step == 4:
         return {"weapons": draft.get("weapons", []), "armor": draft.get("armor"),
                 **(draft.get("weapon_fields") or {}), **(draft.get("armor_fields") or {})}
@@ -972,11 +975,11 @@ def _initial(draft, step):
 
 
 def _keep_portrait(draft, form):
-    """Save an uploaded portrait into the draft. Called even when another field of the step
-    is wrong: the browser empties the file box, so the image would be lost otherwise."""
-    upload = (getattr(form, "cleaned_data", None) or {}).get("portrait")
-    if upload:
-        draft["portrait"] = default_storage.save(f"retratos/{get_valid_filename(upload.name)}", upload)
+    """Keep the portrait's URL in the draft (the picker has already uploaded the image to the store).
+    Called even when another field of the step is wrong, so the portrait is not lost."""
+    cleaned = getattr(form, "cleaned_data", None) or {}
+    if "portrait" in cleaned:
+        draft["portrait"] = cleaned["portrait"] or ""
 
 
 def _store(draft, step, form):
@@ -1083,7 +1086,7 @@ def _creator(request, campaign, npc):
         form_class = STEP_FORMS[step]
         kwargs = _form_kwargs(form_class, campaign, is_master, npc)
         if request.method == "POST":
-            form = form_class(request.POST, request.FILES, **kwargs)
+            form = form_class(request.POST, **kwargs)
             if form.is_valid():
                 _store(draft, step, form)
             elif step == 3:
@@ -1185,7 +1188,7 @@ def _creator_context(request, campaign, draft, step, form, is_master, npc=False)
         "ac": (draft.get("ac") if npc else None) or 10 + rules.ability_modifier(scores["dexterity"]),
         "player": None if npc else (User.objects.filter(pk=draft.get("player")).first() if is_master else request.user),
         "problems": draft_problems(draft, npc, campaign.is_aegis) if step == LAST_STEP else [],
-        "portrait_url": default_storage.url(draft["portrait"]) if draft.get("portrait") else "",
+        "portrait_url": draft.get("portrait", ""),
     }
 
 

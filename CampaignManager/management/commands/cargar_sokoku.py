@@ -2,7 +2,8 @@
 and Balasar into a campaign (by default «Infinity Blade»).
 
 The data is CampaignManager/data/sokoku.json, made from the bestiary and from the players'
-nivel20 sheets and «extra» files; the portraits are in data/sokoku_retratos.
+nivel20 sheets and «extra» files; the portraits are in data/sokoku_retratos and go to the image
+store (app «almacen») as they are.
 
     python manage.py cargar_sokoku                    # into «Infinity Blade»
     python manage.py cargar_sokoku --campana 4        # another campaign, by id or by name
@@ -27,14 +28,13 @@ are, unless --actualizar; catalog rows are reused. A sheet loaded before under a
   character is given to its player when that user plays the campaign.
 """
 import json
-import shutil
 from pathlib import Path
 
 from django.conf import settings
-from django.core.files.storage import default_storage
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
+from almacen.servicios import guardar_archivo
 from CampaignManager import bespoke, rules
 from CampaignManager.models import (
     Ability, Armor, ArmorDamage, ArmorType, Attack, Campaign, Character, CharacterAbility, CharacterClass,
@@ -43,7 +43,6 @@ from CampaignManager.models import (
 )
 
 DATA = Path(__file__).resolve().parents[2] / "data"
-PORTRAITS = "retratos/sokoku"
 GOLD = "Pieza de oro (po)"
 # Speeds of the master's races; each NPC also has its own.
 RACE_SPEED = {"Bestia": 13, "Mortal": 10, "Inmortal": 20, "Reforjado": 10, "Constructo": 10}
@@ -87,7 +86,7 @@ class Command(BaseCommand):
             raise CommandError("Falta el catálogo de reglas: carga antes datos_iniciales_srd y armas_caseras.")
         self.update = options["actualizar"]
         self.missing_pages, self.renamed_sheets = [], []
-        self.copy_portraits()
+        self.upload_portraits(data)
         with transaction.atomic():
             self.catalog(data)
             self.common = [(Ability.objects.filter(name=r["name"], description=r["text"]).first()
@@ -106,12 +105,23 @@ class Command(BaseCommand):
             raise CommandError(f"No existe la campaña «{key}»: dila con --campana (su id o su nombre).")
         return campaign
 
-    def copy_portraits(self):
-        target = Path(settings.MEDIA_ROOT) / PORTRAITS
-        target.mkdir(parents=True, exist_ok=True)
-        for image in (DATA / "sokoku_retratos").iterdir():
-            if not (target / image.name).exists():
-                shutil.copyfile(image, target / image.name)
+    def upload_portraits(self, data):
+        """Upload the portraits to the image store, before the sheets' transaction, and keep their URLs.
+        The same bytes are uploaded only once, so running again adds nothing. The party's are in
+        data/sokoku_retratos; an NPC's may be a picture the master uploaded to media/ before the store
+        existed (only if it is still there), or a link."""
+        def upload(path):
+            return guardar_archivo(path).url if path.is_file() else ""
+
+        self.pc_portraits = {spec["portrait"]: upload(DATA / "sokoku_retratos" / spec["portrait"])
+                             for spec in data["pcs"] if spec.get("portrait")}
+        self.npc_portraits = {}
+        for spec in data["npcs"]:
+            value = spec.get("portrait") or ""
+            if value.startswith(("http://", "https://")):
+                self.npc_portraits[value] = value
+            elif value:
+                self.npc_portraits[value] = upload(Path(settings.MEDIA_ROOT) / value)
 
     # ---- What the catalog lacks ----
     def catalog(self, data):
@@ -227,7 +237,7 @@ class Command(BaseCommand):
 
     def npc(self, spec, campaign):
         armor = spec["armor"]
-        portrait = spec.get("portrait") if spec.get("portrait") and default_storage.exists(spec["portrait"]) else ""
+        portrait = self.npc_portraits.get(spec.get("portrait") or "", "")
         character = self.sheet(campaign, spec, True, {
             "race": bespoke.race(spec["race"], RACE_SPEED[spec["race"]]),
             "char_class": bespoke.char_class(spec["char_class"], CharacterClass.Magic.NINGUNA),
@@ -277,7 +287,7 @@ class Command(BaseCommand):
             "level": spec["level"], "xp": spec["xp"], "hp": spec["hp"], "temp_hp": spec["temp_hp"], "ac": spec["ac"],
             "own_speed": spec.get("speed"), "temp_ap": armor.get("current_ap", armor["ap"]), "inspiration": spec["inspiration"],
             "magic_points_bonus": 0, "background": spec["background"], "notes": spec["notes"],
-            "portrait": f"{PORTRAITS}/{spec['portrait']}", "dead": False, **self.scores(spec["scores"]),
+            "portrait": self.pc_portraits.get(spec["portrait"], ""), "dead": False, **self.scores(spec["scores"]),
         })
         if character is None:
             return None

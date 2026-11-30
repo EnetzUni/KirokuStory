@@ -3,6 +3,9 @@ from django import forms
 from django.db.models import Exists, OuterRef, Q
 from django.forms import inlineformset_factory
 
+from almacen.fields import ImagenURLFormField
+from almacen.widgets import SelectorImagen
+
 from . import bespoke, rules, weather
 from .campaign_models import COLOR_PALETTE
 from .mapping import parse_path
@@ -64,7 +67,7 @@ class BoardCardForm(CampaignFormMixin, forms.ModelForm):
         cleaned = super().clean()
         cleaned["kind"] = cleaned.get("kind") or BoardCard.Kind.PISTA
         if cleaned["kind"] != BoardCard.Kind.PERSONA:
-            cleaned["image"] = None  # only people have a photo
+            cleaned["image"] = ""  # only people have a photo
         return cleaned
 
     def __init__(self, *args, is_master=False, visible_pages=None, **kwargs):
@@ -138,20 +141,6 @@ class ColorPaletteWidget(forms.Widget):
         return ""  # a group of swatches: the label names the group (aria-label), not one of them
 
 
-class CoverInput(forms.ClearableFileInput):
-    """An image field shown as its picture now, «Quitar la portada» and the file box."""
-    template_name = "widgets/portada.html"
-
-    def __init__(self, attrs=None):
-        super().__init__({"accept": "image/*", **(attrs or {})})
-
-
-class PageImageInput(CoverInput):
-    """The image of a world page in its editor: a button to choose it and «Quitar la imagen».
-    The picture itself shows in the editor's preview, above it."""
-    template_name = "widgets/imagen_pagina.html"
-
-
 class QuestForm(CampaignFormMixin, forms.ModelForm):
     """An adventure: status, the sessions it spans and (in the formset) its objectives. Its colour
     and header image help tell it apart; a mission without a colour takes its adventure's."""
@@ -172,7 +161,7 @@ class QuestForm(CampaignFormMixin, forms.ModelForm):
                                "Una misión sin color usa el de su aventura.",
                       "cover": "Una imagen de cabecera, como la portada de la campaña: se ve en pequeño encima de la aventura, también plegada."}
         widgets = {"description": forms.Textarea(attrs={"rows": 3}), "secret": forms.Textarea(attrs={"rows": 3}),
-                   "color": ColorPaletteWidget(attrs={"aria-label": "Color"}), "cover": CoverInput()}
+                   "color": ColorPaletteWidget(attrs={"aria-label": "Color"})}
 
     def clean_color(self):
         return (self.cleaned_data.get("color") or "").upper()
@@ -222,7 +211,8 @@ class PageForm(CampaignFormMixin, forms.ModelForm):
                    "category": forms.RadioSelect, "revealed": forms.CheckboxInput(attrs={"role": "switch"}),
                    "body": forms.Textarea(attrs={"rows": 9, "placeholder": "Lo que el grupo sabe o ha oído."}),
                    "secret": forms.Textarea(attrs={"rows": 4, "placeholder": "Lo que solo sabes tú."}),
-                   "summary": forms.Textarea(attrs={"rows": 2}), "image": PageImageInput,
+                   # The editor's preview above already shows the picture.
+                   "summary": forms.Textarea(attrs={"rows": 2}), "image": SelectorImagen(vista=False),
                    "sheets": forms.CheckboxSelectMultiple(attrs={"class": "lista-fichas"})}
         help_texts = {"body": "Para enlazar otra página, escribe su nombre entre dobles corchetes, como [[Puerto Gris]], "
                               "o [[Puerto Gris|el puerto]] para enlazar otras palabras. Una línea en blanco separa párrafos.",
@@ -388,7 +378,7 @@ class ScoresStepForm(forms.Form):
 
 class IdentityStepForm(forms.Form):
     name = forms.CharField(label="Nombre", max_length=100)
-    portrait = forms.ImageField(label="Retrato", required=False)
+    portrait = ImagenURLFormField(label="Retrato", required=False)
     background = forms.CharField(label="Trasfondo", required=False, max_length=10000, widget=forms.Textarea(attrs={"rows": 6}))
     player = forms.ModelChoiceField(User.objects.none(), label="Jugador", required=False)
     # NPCs only: level, hit points and armor class need not follow the rules (a bestiary entry, a boss...).
@@ -428,6 +418,7 @@ class BespokeWeaponFields(forms.Form):
                                        help_text="AP que ignora. 0 o vacío: nada.")
     weapon_shred = forms.IntegerField(label="Triturante", required=False, min_value=0, max_value=50,
                                       help_text="AP que quita después del golpe.")
+    weapon_image = ImagenURLFormField(label="Imagen del arma", required=False)
 
     def clean_weapon_damage(self):
         text = self.cleaned_data.get("weapon_damage", "")
@@ -446,7 +437,8 @@ class BespokeWeaponFields(forms.Form):
                 "dice": bespoke.parse_dice(data.get("weapon_damage")), "extra": data.get("weapon_extra") or 0,
                 "stat_bonus": data.get("weapon_stat_bonus") or "", "hit_bonus": data.get("weapon_hit_bonus") or 0,
                 "hit_stat": data.get("weapon_hit_stat") or "str", "range": data.get("weapon_range"),
-                "pierce": data.get("weapon_pierce") or 0, "shred": data.get("weapon_shred") or 0}
+                "pierce": data.get("weapon_pierce") or 0, "shred": data.get("weapon_shred") or 0,
+                "image": data.get("weapon_image") or ""}
 
 
 class BespokeArmorFields(forms.Form):
@@ -455,6 +447,7 @@ class BespokeArmorFields(forms.Form):
     armor_type = forms.ChoiceField(label="Tipo", required=False, choices=[])
     armor_ap = forms.IntegerField(label="AP en total", required=False, min_value=0, max_value=200, initial=0)
     armor_magic_ap = forms.IntegerField(label="AP mágico en total", required=False, min_value=0, max_value=200, initial=0)
+    armor_image = ImagenURLFormField(label="Imagen de la armadura", required=False)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -466,7 +459,8 @@ class BespokeArmorFields(forms.Form):
         if not name:
             return None
         return {"name": name, "type": data.get("armor_type") or bespoke.ARMOR_TYPE_NAMES[0],
-                "ap": data.get("armor_ap") or 0, "magic_ap": data.get("armor_magic_ap") or 0}
+                "ap": data.get("armor_ap") or 0, "magic_ap": data.get("armor_magic_ap") or 0,
+                "image": data.get("armor_image") or ""}
 
 
 class EquipmentStepForm(BespokeWeaponFields, BespokeArmorFields):

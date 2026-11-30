@@ -5,6 +5,7 @@
 <section class="pila" aria-labelledby="h-reglas">
     <nav class="migas" aria-label="{% translate 'Ruta' %}"><a href="{% url 'index' %}">{% translate "Reglas" %}</a> <span aria-hidden="true">›</span> <a href="{% url 'item_list' %}">{% translate "Objetos" %}</a> <span aria-hidden="true">›</span> <span>{{ item.name }}</span></nav>
     <h1 id="h-reglas">{{ item.name }}</h1>
+    {% if item.shown_image %}<img class="objeto-imagen" src="{{ item.shown_image }}" alt="{{ item.name }}" referrerpolicy="no-referrer">{% endif %}
     {% if item.description %}<div class="lectura-p">{{ item.description|linebreaks }}</div>{% endif %}
     <div class="tarjeta compacta">
         <p><b>{% translate "Tipo" %}:</b> {% if item.template %}{% translate "Copia de" %} <a href="{% url 'item_detail' item.template_id %}">{{ item.template.name }}</a>{% else %}{% translate "Plantilla" %}{% endif %}

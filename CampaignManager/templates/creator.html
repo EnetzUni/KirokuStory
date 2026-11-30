@@ -15,7 +15,7 @@
         {% endfor %}
     </ol>
 
-    <form id="creador" method="post" enctype="multipart/form-data" class="tarjeta pila" novalidate>{% csrf_token %}
+    <form id="creador" method="post" class="tarjeta pila" novalidate>{% csrf_token %}
         <input type="hidden" name="paso" value="{{ step }}">
         {% if form.non_field_errors %}{{ form.non_field_errors }}{% endif %}
 
@@ -117,7 +117,6 @@
 
         {% elif step == 3 %}
         {% include "partials/field.html" with field=form.name %}
-        {% if portrait_url %}<div class="fila-s"><span class="avatar grande"><img src="{{ portrait_url }}" alt=""></span><span class="ayuda">{% translate "Retrato subido. Sube otro para cambiarlo." %}</span></div>{% endif %}
         {% include "partials/field.html" with field=form.portrait %}
         {% include "partials/field.html" with field=form.background %}
         {% if form.player %}{% include "partials/field.html" with field=form.player %}{% endif %}
@@ -175,6 +174,7 @@
                 {% include "partials/field.html" with field=form.weapon_shred %}
             </div>
             {% include "partials/field.html" with field=form.weapon_description %}
+            {% include "partials/field.html" with field=form.weapon_image %}
         </fieldset>
         <fieldset class="pila-s libre" style="margin:0">
             <legend class="etiqueta">{% translate "Libre: una armadura propia" %}</legend>
@@ -185,6 +185,7 @@
                 {% include "partials/field.html" with field=form.armor_ap %}
                 {% include "partials/field.html" with field=form.armor_magic_ap %}
             </div>
+            {% include "partials/field.html" with field=form.armor_image %}
         </fieldset>
         {% endif %}
 
@@ -198,7 +199,7 @@
 
         {% else %}
         <div class="fila" style="align-items:flex-start">
-            <span class="avatar grande" style="background:{{ draft.name|default:'?'|avatar_color }}">{% if portrait_url %}<img src="{{ portrait_url }}" alt="">{% else %}{{ draft.name|initial }}{% endif %}</span>
+            <span class="avatar grande" style="background:{{ draft.name|default:'?'|avatar_color }}">{% if portrait_url %}<img src="{{ portrait_url }}" alt="" referrerpolicy="no-referrer">{% else %}{{ draft.name|initial }}{% endif %}</span>
             <div class="pila-s" style="flex:1 1 260px">
                 <h2>{{ draft.name|default:_("Sin nombre") }}</h2>
                 <span>{% if race_custom %}{{ race_custom }}{% else %}{{ race.name|default:"—" }}{% if subrace %} ({{ subrace.name }}){% endif %}{% endif %} · {% if class_custom %}{{ class_custom }}{% else %}{{ char_class.name|default:"—" }}{% endif %} {{ level }}{% if player %} · {{ player.username }}{% endif %}</span>
