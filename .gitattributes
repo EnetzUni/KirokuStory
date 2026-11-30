@@ -1,0 +1,2 @@
+# The image store keeps the original files byte for byte: git must never convert their line endings.
+datos_almacen/** binary

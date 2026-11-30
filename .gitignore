@@ -22,7 +22,9 @@ db.sqlite3-journal
 db.sqlite3-wal
 db.sqlite3-shm
 /media/
-/datos_almacen/
+# The image store (datos_almacen/) is versioned for now, so everyone sees the images after a pull.
+# Only its half-finished uploads stay out.
+/datos_almacen/tmp/
 /staticfiles/
 *.log
 
