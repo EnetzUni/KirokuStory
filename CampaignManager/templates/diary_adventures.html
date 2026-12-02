@@ -1,9 +1,9 @@
 {% extends "diary_base.html" %}
-{% load i18n %}
+{% load i18n mesa %}
 {% block diary %}
-<div class="pila lectura">
+<div class="pila">
     <div class="cabeza-seccion">
-        <p class="atenuado">{% if is_master %}{% translate "Cada aventura es un arco: cuenta de qué va y guarda dentro sus misiones, de la sesión en que empiezan a la que terminan. Marca sus objetivos a medida que el grupo los cumple." %}{% else %}{% translate "Las aventuras del grupo: de qué va cada una y, dentro, sus misiones con sus objetivos y lo que pasó en cada sesión." %}{% endif %}</p>
+        <p class="atenuado" style="max-width:820px">{% if is_master %}{% translate "Cada aventura es un arco: cuenta de qué va y guarda dentro sus misiones, de la sesión en que empiezan a la que terminan. Marca sus objetivos a medida que el grupo los cumple." %}{% else %}{% translate "Las aventuras del grupo: de qué va cada una y, dentro, sus misiones con sus objetivos y lo que pasó en cada sesión." %}{% endif %}</p>
         {% if is_master %}
         <div class="fila-s">
             <a class="btn btn-principal" href="{% url 'diary_quest_new' campaign.pk %}">+ {% translate "Nueva aventura" %}</a>
@@ -12,53 +12,70 @@
         {% endif %}
     </div>
 
-    {% for group in groups %}
-    {% if group.folded %}
-    {# Adventures that are over: two by two, folded to their title. Open one to read it, and its sessions inside. #}
-    <div class="pila-s" style="gap:12px" data-plegables>
-        <div class="fila-s" style="justify-content:space-between">
-            <h2 style="font-size:22px">{% translate group.label %} <span class="atenuado" style="font-size:16px">{{ group.items|length }}</span></h2>
-            <span class="fila-s" style="gap:4px" data-plegar-todo hidden>
-                <button type="button" class="btn btn-texto btn-pequeno" data-plegar="abrir">{% translate "Abrir todas" %}</button>
-                <button type="button" class="btn btn-texto btn-pequeno" data-plegar="cerrar">{% translate "Cerrar todas" %}</button>
-            </span>
-        </div>
-        <div class="rejilla-aventuras">
-            {% for item in group.items %}
-            {% with quest=item.q.quest %}
-            <details id="aventura-{{ quest.pk }}" class="aventura-plegada tarjeta compacta{% if quest.hidden %} oculta{% endif %}{% if quest.shown_color %} con-color{% endif %}"{% if quest.shown_color %} style="--aventura:{{ quest.shown_color }}"{% endif %} data-recordar="aventura-{{ campaign.pk }}-{{ quest.pk }}">
-                {% include "partials/quest_summary.html" %}
-                <div class="pila-s" style="gap:10px;padding-top:10px">
-                    {% include "partials/adventure_body.html" %}
-                </div>
-            </details>
-            {% endwith %}
+    {% if groups or loose %}
+    {# A forum: the adventures on the left (in course, then the ones over), each with its title, what it is about, its #}
+    {# sessions and its cover; the one chosen, whole on the right: its missions, objectives and sessions (mesa.js). #}
+    <div id="foro-aventuras" class="foro" data-foro>
+        <nav class="foro-lista" aria-label="{% translate 'Aventuras' %}">
+            {% for group in groups %}
+            <h2 class="foro-grupo">{% translate group.label %} <span>{{ group.items|length }}</span></h2>
+            {% for item in group.items %}{% with quest=item.q.quest %}
+            <div class="foro-entrada">
+            <a class="foro-item{% if quest.hidden %} oculta{% endif %}" href="#aventura-{{ quest.pk }}" data-foro-abre="aventura-{{ quest.pk }}"{% if quest.shown_color %} style="--borde-item:{{ quest.shown_color }}"{% endif %}>
+                <span class="foro-texto">
+                    <b class="foro-titulo">{{ quest.title }}</b>
+                    <span class="foro-desc">{% if quest.start_session %}<b>{% translate "Sesión" %} {{ quest.start_session.number }}{% if quest.end_session %} → {{ quest.end_session.number }}{% elif quest.status == "activa" %} → {% translate "en curso" %}{% endif %}:</b> {% endif %}{{ quest.description|default:_("Sin descripción.") }}</span>
+                    <span class="foro-meta">
+                        <span class="pastilla {% if quest.status == 'activa' %}p-ambar{% elif quest.status == 'completada' %}p-verde{% elif quest.status == 'fallida' %}p-coral{% elif quest.status == 'terminada' %}p-acento{% endif %}">{{ quest.get_status_display }}</span>
+                        {% if quest.hidden %}<span class="pastilla p-morado">{% translate "OCULTA" %}</span>{% endif %}
+                        {% if item.missions %}<span>{% blocktranslate count n=item.missions|length %}{{ n }} misión{% plural %}{{ n }} misiones{% endblocktranslate %}</span>{% endif %}
+                        {% if item.q.total %}<span>{{ item.q.done }}/{{ item.q.total }} {% translate "objetivos" %}</span>{% endif %}
+                    </span>
+                </span>
+                {% if quest.cover %}<img class="foro-miniatura" src="{{ quest.cover }}" referrerpolicy="no-referrer" alt="" loading="lazy" decoding="async">{% else %}<span class="foro-miniatura" aria-hidden="true">{{ quest.title|initial }}</span>{% endif %}
+            </a>
+            {% if is_master %}<a class="accion-tarjeta" href="{% url 'diary_quest_edit' campaign.pk quest.pk %}" title="{% translate 'Editar aventura' %}" aria-label="{% blocktranslate with title=quest.title %}Editar «{{ title }}»{% endblocktranslate %}"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg></a>{% endif %}
+            </div>
+            {% endwith %}{% endfor %}
             {% endfor %}
+            {% if loose %}
+            <h2 class="foro-grupo">{% translate "Sesiones sin aventura" %} <span>{{ loose|length }}</span></h2>
+            <a class="foro-item" href="#sesiones-sueltas" data-foro-abre="sesiones-sueltas">
+                <span class="foro-texto">
+                    <b class="foro-titulo">{% translate "Sesiones sin aventura" %}</b>
+                    <span class="foro-desc">{% for session in loose %}{% translate "Sesión" %} {{ session.number }} · {{ session.title }}{% if not forloop.last %}; {% endif %}{% endfor %}</span>
+                </span>
+                <span class="foro-miniatura" aria-hidden="true">§</span>
+            </a>
+            {% endif %}
+        </nav>
+
+        <div class="foro-panel">
+            <button type="button" class="btn btn-texto foro-volver" data-foro-volver>← {% translate "Volver a la lista" %}</button>
+            {% for group in groups %}{% for item in group.items %}{% with quest=item.q.quest %}
+            {# The adventure, whole: its colour on the left edge, its cover as a header, its card, missions and sessions. #}
+            <section id="aventura-{{ quest.pk }}" class="foro-detalle tarjeta pila-s aventura-abierta{% if quest.shown_color %} con-color{% endif %}{% if quest.cover %} con-portada{% endif %}" style="gap:10px{% if quest.shown_color %};--aventura:{{ quest.shown_color }}{% endif %}" aria-label="{{ quest.title }}">
+                {% if quest.cover %}<img class="aventura-portada" src="{{ quest.cover }}" referrerpolicy="no-referrer" alt="" loading="lazy" decoding="async">{% endif %}
+                {% if item.q.folded %}
+                <div class="fila-s" style="justify-content:space-between;align-items:flex-start">
+                    <h3>{{ quest.title }}</h3>
+                    <span class="fila-s" style="gap:6px">{% if quest.hidden %}<span class="pastilla p-morado">{% translate "OCULTA · solo la ves tú" %}</span>{% endif %}<span class="pastilla {% if quest.status == 'completada' %}p-verde{% elif quest.status == 'fallida' %}p-coral{% elif quest.status == 'terminada' %}p-acento{% endif %}">{{ quest.get_status_display }}</span></span>
+                </div>
+                {% if quest.start_session %}<span class="pequeno atenuado">{% translate "Sesión" %} {{ quest.start_session.number }}{% if quest.end_session %} → {{ quest.end_session.number }}{% endif %}</span>{% endif %}
+                {% endif %}
+                {% include "partials/adventure_body.html" %}
+            </section>
+            {% endwith %}{% endfor %}{% endfor %}
+            {% if loose %}
+            <section id="sesiones-sueltas" class="foro-detalle pila-s" style="gap:12px" aria-label="{% translate 'Sesiones sin aventura' %}">
+                <h3>{% translate "Sesiones sin aventura" %}</h3>
+                {% for session in loose %}{% include "partials/session_article.html" %}{% endfor %}
+            </section>
+            {% endif %}
         </div>
     </div>
     {% else %}
-    <div class="pila-s" style="gap:16px">
-        <h2 style="font-size:22px">{% translate group.label %}</h2>
-        {% for item in group.items %}
-        {% with quest=item.q.quest %}
-        {# Its colour on the left edge and its cover as a header (QuestForm: «Color», «Portada»). #}
-        <section id="aventura-{{ quest.pk }}" class="tarjeta pila-s aventura-abierta{% if quest.shown_color %} con-color{% endif %}{% if quest.cover %} con-portada{% endif %}" style="gap:10px{% if quest.shown_color %};--aventura:{{ quest.shown_color }}{% endif %}" aria-label="{{ quest.title }}">
-            {% if quest.cover %}<img class="aventura-portada" src="{{ quest.cover }}" referrerpolicy="no-referrer" alt="" loading="lazy" decoding="async">{% endif %}
-            {% include "partials/adventure_body.html" %}
-        </section>
-        {% endwith %}
-        {% endfor %}
-    </div>
+    <p class="atenuado">{% translate "Todavía no hay aventuras ni sesiones." %}</p>
     {% endif %}
-    {% endfor %}
-
-    {% if loose %}
-    <div class="pila-s" style="gap:12px">
-        <h2 style="font-size:22px">{% translate "Sesiones sin aventura" %}</h2>
-        {% for session in loose %}{% include "partials/session_article.html" %}{% endfor %}
-    </div>
-    {% endif %}
-
-    {% if not groups and not loose %}<p class="atenuado">{% translate "Todavía no hay aventuras ni sesiones." %}</p>{% endif %}
 </div>
 {% endblock %}

@@ -176,7 +176,7 @@ def timeline_context(request, campaign, is_master, selected=None):
               .select_related("session", "location", "location__map").prefetch_related("characters"))
     if is_master and not show_hidden:
         events = events.filter(hidden=False)
-    party = list(campaign.party)
+    party = list(campaign.party_for(user))
     pc_filter = request.GET.get("pj")
     if pc_filter and pc_filter.isdigit():
         events = events.filter(characters__pk=int(pc_filter))
@@ -514,7 +514,7 @@ def post_card(post, masters):
 def scenes_context(request, campaign, is_master, scene=None):
     user = request.user
     scenes = Scene.objects.of(campaign).select_related("location").prefetch_related("participants")
-    party = list(campaign.party)
+    party = list(campaign.party_for(user))
     pc_filter = request.GET.get("pj")
     if pc_filter and pc_filter.isdigit():
         scenes = scenes.filter(participants__pk=int(pc_filter))
@@ -552,6 +552,8 @@ class SceneView(DiaryMixin, TemplateView):
         if "pk" in self.kwargs:
             scene = get_object_or_404(Scene, pk=self.kwargs["pk"], campaign=self.campaign)
         context.update(scenes_context(self.request, self.campaign, self.is_master, scene))
+        # A scene pressed in the list (not the first one shown by default): on a phone, its thread instead of the list.
+        context["scene_chosen"] = scene is not None
         return context
 
 

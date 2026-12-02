@@ -1,41 +1,50 @@
 {% extends "world_base.html" %}
-{% load i18n mesa %}
+{% load i18n mesa almacen %}
 {% block world %}
 <nav class="migas" aria-label="{% translate 'Ruta' %}"><a href="{% url 'world' campaign.pk %}">{% translate "Mundo" %}</a><span aria-hidden="true">›</span><span style="color:var(--text)">{% translate category_label %}</span></nav>
-<h1>{% translate category_label %}</h1>
-<p class="atenuado">{% translate category_intro %}</p>
+<div class="cabeza-seccion">
+    <div class="pila-s" style="gap:4px">
+        <h1>{% translate category_label %}</h1>
+        <p class="atenuado">{% translate category_intro %}</p>
+    </div>
+    {% if is_master and category != "pj" %}<a class="btn btn-principal" href="{% url 'world_new' campaign.pk %}?cat={{ category }}">+ {% translate "Nueva página" %}</a>{% endif %}
+</div>
+{% if category == "pj" %}
+{# The party: each one leads to its sheet. #}
 <div class="rejilla" style="grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr))">
-    {% if is_master and category != "pj" %}
-    <a class="tarjeta tarjeta-nueva" href="{% url 'world_new' campaign.pk %}?cat={{ category }}">
-        <span class="tarjeta-nueva-mas" aria-hidden="true">+</span>
-        <b>{% translate "Nueva página" %}</b>
-        <span class="pequeno atenuado">{% blocktranslate with label=category_label|lower %}en {{ label }}{% endblocktranslate %}</span>
-    </a>
-    {% endif %}
     {% for card in cards %}
-    {% if card.character %}
     <a class="tarjeta sin-relleno tarjeta-enlace" href="{% url 'sheet' campaign.pk card.character.pk %}">
-        <span class="ficha-pagina" style="background:{{ card.character|avatar_color }}">{% if card.character.portrait %}<img src="{{ card.character.portrait }}" referrerpolicy="no-referrer" alt="">{% else %}{{ card.character.name|initial }}{% endif %}</span>
+        <span class="ficha-pagina" style="background:{{ card.character|avatar_color }}">{% if card.character.portrait %}<img src="{{ card.character.portrait }}" referrerpolicy="no-referrer" style="{{ card.character.portrait|encuadre }}" alt="">{% else %}{{ card.character.name|initial }}{% endif %}</span>
         <span class="pila-s" style="padding:12px 14px 14px;gap:4px"><b style="font-size:18px">{{ card.character.name }}</b><span class="pequeno atenuado">{{ card.character.race }} · {{ card.character.char_class }}</span></span>
     </a>
-    {% else %}
-    {# The master's cards carry a pencil to edit the page straight away (a link of its own, beside the card's). #}
-    <div class="tarjeta-con-accion">
-        <a class="tarjeta sin-relleno tarjeta-enlace" href="{% url 'world_page' campaign.pk card.page.slug %}">
-            <span class="ficha-pagina cat-{{ card.page.category }}">{% if card.page.image %}<img src="{{ card.page.image }}" referrerpolicy="no-referrer" alt="">{% else %}{{ card.page.title|initial }}{% endif %}</span>
-            <span class="pila-s" style="padding:12px 14px 14px;gap:4px">
-                <span class="fila-s" style="justify-content:space-between"><b style="font-size:18px">{{ card.page.title }}</b>{% if not card.page.revealed %}<span class="pastilla p-morado" style="font-size:10px">{% translate "OCULTO" %}</span>{% endif %}</span>
-                {% if card.page.parent %}<span class="pequeno" style="color:var(--link);font-weight:700">{% translate "En" %} {{ card.page.parent.title }}</span>{% endif %}
-                <span class="pequeno atenuado">{{ card.summary|plain }}</span>
-            </span>
-        </a>
-        {% if is_master %}
-        <a class="accion-tarjeta" href="{% url 'world_edit' campaign.pk card.page.slug %}" title="{% translate 'Editar' %}"
-           aria-label="{% blocktranslate with title=card.page.title %}Editar «{{ title }}»{% endblocktranslate %}">
-            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg></a>
-        {% endif %}
-    </div>
-    {% endif %}
-    {% empty %}{% if not is_master or category == "pj" %}<p class="atenuado">{% translate "Todavía no hay nada en esta categoría." %}</p>{% endif %}{% endfor %}
+    {% empty %}<p class="atenuado">{% translate "Todavía no hay nada en esta categoría." %}</p>{% endfor %}
 </div>
+{% elif cards %}
+{# A forum: the pages on the left, each with its title, where it is, its summary and its picture; the one chosen, whole #}
+{# on the right, brought from its page (with «Editar», «Ocultar» and «Borrar» for a master). Each entry is a link to #}
+{# its page too: without JavaScript, or in a new tab. #}
+<div id="foro-mundo-{{ category }}" class="foro" data-foro>
+    <nav class="foro-lista" aria-label="{% translate category_label %}">
+        {% for card in cards %}
+        <div class="foro-entrada">
+        <a class="foro-item{% if not card.page.revealed %} oculta{% endif %}" href="{% url 'world_page' campaign.pk card.page.slug %}" data-foro-url="{% url 'world_page' campaign.pk card.page.slug %}" data-foro-clave="{{ card.page.slug }}">
+            <span class="foro-texto">
+                <b class="foro-titulo">{{ card.page.title }}</b>
+                <span class="foro-desc">{% if card.page.parent %}<b>{% translate "En" %} {{ card.page.parent.title }}:</b> {% endif %}{{ card.summary|plain }}</span>
+                {% if not card.page.revealed %}<span class="foro-meta"><span class="pastilla p-morado">{% translate "OCULTO" %}</span></span>{% endif %}
+            </span>
+            {% if card.page.image %}<img class="foro-miniatura" src="{{ card.page.image }}" referrerpolicy="no-referrer" alt="" loading="lazy" decoding="async">{% else %}<span class="foro-miniatura cat-{{ card.page.category }}" aria-hidden="true">{{ card.page.title|initial }}</span>{% endif %}
+        </a>
+        {% if is_master %}<a class="accion-tarjeta" href="{% url 'world_edit' campaign.pk card.page.slug %}" title="{% translate 'Editar' %}" aria-label="{% blocktranslate with title=card.page.title %}Editar «{{ title }}»{% endblocktranslate %}"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg></a>{% endif %}
+        </div>
+        {% endfor %}
+    </nav>
+    <div class="foro-panel">
+        <button type="button" class="btn btn-texto foro-volver" data-foro-volver>← {% translate "Volver a la lista" %}</button>
+        <div class="foro-detalle foro-remoto tarjeta"><p class="atenuado">{% translate "Elige una página de la lista." %}</p></div>
+    </div>
+</div>
+{% else %}
+<p class="atenuado">{% translate "Todavía no hay nada en esta categoría." %}</p>
+{% endif %}
 {% endblock %}

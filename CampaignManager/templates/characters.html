@@ -1,8 +1,8 @@
 {% extends "base.html" %}
-{% load i18n mesa %}
+{% load i18n mesa almacen %}
 {% block title %}{% translate "Personajes" %} · {{ campaign.name }}{% endblock %}
 {% block content %}
-<section class="pila" aria-labelledby="h-personajes">
+<section id="personajes" class="pila" aria-labelledby="h-personajes">
     <div class="cabeza-seccion">
         <h1 id="h-personajes">{% translate "Personajes" %}</h1>
         <span class="fila-s">
@@ -10,6 +10,13 @@
             <a class="btn btn-principal" href="{% url 'creator' campaign.pk %}">+ {% translate "Crear personaje" %}</a>
         </span>
     </div>
+    {# The search filters the party, the campaign's NPCs and the templates as you type (mesa.js): by name, race, class, #}
+    {# subclass, player or template, without accents or capitals. Without JavaScript it reloads the page with ?q=. #}
+    <form method="get" role="search" class="buscar-personajes" data-filtrar="#personajes">
+        <label class="sr-only" for="buscar-personajes">{% translate "Buscar personajes" %}</label>
+        <input id="buscar-personajes" class="entrada" type="search" name="q" value="{{ q }}" autocomplete="off"
+               placeholder="{% if is_master %}{% translate 'Buscar por nombre, raza, clase o jugador…' %}{% else %}{% translate 'Buscar en el grupo…' %}{% endif %}">
+    </form>
     <p id="mensaje-ajax" class="mensaje" role="status" hidden></p>
 
     {% if is_master and skill_requests %}
@@ -34,13 +41,14 @@
     </div>
     {% endif %}
 
+    <div class="pila-s lista-filtrada" data-filtro-grupo>
     <h2 class="rotulo">{% translate "El grupo" %}</h2>
     <div class="rejilla">
         {% for c in party %}
         {# Each character opens with its portrait (or its initial on its colour) and its name over it. #}
-        <article class="tarjeta sin-relleno personaje">
+        <article id="personaje-{{ c.pk }}" class="tarjeta sin-relleno personaje{% if c.hidden %} oculto-jugadores{% endif %}" data-buscar="{{ c.search }}">
             <a class="retrato" href="{% url 'sheet' campaign.pk c.pk %}" style="background:{{ c|avatar_color }}">
-                {% if c.portrait %}<img src="{{ c.portrait }}" referrerpolicy="no-referrer" alt="" loading="lazy" decoding="async">{% else %}<span class="retrato-inicial" aria-hidden="true">{{ c.name|initial }}</span>{% endif %}
+                {% if c.portrait %}<img src="{{ c.portrait }}" referrerpolicy="no-referrer" style="{{ c.portrait|encuadre }}" alt="" loading="lazy" decoding="async">{% else %}<span class="retrato-inicial" aria-hidden="true">{{ c.name|initial }}</span>{% endif %}
                 <h3 class="retrato-nombre">{{ c.name }}</h3>
                 <span class="nivel">{% translate "Nivel" %} {{ c.level }}</span>
             </a>
@@ -50,6 +58,12 @@
                     {% if c.status == "pendiente" %}<span class="pastilla p-ambar">{% translate "Pendiente" %}</span>
                     {% elif c.can_edit and c.can_level_up %}<a class="pastilla p-acento" href="{% url 'level_up' campaign.pk c.pk %}"><span aria-hidden="true">↑</span> {% translate "Sube de nivel" %}</a>{% endif %}
                 </span>
+                {# An NPC the master put in the party (rule 23), and a character hidden from the other players (rule 24). #}
+                {% if c.is_npc or c.hidden or c.faction_id %}<span class="fila-s" style="gap:4px">
+                    {% if c.faction and c.faction.campaign_id == campaign.pk %}<span class="pastilla p-acento" title="{% translate 'Su facción' %}">{{ c.faction.title }}</span>{% endif %}
+                    {% if c.is_npc %}<span class="pastilla" title="{% translate 'Un PNJ que el máster ha unido al grupo' %}">{% translate "PNJ" %}{% if c.in_party == "temporal" %} · {% translate "temporal" %}{% endif %}</span>{% endif %}
+                    {% if c.hidden %}<span class="pastilla p-morado" title="{% translate 'Los demás jugadores no lo ven en ninguna lista' %}">{% translate "Oculto" %}</span>{% endif %}
+                </span>{% endif %}
                 <div class="medidor"><span style="min-width:28px">{% translate "Vida" %}</span><span class="barra vida"><span style="width:{% pct c.temp_hp c.hp %}%"></span></span><b>{{ c.temp_hp }}/{{ c.hp }}</b></div>
                 <div class="medidor"><span style="min-width:28px">AP</span><span class="barra ap"><span style="width:{% pct c.temp_ap c.max_ap %}%"></span></span><b>{{ c.temp_ap }}/{{ c.max_ap }}</b></div>
                 <div class="fila-s">
@@ -63,11 +77,33 @@
                     </form>
                     {% endif %}
                 </div>
+                {% if is_master %}
+                {# The master's switches: an NPC in the party for a while or for good, or out of it; hidden or not. They save as they change. #}
+                <form method="post" action="{% url 'character_settings' campaign.pk c.pk %}" class="ajustes-personaje">{% csrf_token %}
+                    <label class="sr-only" for="faccion-grupo-{{ c.pk }}">{% blocktranslate with name=c.name %}Facción de {{ name }}{% endblocktranslate %}</label>
+                    <select id="faccion-grupo-{{ c.pk }}" name="faccion" class="entrada" data-enviar title="{% translate 'Su facción' %}">
+                        <option value="">{% translate "Sin facción" %}</option>
+                        {% for f in factions %}<option value="{{ f.pk }}"{% if c.faction_id == f.pk %} selected{% endif %}>{{ f.title }}</option>{% endfor %}
+                    </select>
+                    {% if c.is_npc %}
+                    <label class="sr-only" for="grupo-{{ c.pk }}">{% blocktranslate with name=c.name %}{{ name }} en el grupo{% endblocktranslate %}</label>
+                    <select id="grupo-{{ c.pk }}" name="grupo" class="entrada" data-enviar>
+                        <option value="temporal"{% if c.in_party == "temporal" %} selected{% endif %}>{% translate "En el grupo por un tiempo" %}</option>
+                        <option value="definitivo"{% if c.in_party == "definitivo" %} selected{% endif %}>{% translate "En el grupo para siempre" %}</option>
+                        <option value="">{% translate "Sacar del grupo" %}</option>
+                    </select>
+                    {% endif %}
+                    <label class="casilla pequeno"><input type="hidden" name="oculto" value="0"><input type="checkbox" name="oculto" value="1"{% if c.hidden %} checked{% endif %} data-enviar> {% translate "Oculto a los jugadores" %}</label>
+                    <button class="btn btn-pequeno sin-js">{% translate "Guardar" %}</button>
+                </form>
+                {% endif %}
             </div>
         </article>
         {% empty %}
-        <p class="atenuado">{% translate "El grupo todavía no tiene personajes." %}</p>
+        <p class="atenuado">{% if q %}{% translate "Nadie del grupo con ese nombre." %}{% else %}{% translate "El grupo todavía no tiene personajes." %}{% endif %}</p>
         {% endfor %}
+    </div>
+    <p class="atenuado" data-filtro-vacio hidden>{% translate "Nadie del grupo con ese nombre." %}</p>
     </div>
     {% if is_master and no_character %}
     <p class="ayuda">{% translate "Sin personaje en esta campaña:" %} {% for u in no_character %}{{ u.username }}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>
@@ -78,7 +114,7 @@
         <h2 id="h-xp" class="rotulo">{% translate "Repartir experiencia" %}</h2>
         <fieldset class="fila-s" style="border:0;padding:0;margin:0">
             <legend class="sr-only">{% translate "Quién la recibe" %}</legend>
-            {% for c in xp_party %}<label class="chip"><input type="checkbox" name="personajes" value="{{ c.pk }}" checked>{{ c.name }}</label>{% endfor %}
+            {% for c in xp_party %}<label class="chip"><input type="checkbox" name="personajes" value="{{ c.pk }}"{% if c.xp_ticked %} checked{% endif %}>{{ c.name }}</label>{% endfor %}
         </fieldset>
         <div class="contador">
             <label class="sr-only" for="xp-grupo">{% translate "XP para cada uno" %}</label>
@@ -90,44 +126,110 @@
     {% endif %}
 
     {% if is_master %}
+    {# The NPCs by faction (game rule 29): each faction, then «Conocidos» and «Sin facción», in a group that folds. What #}
+    {# is open is remembered on this device; a search opens the groups with what it finds (mesa.js). #}
+    <div class="pila-s lista-filtrada" data-filtro-grupo>
+    <details id="seccion-pnj" class="seccion-plegable" data-recordar open>
+    <summary class="cabeza-plegable"><h2 class="rotulo">{% translate "PNJ de la campaña" %} <span class="pequeno atenuado">{{ npcs|length }}</span></h2></summary>
+    <div class="pila-s">
     <div class="fila-s" style="justify-content:space-between">
-        <h2 class="rotulo">{% translate "PNJ de la campaña" %}</h2>
         <a class="btn btn-pequeno" href="{% url 'npc_creator' campaign.pk %}">+ {% translate "Crear PNJ" %}</a>
+        <form method="post" action="{% url 'faction_new' campaign.pk %}" class="fila-s" style="gap:6px">{% csrf_token %}
+            <label class="sr-only" for="faccion-nueva">{% translate "Nueva facción" %}</label>
+            <input id="faccion-nueva" class="entrada" style="width:auto;flex:1 1 180px" name="nombre" maxlength="200" placeholder="{% translate 'Nueva facción…' %}">
+            <button class="btn btn-pequeno">{% translate "Crear facción" %}</button>
+        </form>
     </div>
+    {% for g in npc_groups %}
+    <details id="pnj-{{ g.key }}" class="grupo-faccion" data-recordar data-filtro-seccion data-filtro-abrir>
+    <summary><span class="grupo-faccion-titulo">{% if g.page %}{{ g.title }}{% else %}{% translate g.title %}{% endif %}</span> <span class="pastilla">{{ g.rows|length }}</span>{% if g.page %} <a class="pequeno" href="{% url 'world_page' campaign.pk g.page.slug %}">{% translate "Su página" %}</a>{% endif %}</summary>
     <div class="tarjeta sin-relleno">
-        {% for c in npcs %}
-        <div class="fila-tabla">
-            <span class="avatar" style="background:{{ c|avatar_color }}">{% if c.portrait %}<img src="{{ c.portrait }}" referrerpolicy="no-referrer" alt="" loading="lazy">{% else %}{{ c.name|initial }}{% endif %}</span>
-            <span style="flex:1 1 180px"><b>{{ c.name }}</b><br><span class="pequeno atenuado">{% if c.template %}{% translate "Copia de" %} {{ c.template.name }}{% else %}{% translate "Plantilla" %}{% endif %}</span></span>
+        {% for c in g.rows %}
+        <div id="personaje-{{ c.pk }}" class="fila-tabla" data-buscar="{{ c.search }}">
+            <span class="avatar" style="background:{{ c|avatar_color }}">{% if c.portrait %}<img src="{{ c.portrait }}" referrerpolicy="no-referrer" style="{{ c.portrait|encuadre }}" alt="" loading="lazy">{% else %}{{ c.name|initial }}{% endif %}</span>
+            <span style="flex:1 1 180px"><b>{{ c.name }}</b><br><span class="pequeno atenuado">{% if c.template %}{% translate "Copia de" %} {{ c.template.name }}{% else %}{% translate "Plantilla" %}{% endif %}</span>
+                {% include "partials/npc_kind.html" with npc=c %}{% if c.in_party %} <span class="pastilla p-verde">{% translate "En el grupo" %}</span>{% endif %}{% if c.dead %} <span class="pastilla p-coral">{% translate "Muerto" %}</span>{% endif %}</span>
             <span class="pequeno">{% translate "Vida" %} <b>{{ c.temp_hp }}/{{ c.hp }}</b> · AP <b>{{ c.temp_ap }}</b></span>
             <a class="btn btn-pequeno" href="{% url 'sheet' campaign.pk c.pk %}">{% translate "Ficha" %}</a>
             <a class="btn btn-pequeno" href="{% url 'character_edit' campaign.pk c.pk %}">{% translate "Editar" %}</a>
+            {# The master's switches for an NPC: in the party or not (rule 23), a person of its own or a generic one (rule 25). #}
+            <form method="post" action="{% url 'character_settings' campaign.pk c.pk %}" class="ajustes-personaje en-fila">{% csrf_token %}
+                <label class="sr-only" for="grupo-pnj-{{ c.pk }}">{% blocktranslate with name=c.name %}{{ name }} en el grupo{% endblocktranslate %}</label>
+                <select id="grupo-pnj-{{ c.pk }}" name="grupo" class="entrada" data-enviar>
+                    <option value="">{% translate "Fuera del grupo" %}</option>
+                    <option value="temporal"{% if c.in_party == "temporal" %} selected{% endif %}>{% translate "En el grupo por un tiempo" %}</option>
+                    <option value="definitivo"{% if c.in_party == "definitivo" %} selected{% endif %}>{% translate "En el grupo para siempre" %}</option>
+                </select>
+                <label class="casilla pequeno" title="{% translate 'Una persona con nombre propio: puede morir y guarda sus heridas. Sin marcar, un PNJ genérico (Bandido): no muere y entra en cada combate a tope.' %}"><input type="hidden" name="unico" value="0"><input type="checkbox" name="unico" value="1"{% if c.unique_person %} checked{% endif %} data-enviar> {% translate "Persona única" %}</label>
+                <label class="casilla pequeno" title="{% translate 'Amistoso con el grupo: sin facción, una persona amistosa sale en «Conocidos»' %}"><input type="hidden" name="amistoso" value="0"><input type="checkbox" name="amistoso" value="1"{% if c.friendly %} checked{% endif %} data-enviar> {% translate "Amistoso" %}</label>
+                <label class="sr-only" for="faccion-pnj-{{ c.pk }}">{% blocktranslate with name=c.name %}Facción de {{ name }}{% endblocktranslate %}</label>
+                    <select id="faccion-pnj-{{ c.pk }}" name="faccion" class="entrada" data-enviar title="{% translate 'Su facción' %}">
+                        <option value="">{% translate "Sin facción" %}</option>
+                        {% for f in factions %}<option value="{{ f.pk }}"{% if c.faction_id == f.pk %} selected{% endif %}>{{ f.title }}</option>{% endfor %}
+                    </select>
+                <button class="btn btn-pequeno sin-js">{% translate "Guardar" %}</button>
+            </form>
         </div>
-        {% empty %}
-        <p class="atenuado" style="padding:16px">{% translate "No hay PNJ en esta campaña. Crea uno con «Crear PNJ» o copia una plantilla." %}</p>
         {% endfor %}
     </div>
+    </details>
+    {% empty %}
+    <p class="atenuado">{% if q %}{% translate "Ningún PNJ de la campaña con ese nombre." %}{% else %}{% translate "No hay PNJ en esta campaña. Crea uno con «Crear PNJ» o copia una plantilla." %}{% endif %}</p>
+    {% endfor %}
+    <p class="atenuado" data-filtro-vacio hidden>{% translate "Ningún PNJ de la campaña con ese nombre." %}</p>
+    </div>
+    </details>
+    </div>
 
-    <h2 class="rotulo">{% translate "Plantillas de PNJ" %}</h2>
-    <p class="ayuda">{% translate "Cada copia lleva su propia arma y armadura. Las plantillas con una habilidad única no se copian." %}</p>
+    <div class="pila-s lista-filtrada" data-filtro-grupo>
+    <details id="seccion-plantillas" class="seccion-plegable" data-recordar open>
+    <summary class="cabeza-plegable"><h2 class="rotulo">{% translate "Plantillas de PNJ" %} <span class="pequeno atenuado">{{ templates|length }}</span></h2></summary>
+    <div class="pila-s">
+    <p class="ayuda">{% translate "Cada copia lleva su propia arma y armadura y entra en el combate a tope. Una persona única no se copia: entra ella misma. Las plantillas con una habilidad única no se copian." %}</p>
+    {% for g in template_groups %}
+    <details id="plantillas-{{ g.key }}" class="grupo-faccion" data-recordar data-filtro-seccion data-filtro-abrir>
+    <summary><span class="grupo-faccion-titulo">{% if g.page %}{{ g.title }}{% else %}{% translate g.title %}{% endif %}</span> <span class="pastilla">{{ g.rows|length }}</span></summary>
     <div class="tarjeta sin-relleno">
-        {% for t in templates %}
-        <div class="fila-tabla">
-            <span style="flex:1 1 200px"><b>{{ t.character.name }}</b><br>
-                <span class="pequeno atenuado">{{ t.character.race.name }} · {{ t.character.char_class.name }} {{ t.character.level }} · {% blocktranslate count n=t.copies %}{{ n }} copia aquí{% plural %}{{ n }} copias aquí{% endblocktranslate %}{% if t.general %} · {% translate "general" %}{% endif %}</span></span>
+        {% for t in g.rows %}
+        <div class="fila-tabla" data-buscar="{{ t.search }}">
+            <span style="flex:1 1 200px"><b>{{ t.character.name }}</b> {% include "partials/npc_kind.html" with npc=t.character %}<br>
+                <span class="pequeno atenuado">{{ t.character.race.name }} · {{ t.character.char_class.name }} {{ t.character.level }}{% if not t.character.unique_person %} · {% blocktranslate count n=t.copies %}{{ n }} copia aquí{% plural %}{{ n }} copias aquí{% endblocktranslate %}{% endif %}{% if t.general %} · {% translate "general" %}{% endif %}</span></span>
             <a class="btn btn-pequeno" href="{% url 'sheet' campaign.pk t.character.pk %}">{% translate "Ficha" %}</a>
             {% if t.unique %}
-            <span class="pastilla p-morado">{% translate "Única" %}</span>
+            <span class="pastilla p-morado">{% translate "Habilidad única" %}</span>
+            {% elif t.character.unique_person %}
+            {# A person is never copied: it is added to the campaign, or it comes into the fight itself. #}
+            <form method="post" action="{% url 'character_copy' campaign.pk t.character.pk %}" class="fila-s">{% csrf_token %}
+                {% if not t.in_campaign %}<button class="btn btn-pequeno">{% translate "Añadir a la campaña" %}</button>{% endif %}
+                {% if encounter %}<button class="btn btn-pequeno btn-principal" name="turnos" value="1">{% translate "Añadir a los turnos" %}</button>{% endif %}
+            </form>
             {% else %}
             <form method="post" action="{% url 'character_copy' campaign.pk t.character.pk %}" class="fila-s">{% csrf_token %}
                 <button class="btn btn-pequeno">{% translate "Copiar a la campaña" %}</button>
-                {% if encounter %}<button class="btn btn-pequeno btn-principal" name="turnos" value="1">{% translate "Copiar a los turnos" %}</button>{% endif %}
+                {# Into the fight nothing is copied: one more of it, only in that fight (game rule 25). #}
+                {% if encounter %}<button class="btn btn-pequeno btn-principal" name="turnos" value="1">{% translate "Añadir a los turnos" %}</button>{% endif %}
             </form>
             {% endif %}
+            {# Its faction and whether it is friendly: its copies take them (game rule 29). #}
+            <form method="post" action="{% url 'character_settings' campaign.pk t.character.pk %}" class="ajustes-personaje en-fila">{% csrf_token %}
+                <label class="casilla pequeno" title="{% translate 'Amistoso con el grupo: sin facción, una persona amistosa sale en «Conocidos»' %}"><input type="hidden" name="amistoso" value="0"><input type="checkbox" name="amistoso" value="1"{% if t.character.friendly %} checked{% endif %} data-enviar> {% translate "Amistoso" %}</label>
+                <label class="sr-only" for="faccion-plantilla-{{ t.character.pk }}">{% blocktranslate with name=t.character.name %}Facción de {{ name }}{% endblocktranslate %}</label>
+                    <select id="faccion-plantilla-{{ t.character.pk }}" name="faccion" class="entrada" data-enviar title="{% translate 'Su facción' %}">
+                        <option value="">{% translate "Sin facción" %}</option>
+                        {% for f in factions %}<option value="{{ f.pk }}"{% if t.character.faction_id == f.pk %} selected{% endif %}>{{ f.title }}</option>{% endfor %}
+                    </select>
+                <button class="btn btn-pequeno sin-js">{% translate "Guardar" %}</button>
+            </form>
         </div>
-        {% empty %}
-        <p class="atenuado" style="padding:16px">{% translate "No hay plantillas de PNJ. Crea una con «Crear PNJ»." %}</p>
         {% endfor %}
+    </div>
+    </details>
+    {% empty %}
+    <p class="atenuado">{% if q %}{% translate "Ninguna plantilla con ese nombre." %}{% else %}{% translate "No hay plantillas de PNJ. Crea una con «Crear PNJ»." %}{% endif %}</p>
+    {% endfor %}
+    <p class="atenuado" data-filtro-vacio hidden>{% translate "Ninguna plantilla con ese nombre." %}</p>
+    </div>
+    </details>
     </div>
     {% endif %}
 </section>

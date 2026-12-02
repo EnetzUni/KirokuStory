@@ -5,13 +5,13 @@ reader may see: their own campaigns and `visible_characters()`.
 """
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.db.models import Prefetch
+from django.db.models import Prefetch, Q
 from django.http import Http404
 from django.shortcuts import render
 from django.views.generic import DetailView, ListView
 
 from .models import CharacterClass, Inventory, Item, Race, Spell, Subclass, Subrace, Weapon
-from .permissions import user_campaigns, visible_characters
+from .permissions import shown_pieces, user_campaigns, visible_characters
 
 
 @login_required
@@ -28,6 +28,14 @@ class HideBespokeMixin:
         if not self.request.user.dm_campaigns.exists():
             queryset = queryset.filter(bespoke=False)
         return queryset
+
+
+class CampaignPiecesMixin:
+    """A piece a master made in a campaign (game rule 27) is only for those who play or direct that campaign."""
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        return queryset.filter(Q(campaign__isnull=True) | Q(campaign__in=user_campaigns(self.request.user)))
 
 
 class CatalogDetailView(LoginRequiredMixin, DetailView):
@@ -160,13 +168,13 @@ class SubclassDetailView(CatalogDetailView):
 
 # Spells
 
-class SpellListView(LoginRequiredMixin, ListView):
+class SpellListView(LoginRequiredMixin, CampaignPiecesMixin, ListView):
     queryset = Spell.objects.order_by("level", "name")
     context_object_name = "spells"
     template_name = "spell_list.html"
 
 
-class SpellDetailView(CatalogDetailView):
+class SpellDetailView(CampaignPiecesMixin, CatalogDetailView):
     model = Spell
     context_object_name = "spell"
     template_name = "spell_detail.html"
@@ -176,10 +184,14 @@ class SpellDetailView(CatalogDetailView):
 # Items: the catalog lists the templates. A copy (a character's own weapon or
 # armor) can be opened only when one of the visible characters carries it.
 
-class ItemListView(LoginRequiredMixin, HideBespokeMixin, ListView):
+class ItemListView(LoginRequiredMixin, CampaignPiecesMixin, HideBespokeMixin, ListView):
     queryset = Item.objects.filter(template__isnull=True).select_related("weapon", "armor").order_by("name")
     context_object_name = "items"
     template_name = "item_list.html"
+
+    def get_queryset(self):
+        # A hidden piece only for the masters of its campaign (game rule 28).
+        return super().get_queryset().filter(shown_pieces(self.request.user))
 
 
 class ItemDetailView(LoginRequiredMixin, DetailView):
@@ -193,6 +205,14 @@ class ItemDetailView(LoginRequiredMixin, DetailView):
             raise Http404("Ese objeto no es de ninguno de tus personajes.")
         # A master's own piece: only its copies carried by the reader's characters can be opened.
         if item.template_id is None and item.bespoke and not self.request.user.dm_campaigns.exists():
+            raise Http404("Ese objeto no está en el catálogo.")
+        # A campaign's own piece (game rule 27), only for that campaign.
+        if item.template_id is None and item.campaign_id and not user_campaigns(self.request.user).filter(
+                pk=item.campaign_id).exists():
+            raise Http404("Ese objeto es de otra campaña.")
+        # A hidden piece (game rule 28), only for the masters of its campaign.
+        if item.template_id is None and item.hidden and not Item.objects.filter(
+                shown_pieces(self.request.user), pk=item.pk).exists():
             raise Http404("Ese objeto no está en el catálogo.")
         return item
 

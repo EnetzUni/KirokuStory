@@ -272,6 +272,52 @@ form:has(input[data-tipo-nota][value="pista"]:checked) [data-solo-persona]{displ
 .mensaje-rol .texto{font-size:17px;white-space:pre-wrap}
 .mensaje-rol.narrador .texto{font-style:italic;color:var(--text2)}
 .tirada{align-self:flex-start;display:flex;align-items:center;gap:8px;padding:6px 12px;border-radius:var(--r-ctl);background:var(--surface2);border:1px solid var(--line);font-size:14px;font-weight:700}
+/* ---------- The forum: a list and the open entry beside it ----------
+   Diario (adventures, scenes), Rumores and the world's categories, like a forum of Discord: on the left a list of
+   entries, each with its title, two lines of description, its details and a picture of good size; pressing one opens
+   it on the right (its whole text, and «Editar», «Borrar»…), in a panel that stays in view while the page scrolls and
+   scrolls inside itself; the site's menu scrolls away above, so it never covers it. On a narrow screen, the list or the
+   open entry, with «← Volver a la lista» (mesa.js, .foro-js). Without JavaScript, the entries are links to the texts,
+   all of them in the panel, one under the other. */
+.foro{display:grid;grid-template-columns:minmax(280px,400px) minmax(0,1fr);gap:18px;align-items:start}
+.foro-lista{display:flex;flex-direction:column;gap:8px;min-width:0}
+.foro-grupo{display:flex;align-items:baseline;gap:8px;margin:6px 0 0;font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--label)}
+.foro-grupo:first-child{margin-top:0}
+.foro-grupo span{font-weight:400;color:var(--muted)}
+.foro-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;min-height:92px;padding:10px 10px 10px 14px;
+  border:1px solid var(--line);border-left:4px solid var(--borde-item,var(--line));border-radius:var(--r-card);background:var(--surface);
+  color:var(--text);text-decoration:none}
+.foro-item:hover{background:var(--surface2)}
+.foro-item:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.foro-item.on,.foro-item[aria-current="page"]{border-color:var(--accent);border-left-color:var(--accent);background:var(--accent-soft)}
+.foro-item.oculta{border-style:dashed;border-left-style:solid}
+.foro-texto{display:flex;flex-direction:column;gap:3px;min-width:0}
+.foro-titulo{font-size:17px;font-weight:700;line-height:1.2;overflow-wrap:anywhere}
+.foro-desc{font-size:14px;line-height:1.35;color:var(--text2);display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.foro-desc b{color:var(--accent)}
+.foro-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:12px;color:var(--muted)}
+.foro-meta .pastilla{font-size:11px;padding:1px 7px}
+.foro-miniatura{width:96px;height:72px;flex:none;border-radius:var(--r-ctl);object-fit:cover;background:var(--surface2);
+  display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:700;color:var(--muted);overflow:hidden}
+/* The master's pencil on an entry: «Editar» without opening it, on the corner of its picture. */
+.foro-entrada{position:relative}
+.foro-entrada>.accion-tarjeta{top:auto;bottom:8px;right:8px;width:32px;height:32px}
+.foro-panel{min-width:0;display:flex;flex-direction:column;gap:14px}
+.foro-volver{display:none;align-self:flex-start}
+/* The open entry stays in view and scrolls inside (with JS one shows at a time; without it, all of them). */
+.foro-js .foro-panel{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.foro-js .foro-detalle:not(.on){display:none}
+.foro-panel[aria-busy="true"]{opacity:.6}
+@media (max-width:900px){
+  .foro{grid-template-columns:minmax(0,1fr)}
+  .foro-js .foro-panel{position:static;max-height:none;overflow:visible}
+  .foro-js:not(.foro-viendo) .foro-panel{display:none}
+  .foro-js.foro-viendo .foro-lista{display:none}
+  .foro-js .foro-volver{display:inline-flex}
+}
+/* A page without a picture: its initial on its category's colour, light. */
+.foro-miniatura[class*="cat-"]{color:rgba(255,255,255,.92)}
+@media (max-width:420px){.foro-miniatura{width:72px;height:56px}}
 .escena-item{min-height:var(--tap);text-align:left;padding:12px 14px;border-radius:var(--r-card);border:1px solid var(--line);background:var(--surface);display:flex;flex-direction:column;gap:4px;text-decoration:none;color:var(--text)}
 .escena-item[aria-current="page"]{background:var(--accent-soft);border-color:var(--accent)}
 
@@ -350,9 +396,11 @@ form:has(input[data-tipo-nota][value="pista"]:checked) [data-solo-persona]{displ
 .muestra-otra{position:relative;min-height:34px;padding:0 12px;border-radius:var(--r-ctl);border:1px solid var(--line);display:inline-flex;align-items:center;font-size:14px;cursor:pointer}
 .muestra-otra:has(input:checked){background:var(--accent-soft);border-color:var(--accent);font-weight:700}
 .campo .paleta input.color-tramo[type=color]{width:44px;min-height:36px;height:36px;padding:2px;background:var(--surface)}
-/* Pictures of items, weapons and armor: a thumbnail in lists and on the sheet, bigger on their page. */
-.miniatura-objeto{width:40px;height:40px;object-fit:cover;border-radius:var(--r-ctl);border:1px solid var(--line);
-  background:var(--surface);vertical-align:middle;margin-right:8px}
+/* Pictures of items, weapons and armor: a thumbnail in lists and on the sheet (framed, almacen/encuadre.py),
+   and whole on their page. */
+.miniatura-objeto{position:relative;display:inline-block;width:40px;height:40px;overflow:hidden;border-radius:var(--r-ctl);
+  border:1px solid var(--line);background:var(--surface);vertical-align:middle;margin-right:8px}
+.miniatura-objeto img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .objeto-imagen{display:block;max-width:min(100%,360px);max-height:280px;object-fit:contain;border-radius:var(--r-card);
   border:1px solid var(--line);background:var(--surface)}
 /* Branches inside a section of the world menu: each level indented, folded by its arrow. */
@@ -665,6 +713,51 @@ html.pantalla-abierta,html.pantalla-abierta body{overflow:hidden}
 .fila-tabla{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 16px;border-bottom:1px solid var(--line)}
 .fila-tabla:last-child{border-bottom:none}
 .cabeza-tabla{display:flex;gap:12px;padding:10px 16px;background:var(--surface2);border-bottom:1px solid var(--line);font-size:14px;font-weight:700;color:var(--label)}
+/* ---------- Boxes that scroll ----------
+   A list that can grow (the sheet's inventory, abilities, spells, attacks…) keeps a fixed most height and scrolls
+   inside: with the wheel, a finger, or dragging it with the mouse (mesa.js, the lists only). A flat line at its top or
+   its foot says there is more that way; at each end a cover of its own colour hides it (attachment «local»). Each box
+   sets its height (--alto-caja) and the colour under it (--fondo-caja). With an id, it keeps how far down it was when
+   its part reloads (mesa.js keepOpen). A long text (a weapon's or a spell's) scrolls the same, without the drag. */
+.caja-scroll,.texto-scroll{--fondo-caja:var(--surface);--borde-caja:var(--accent);max-height:var(--alto-caja,min(62vh,520px));overflow:auto;
+  scrollbar-width:thin;scrollbar-color:var(--line) transparent;-webkit-overflow-scrolling:touch;
+  background:linear-gradient(var(--fondo-caja),var(--fondo-caja)) center top/100% 4px no-repeat local,
+    linear-gradient(var(--fondo-caja),var(--fondo-caja)) center bottom/100% 4px no-repeat local,
+    linear-gradient(var(--borde-caja),var(--borde-caja)) center top/100% 2px no-repeat scroll,
+    linear-gradient(var(--borde-caja),var(--borde-caja)) center bottom/100% 2px no-repeat scroll;
+  background-color:var(--fondo-caja)}
+.caja-scroll.desborda{cursor:grab}
+.caja-scroll.arrastrando{cursor:grabbing;user-select:none}
+.caja-scroll.desborda :is(a,button,input,select,textarea,label,summary){cursor:pointer}
+.caja-scroll.desborda :is(input,textarea){cursor:text}
+.texto-scroll{--alto-caja:11.5em}
+/* In a box that is a column (.pila), its cards keep their height and the box scrolls (a card with overflow:hidden
+   would shrink to fit instead). */
+.caja-scroll>*{flex-shrink:0}
+/* On the page's background (lists of cards: the weapons, the spells): the box has the page's colour. */
+.caja-scroll.en-fondo{--fondo-caja:var(--bg)}
+/* The sheet (#ficha, web and paper view): every container has a FIXED size and scrolls inside when its content
+   passes it, as boxes on paper do. The lists and long texts have a fixed height each (below); any other card or box of
+   the sheet a fixed most height, so nothing in the sheet grows past it. Elsewhere (a combat card's states) a box only
+   has a most height. */
+#ficha :is(.caja-scroll,.texto-scroll){height:var(--alto-caja,min(55vh,460px))}
+#ficha :is(.tarjeta,.hoja-caja){max-height:min(90vh,900px);overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+/* The four cards on top (life, armor, inspiration, magic): one fixed height, a row of equal boxes. */
+#ficha .rejilla-s>.tarjeta.compacta{height:340px}
+/* The sheet's boxes, by what they hold. */
+#caja-inventario{--alto-caja:min(55vh,460px)}
+#caja-armas{--alto-caja:min(65vh,620px)}
+#caja-habilidades-usos{--alto-caja:300px}
+#caja-estados{--alto-caja:220px}
+#caja-conjuros,#caja-anadidos{--alto-caja:min(70vh,640px)}
+.caja-rasgos{--alto-caja:min(50vh,380px)}
+#caja-diario{--alto-caja:300px}
+/* Long texts: a weapon's under its name, a spell's when unfolded, the unique skill on paper. */
+#ficha .arma-nota{--alto-caja:5.5em}
+#ficha details>.texto-scroll{--alto-caja:12em}
+#ficha .hoja-unica .texto-scroll{--alto-caja:9em}
+/* The spells' levels stay on top while their spells scroll under them. */
+#caja-conjuros>.rotulo{position:sticky;top:0;z-index:1;background:var(--bg);padding:4px 0}
 .arma-cabeza{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;padding:12px 16px;background:var(--surface2);border-bottom:1px solid var(--line)}
 .mensaje.flotante{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:30;max-width:min(560px,calc(100% - 32px));padding:10px 16px;border-radius:var(--r-card);background:var(--surface);border:1px solid var(--accent);color:var(--ok-text)}
 .mensaje.flotante.error{border-color:var(--danger-text)}
@@ -694,6 +787,70 @@ html.pantalla-abierta,html.pantalla-abierta body{overflow:hidden}
 .eleccion:has(input:focus-visible){outline:3px solid var(--accent);outline-offset:2px}
 .eleccion strong{font-size:17px}
 
+/* Catálogo: what there is in the game as cards, two a row where they fit. Each card: its picture in a white square
+   (the catalog's icons, black on white), its name, its main numbers and its traits; pressed, it unfolds in its place. */
+.catalogo-buscar{flex:0 1 340px;min-width:min(100%,220px)}
+/* «Personajes»: its search box, over the lists it filters. */
+.buscar-personajes{max-width:440px}
+/* The master's switches of a character (rules 23 to 25), saved as they change; a character hidden from the players,
+   a dashed card. */
+.ajustes-personaje{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding-top:8px;border-top:1px solid var(--line)}
+.ajustes-personaje select{width:auto;min-height:38px;padding:0 8px;font-size:14px}
+.ajustes-personaje .casilla{min-height:38px}
+.ajustes-personaje.en-fila{flex:1 1 100%;padding-top:0;border-top:0}
+/* «Personajes» by faction (game rule 29): the NPCs' and the templates' sections fold, and in them each faction (then
+   «Conocidos» and «Sin facción») is a group that folds too, with how many it has. */
+.seccion-plegable>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;min-height:40px}
+.seccion-plegable>summary::-webkit-details-marker,.grupo-faccion>summary::-webkit-details-marker{display:none}
+.seccion-plegable>summary::before,.grupo-faccion>summary::before{content:"▸";display:inline-block;width:1em;color:var(--label);transition:transform .15s}
+.seccion-plegable[open]>summary::before,.grupo-faccion[open]>summary::before{transform:rotate(90deg)}
+.seccion-plegable>summary .rotulo{font-size:16px}
+.seccion-plegable>.pila-s{margin-top:8px}
+.grupo-faccion>summary{list-style:none;cursor:pointer;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;min-height:44px;padding:4px 12px;
+  border:1px solid var(--line);border-radius:var(--r-card);background:var(--surface2)}
+.grupo-faccion>summary:hover{background:var(--accent-soft)}
+.grupo-faccion[open]>summary{border-radius:var(--r-card) var(--r-card) 0 0;border-bottom-color:transparent}
+.grupo-faccion-titulo{font-weight:700;font-size:16px}
+.grupo-faccion>.tarjeta{border-top-left-radius:0;border-top-right-radius:0}
+@media (prefers-reduced-motion:reduce){.seccion-plegable>summary::before,.grupo-faccion>summary::before{transition:none}}
+/* «Turnos», «Añadir combatientes»: the search that narrows the lists to add from. */
+.buscar-combatientes input{flex:1 1 220px;width:auto;max-width:440px}
+.personaje.oculto-jugadores{border-style:dashed;border-color:var(--muted)}
+.filtros-catalogo{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px}
+.filtros-catalogo .chip{min-height:36px;padding:0 10px}
+.chip-nivel{min-width:36px;justify-content:center}
+/* The groups of a part of the catalog (weapons by category, items consumable or permanent), each with its heading. */
+.grupo-catalogo>.rotulo{display:flex;align-items:baseline;gap:6px;padding-bottom:4px;border-bottom:1px solid var(--line)}
+.grupo-catalogo+.grupo-catalogo{margin-top:8px}
+.lista-catalogo{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(440px,100%),1fr));gap:10px;align-items:start}
+.ficha-catalogo{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);min-width:0}
+.ficha-catalogo[open]{border-color:var(--accent);box-shadow:0 3px 12px rgba(40,54,24,.14)}
+.ficha-catalogo>summary{display:grid;grid-template-columns:56px minmax(0,1fr) auto;align-items:center;gap:12px;padding:10px 12px;
+  list-style:none;cursor:pointer;border-radius:var(--r-card)}
+.ficha-catalogo>summary::-webkit-details-marker{display:none}
+.ficha-catalogo>summary:hover{background:var(--surface2)}
+.ficha-catalogo>summary:focus-visible{outline:3px solid var(--accent);outline-offset:-3px}
+.ficha-catalogo-icono{position:relative;width:56px;height:56px;border-radius:var(--r-ctl);border:1px solid var(--line);background:#FFFFFF;
+  overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;color:var(--muted)}
+.ficha-catalogo-icono img{position:absolute;inset:4px;width:calc(100% - 8px);height:calc(100% - 8px);object-fit:contain}
+.ficha-catalogo-icono.sin-imagen{background:var(--surface2)}
+.estado-icono{--tono:#7A7150;border-color:var(--tono);background:color-mix(in srgb,var(--tono) 14%,#FFFFFF);color:var(--tono)}
+.ficha-catalogo-cabeza{display:flex;flex-direction:column;gap:3px;min-width:0}
+.ficha-catalogo-nombre{font-size:17px;font-weight:700;line-height:1.2;overflow-wrap:anywhere}
+.ficha-catalogo-nombre .pastilla{font-size:11px;vertical-align:2px;margin-left:4px}
+.ficha-catalogo-dato{font-size:14px;white-space:nowrap}
+.ficha-catalogo-cuerpo{display:flex;flex-direction:column;gap:10px;padding:2px 14px 14px;border-top:1px solid var(--line);padding-top:12px}
+.ficha-catalogo-cuerpo[aria-busy="true"]{opacity:.6}
+.ficha-catalogo-texto p{font-size:15px;line-height:1.6}
+.datos-catalogo{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px 16px;margin:0}
+.datos-catalogo dt{font-size:12px;color:var(--muted)}
+.datos-catalogo dd{margin:0;font-weight:700;overflow-wrap:anywhere}
+.ataques-catalogo,.rasgos-catalogo{gap:8px}
+.ataques-catalogo li{display:flex;align-items:center;justify-content:space-between;gap:4px 14px;padding:7px 10px;
+  border-radius:var(--r-ctl);background:var(--surface2)}
+.ataque-nombre{display:flex;flex-direction:column;gap:3px;min-width:0}
+.ataque-dano{flex:0 1 auto;font-size:17px;font-weight:700;color:#4A2E5C;text-align:right}
+
 /* Turnos: the fight as a table of cards. Above, the round, whose turn it is and the order of the fight;
    below, the party's cards on one side and those of who fights against it on the other. */
 .combate-cabeza{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:14px 18px;border-radius:12px;background:var(--surface);border:1px solid var(--line)}
@@ -706,77 +863,165 @@ html.pantalla-abierta,html.pantalla-abierta body{overflow:hidden}
 .combate-mandos{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
 .combate-mandos .btn-principal{min-height:52px;padding:0 22px;font-size:17px}
 /* The order of the fight: a circle per combatant with its initiative; a green ring with the party, red against it. */
-.pista-turnos{list-style:none;margin:0;padding:8px 4px;display:flex;align-items:center;gap:6px;overflow-x:auto}
+/* position: its names for screen readers (.sr-only, absolute) stay inside its scroll; else they widen the page. */
+.pista-turnos{position:relative;list-style:none;margin:0;padding:8px 4px;display:flex;align-items:center;gap:6px;overflow-x:auto}
 .pista-turnos li{flex:none;display:flex;align-items:center;gap:6px}
 .pista-turnos li+li::before{content:"›";color:var(--muted);font-weight:700}
 .pista-turnos a{display:flex;flex-direction:column;align-items:center;gap:3px;text-decoration:none;color:var(--text);padding:3px;border-radius:var(--r-ctl)}
 .pista-turnos .avatar{width:40px;height:40px;font-size:16px;box-shadow:0 0 0 3px var(--lado)}
 .pista-turnos .del-grupo{--lado:#606C38}
 .pista-turnos .contra{--lado:#9E2A2B}
+.pista-turnos .lado-bando-3{--lado:#2D5F8A}.pista-turnos .lado-bando-4{--lado:#6B4F8A}
+.pista-turnos .lado-bando-5{--lado:#2F6F62}.pista-turnos .lado-bando-6{--lado:#8A6A1F}
 .pista-turnos .actual .avatar{width:52px;height:52px;font-size:20px;box-shadow:0 0 0 3px var(--surface),0 0 0 6px var(--copper)}
 .pista-turnos .fuera .avatar{filter:grayscale(1);opacity:.55}
 .pista-ini{font-size:12px;font-weight:700;line-height:1}
+/* By sides: those who have acted this round, faded; a line where the second side starts. */
+.pista-turnos .hecho .avatar{opacity:.5;filter:saturate(.3)}
+.pista-turnos .pista-cambio{width:2px;align-self:stretch;margin:4px 8px;border-radius:1px;background:var(--line)}
+.pista-turnos .pista-cambio::before,.pista-turnos .pista-cambio+li::before{content:none}
+/* By sides: which side attacks first and who has the free actions, a row of its own under the header. */
+.combate-bandos{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding-top:10px;border-top:1px solid var(--line)}
+.combate-bandos .chip{min-height:36px}
+.combate-gratis{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px 12px}
+.lider-gratis{display:inline-flex;align-items:center;gap:5px;font-weight:700}
+.iniciativa-mini{min-width:22px;height:20px;padding:0 5px;border-radius:10px;border:1px solid var(--line);background:var(--surface2);
+  font-size:11px;display:inline-flex;align-items:center;justify-content:center}
+.lider-gratis.del-grupo .iniciativa-mini{border-color:#606C38}
+.lider-gratis.contra .iniciativa-mini{border-color:#9E2A2B}
+/* A free action: a gold diamond; spent this round, an empty one. On the tile, over the name; in the card, with its buttons. */
+.fichas-gratis{display:inline-flex;align-items:center;gap:4px;padding:0 2px}
+.fichas-gratis i{display:block;width:10px;height:10px;transform:rotate(45deg);border-radius:2px;background:#D9A520;border:1px solid #7A5A08}
+.fichas-gratis i.gastada{background:transparent}
+.carta-gratis .fichas-gratis i{border-color:#FFF4C9;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
+.carta-gratis .fichas-gratis i.gastada{border-color:rgba(255,244,201,.75)}
+.carta-gratis-fila{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.combate-pie{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
 /* The table and its two sides. */
 .campo-batalla{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:14px;align-items:start}
 .bando{display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:12px;border:1px solid var(--lado-borde);background:var(--lado-fondo);min-width:0}
 .bando.grupo{--lado:#606C38;--lado-fondo:rgba(96,108,56,.08);--lado-borde:rgba(96,108,56,.35)}
 .bando.enemigos{--lado:#9E2A2B;--lado-fondo:rgba(158,42,43,.06);--lado-borde:rgba(158,42,43,.3)}
+/* More sides (game rule 30): two by two in rows under the first, each extra one with its colour, its name (the master
+   changes it in place) and «Quitar bando». */
+.bando.bando-3{--lado:#2D5F8A;--lado-fondo:rgba(45,95,138,.07);--lado-borde:rgba(45,95,138,.32)}
+.bando.bando-4{--lado:#6B4F8A;--lado-fondo:rgba(107,79,138,.07);--lado-borde:rgba(107,79,138,.32)}
+.bando.bando-5{--lado:#2F6F62;--lado-fondo:rgba(47,111,98,.07);--lado-borde:rgba(47,111,98,.32)}
+.bando.bando-6{--lado:#8A6A1F;--lado-fondo:rgba(138,106,31,.08);--lado-borde:rgba(138,106,31,.34)}
+.bando-cabeza{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.bando-nombre{display:flex;align-items:center;gap:4px;flex:1 1 140px;max-width:260px}
+.bando-nombre .entrada{min-height:34px;padding:0 8px;font-size:14px;border-color:var(--lado-borde)}
+.nuevo-bando{gap:8px}
+.nuevo-bando .entrada{width:auto;flex:0 1 220px}
 .bando-titulo{display:flex;align-items:center;gap:8px;font-size:18px;color:var(--lado)}
 .bando-titulo span{min-width:24px;height:24px;border-radius:12px;padding:0 7px;display:inline-flex;align-items:center;justify-content:center;font-size:13px;background:var(--lado);color:#FFFFFF}
 .versus{align-self:center;width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;letter-spacing:.06em;
   color:var(--surface);background:var(--text);box-shadow:0 0 0 4px var(--bg)}
-.cartas{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr));gap:12px}
-/* A card: its picture on top (place in the order, whose turn, knocked down or dead), its numbers and quick actions under it. */
-.carta{display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-top:5px solid var(--lado);border-radius:10px;overflow:hidden;
-  box-shadow:0 1px 3px rgba(40,54,24,.12);transition:transform .15s,box-shadow .15s}
-.carta.actual{border:2px solid var(--copper);border-top:5px solid var(--lado);box-shadow:0 0 0 3px rgba(188,108,37,.35),0 8px 18px rgba(40,54,24,.22);transform:translateY(-3px)}
+/* Each side is a grid of tiles: a fighter's picture with its name, its place in the order and (for whoever sees its numbers)
+   a thin hit point bar. Pressing one unfolds its card (a <details>) in its place, as the cards always were: the picture on
+   top, its numbers and actions under it. The other tiles keep their size (start, not stretched) and fill the space around
+   it (dense; with JS, packed like a wall). Big fights fit on one screen.
+   «Columnas por bando» fixes how many tiles a row (mesa.js puts .cartas-columnas and --columnas-cartas on <html>). */
+.cartas{display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));grid-auto-flow:row dense;gap:10px;align-items:start}
+.cartas-columnas .cartas{grid-template-columns:repeat(var(--columnas-cartas,3),minmax(0,1fr))}
+.tamano-cartas{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px 10px}
+.tamano-cartas .chip{min-height:34px;min-width:40px;justify-content:center}
+.carta{display:flow-root;background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--lado);border-radius:10px;overflow:hidden;
+  box-shadow:0 1px 3px rgba(40,54,24,.12);transition:box-shadow .15s}
+.carta[open]{grid-column:1/-1;box-shadow:0 4px 14px rgba(40,54,24,.2)}
+/* Unfolded cards go under the folded tiles (with JS, packCards places them so; without it, «order» does). The page does
+   not move to follow one: the browser does not anchor the scroll on the cards (mesa.js holds it where it was). */
+.cartas>.carta[open]{order:1}
+.cartas{overflow-anchor:none}
+.carta.actual{border:2px solid var(--copper);border-top:4px solid var(--lado);box-shadow:0 0 0 3px rgba(188,108,37,.35),0 6px 14px rgba(40,54,24,.22)}
 .carta.siguiente{border-style:dashed;border-top-style:solid}
-.carta-retrato{position:relative;height:118px;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.92);overflow:hidden;flex:none}
+/* By sides (Aegis): a fighter that has acted this round, dimmer and with «Ya actuó» (before .muerta and .derribada,
+   whose looks win). */
+.carta.hecha .carta-retrato img,.carta.hecha .carta-inicial{filter:saturate(.35) brightness(.8)}
+/* The tile (the card's <summary>): portrait-shaped, so faces fit. The image framing (almacen/encuadre.py) applies here too. */
+.carta-retrato{position:relative;aspect-ratio:3/4;max-height:300px;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.92);
+  overflow:hidden;cursor:pointer;list-style:none;container-type:inline-size}
+.carta-retrato::-webkit-details-marker{display:none}
+.carta-retrato:hover img{filter:brightness(1.08)}
+.carta-retrato:focus-visible{outline:3px solid var(--accent);outline-offset:-3px}
 .carta-retrato img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 20%}
-.carta-inicial{font-size:56px;font-weight:700;line-height:1}
-.carta-orden{position:absolute;right:8px;top:8px;min-width:26px;height:26px;border-radius:13px;padding:0 6px;display:flex;align-items:center;justify-content:center;
+.carta-inicial{font-size:44px;font-size:clamp(28px,34cqi,110px);font-weight:700;line-height:1;margin-bottom:24px}
+.carta-ficha-pie{position:absolute;left:0;right:0;bottom:0;z-index:1;display:flex;flex-direction:column;gap:4px;padding:22px 7px 6px;
+  background:linear-gradient(to bottom,rgba(0,0,0,0),rgba(0,0,0,.78));color:#FFFFFF;text-align:left}
+.carta-ficha-nombre{font-size:14px;font-size:clamp(13px,10cqi,22px);font-weight:700;line-height:1.15;overflow-wrap:anywhere;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+.carta-ficha-pie .barra{height:5px;background:rgba(255,255,255,.3)}
+/* Unfolded: the card as it always was, its picture as a band on top and its numbers and actions under it (its name is
+   in the card, so the band keeps only the picture). mesa.js makes it half as wide as its side, so two open cards fit in
+   a row and the tiles fill the space beside them (the whole row where half is too narrow: a phone); without JS it takes
+   the whole row. */
+.carta[open]>.carta-retrato{aspect-ratio:auto;height:96px;max-height:none}
+.carta[open]>.carta-retrato .carta-ficha-pie{display:none}
+.carta[open]>.carta-retrato .carta-inicial{margin-bottom:0}
+/* With JS the grid packs like a wall (mesa.js, packCards): 8 px rows, each tile or card spanning the ones its height
+   needs, so an open card sits among the tiles and they fill the space beside and under it. */
+.cartas.apilado{grid-auto-rows:8px}
+.carta-orden{position:absolute;right:6px;top:6px;min-width:24px;height:24px;border-radius:12px;padding:0 6px;display:flex;align-items:center;justify-content:center;
   font-size:13px;font-weight:700;background:rgba(0,0,0,.6);color:#FFFFFF}
-.carta-turno{position:absolute;left:0;top:10px;padding:3px 12px 3px 10px;border-radius:0 13px 13px 0;font-size:13px;font-weight:700;background:var(--copper);color:#FFFFFF;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.carta-turno{position:absolute;left:0;top:8px;padding:2px 9px 2px 7px;border-radius:0 12px 12px 0;font-size:12px;font-weight:700;background:var(--copper);color:#FFFFFF;box-shadow:0 1px 3px rgba(0,0,0,.3)}
 .carta-turno.despues{background:rgba(0,0,0,.6);font-weight:400}
-.carta-sello{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-12deg);padding:4px 14px;border:3px solid #FFFFFF;border-radius:6px;
-  font-size:20px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap;color:#FFFFFF;background:rgba(138,58,16,.85)}
+.carta-turno.hecho{background:rgba(40,54,24,.8);font-weight:400}
+.carta-sello{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%) rotate(-12deg);padding:2px 8px;border:2px solid #FFFFFF;border-radius:6px;
+  font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap;color:#FFFFFF;background:rgba(138,58,16,.85)}
 .carta.muerta .carta-retrato img,.carta.muerta .carta-inicial{filter:grayscale(1);opacity:.5}
-/* Wounds: a red veil over the picture that thickens as the fighter loses hit points (herida-1 to herida-4,
-   a step per quarter lost), on its card, in the order strip and on «Turno de». Never solid: the face shows. */
-.herida-1,.herida-2,.herida-3,.herida-4{position:relative}
-.herida-1::after,.herida-2::after,.herida-3::after,.herida-4::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
+/* Wounds: a red veil over the picture that thickens as the fighter loses hit points (herida-1 to herida-10, a step
+   per tenth lost: views_turns.wound_level), on its card, in the order strip and on «Turno de». The first points lost
+   barely tint it; it grows little by little and is never solid: the face shows. */
+.herida-1,.herida-2,.herida-3,.herida-4,.herida-5,.herida-6,.herida-7,.herida-8,.herida-9,.herida-10{position:relative}
+:is(.herida-1,.herida-2,.herida-3,.herida-4,.herida-5,.herida-6,.herida-7,.herida-8,.herida-9,.herida-10)::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
   background:radial-gradient(ellipse at 50% 42%,rgba(205,25,25,.42) 0%,rgba(175,10,10,.62) 55%,rgba(110,0,0,.92) 100%)}
-.herida-1::after{opacity:.3} .herida-2::after{opacity:.48} .herida-3::after{opacity:.66} .herida-4::after{opacity:.82}
-.carta-orden,.carta-turno,.carta-sello{z-index:1}
+.herida-1::after{opacity:0.06} .herida-2::after{opacity:0.13} .herida-3::after{opacity:0.21} .herida-4::after{opacity:0.29} .herida-5::after{opacity:0.37} .herida-6::after{opacity:0.45} .herida-7::after{opacity:0.54} .herida-8::after{opacity:0.63} .herida-9::after{opacity:0.72} .herida-10::after{opacity:0.82}
+.carta-orden,.carta-turno,.carta-sello{z-index:2}
 .carta.derribada .carta-retrato img{filter:grayscale(.6)}
-.carta-cuerpo{display:flex;flex-direction:column;gap:8px;padding:10px 12px 12px;min-width:0}
-.carta-titulo{display:flex;align-items:flex-start;gap:10px}
-.carta-nombre{font-size:19px;line-height:1.2;overflow-wrap:anywhere}
+/* Beaten (a generic NPC or an enemy without a sheet at 0 hit points, rule 25): out of the fight, not dead. */
+.carta.vencida .carta-retrato img,.carta.vencida .carta-inicial{filter:grayscale(.85);opacity:.7}
+/* The unfolded card, kept short: tight gaps, the name and its pills on one line, hit points and AP side by side, the
+   damage and the ± buttons in one row, controls 34 px high (40 on a touch screen, at the end of this part). */
+.carta-cuerpo{display:flex;flex-direction:column;gap:6px;padding:8px 10px 10px;min-width:0}
+.carta-titulo{display:flex;align-items:center;gap:8px}
+.carta-titulo-texto{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;min-width:0}
+.carta-nombre{font-size:17px;line-height:1.2;overflow-wrap:anywhere}
 .carta-nombre a{color:var(--text)}
+.carta-pastillas{display:inline-flex;flex-wrap:wrap;gap:4px}
+.carta-pastillas .pastilla{font-size:11px;padding:1px 7px}
 .carta-iniciativa{display:flex;align-items:center;gap:4px;flex:none}
-.carta-acciones{display:flex;flex-direction:column;gap:6px}
-.carta-fila{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-.carta-fila .entrada-num{width:70px;padding:0 8px;font-size:15px}
-.carta-fila .btn{padding:0 12px}
-.carta-armadura summary{cursor:pointer;color:var(--muted);min-height:32px;display:flex;align-items:center}
-.carta-maestro{display:flex;flex-wrap:wrap;gap:4px;justify-content:space-between;border-top:1px solid var(--line);padding-top:6px}
+.carta .iniciativa{width:46px;height:34px;font-size:16px}
+.carta-medidores{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:2px 12px}
+.carta .estados{--alto-caja:62px}
+.carta-acciones{display:flex;flex-direction:column;gap:4px}
+.carta-fila{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.carta-fila .entrada-num{width:64px;min-height:34px;padding:0 6px;font-size:15px}
+.carta-fila .entrada-num::placeholder{font-size:13px;font-weight:400}
+.carta-fila .btn{min-height:34px;padding:0 10px}
+.carta-fila .btn-cuadrado{width:auto;min-width:34px;padding:0 6px}
+.carta-par{display:inline-flex;gap:4px}
+/* Penetrating and shredding: folded at the end of the row; open, its boxes take a row of their own. */
+.carta-armadura>summary{list-style:none;cursor:pointer;min-height:34px;padding:0 6px;font-size:13px;color:var(--muted)}
+.carta-armadura>summary::-webkit-details-marker{display:none}
+.carta-armadura[open]{flex-basis:100%}
+.carta-armadura[open]>summary{color:var(--text);text-decoration:underline}
+.carta-armadura>.carta-fila{margin-top:2px}
+.carta-gratis-fila .btn,.carta-maestro .btn{min-height:34px}
+.carta-maestro{display:flex;flex-wrap:wrap;align-items:center;gap:4px;border-top:1px solid var(--line);padding-top:6px}
+/* ⇄ and ✕: a square each; ✕ (out of the fight) at the end of the row. */
+.carta-icono{min-width:34px;padding:0 6px;font-size:17px}
+.carta-quitar{margin-left:auto;color:var(--danger-text)}
 /* ‹ › move the card in the order: two buttons joined. */
-.carta-maestro .chips-unidos .btn{border-radius:0;min-width:40px;padding:0 10px;font-size:18px}
+.carta-maestro .chips-unidos .btn{border-radius:0;min-width:36px;padding:0 9px;font-size:18px}
 .carta-maestro .chips-unidos .btn+.btn{margin-left:-1px}
 .carta-maestro .chips-unidos .btn:first-child{border-radius:var(--r-ctl) 0 0 var(--r-ctl)}
 .carta-maestro .chips-unidos .btn:last-child{border-radius:0 var(--r-ctl) var(--r-ctl) 0}
-@media (prefers-reduced-motion:reduce){.carta{transition:none}.carta.actual{transform:none}}
+@media (prefers-reduced-motion:reduce){.carta{transition:none}}
 /* Narrower screens: the sides one under the other; on a phone each card lies down, its picture on the left. */
-@media (max-width:900px){.campo-batalla{grid-template-columns:minmax(0,1fr)}.versus{justify-self:center}}
+.versus.hueco{visibility:hidden}
+@media (max-width:900px){.campo-batalla{grid-template-columns:minmax(0,1fr)}.versus{justify-self:center}.versus.hueco{display:none}}
+/* On a phone: three or more tiles a row (an open card takes the whole row there). */
 @media (max-width:560px){
-  .carta,.carta.actual{flex-direction:row;border-top-width:1px;border-left:5px solid var(--lado)}
-  .carta.actual{border-top-color:var(--copper)}
-  .carta-retrato{flex:0 0 92px;height:auto;min-height:124px}
-  .carta-inicial{font-size:40px}
-  .carta-sello{font-size:12px;padding:2px 6px;border-width:2px}
-  .carta-turno{font-size:12px;padding:2px 8px 2px 6px}
-  .carta-orden{top:auto;bottom:8px}
-  .carta-cuerpo{flex:1 1 auto}
+  .cartas{grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
 }
 .iniciativa{width:56px;height:var(--tap);border-radius:var(--r-ctl);background:var(--surface2);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:18px;flex:none;border:1px solid var(--line);text-align:center}
 
@@ -801,10 +1046,23 @@ html.pantalla-abierta,html.pantalla-abierta body{overflow:hidden}
 .tono-aturdido{--tono:#9A7A06}.tono-paralizado{--tono:#8C7A00}.tono-cegado{--tono:#3B3B44}.tono-aterrado{--tono:#5E2D7A}
 .tono-atado{--tono:#7A5530}.tono-suspendido{--tono:#6B4FB8}.tono-hechizado{--tono:#A33A7C}.tono-dormido{--tono:#3E4A8C}
 .tono-invisible{--tono:#6E7480}.tono-petrificado{--tono:#5F5F5F}
-.carta-estado{display:flex;flex-wrap:wrap;align-items:center;gap:6px;border-top:1px solid var(--line);padding-top:6px}
-.carta-estado select{flex:1 1 150px;width:auto;min-width:0;min-height:40px;font-size:14px}
+.carta-estado{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;border-top:1px solid var(--line);padding-top:6px}
+/* Under the master's row, the states' list goes on without a line of its own. */
+.carta-maestro+.carta-estado{border-top:0;padding-top:0}
+/* With more than two sides, the side of the card from a list, under the master's row. */
+.carta-lado{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px}
+.carta-lado select{flex:1 1 120px;width:auto;min-width:0;min-height:34px;font-size:14px}
+.carta-lado+.carta-estado{border-top:0;padding-top:0}
+.carta-estado select{flex:1 1 110px;width:auto;min-width:0;min-height:34px;font-size:14px}
 .carta-estado-rondas{display:inline-flex;align-items:center;gap:4px}
-.carta-estado .entrada-num.corta{width:58px;min-height:40px;padding:0 6px}
+.carta-estado .entrada-num.corta{width:52px;min-height:34px;padding:0 6px}
+/* On a touch screen the card's controls stay a finger wide. */
+@media (pointer:coarse){
+  .carta-fila .btn,.carta-fila .entrada-num,.carta-gratis-fila .btn,.carta-maestro .btn,.carta-armadura>summary,
+  .carta-estado select,.carta-estado .entrada-num.corta{min-height:40px}
+  .carta-fila .btn-cuadrado{min-width:40px}
+  .carta .iniciativa{height:40px}
+}
 
 /* What a fighter suffers, over its picture: under the badges, over the veil of wounds. Each kind its own
    animation, by CSS (no images); five <i> per layer for drops, flames, bubbles or stars. */
@@ -1031,6 +1289,14 @@ html.pantalla-abierta,html.pantalla-abierta body{overflow:hidden}
 .hoja-objetos b{min-width:22px;text-align:center}
 
 .hoja-tabla-marco{overflow-x:auto;-webkit-overflow-scrolling:touch}
+/* The paper's lists and tables scroll inside their boxes (see «Boxes that scroll»), on white with a copper line; a
+   table's head stays on top (its line drawn by a shadow: a collapsed border would scroll away with the rows). */
+.hoja .caja-scroll,.hoja .texto-scroll{--fondo-caja:#FFFFFF;--borde-caja:var(--cobre)}
+#hoja-caja-inv{--alto-caja:360px}
+#hoja-caja-ataques{--alto-caja:300px}
+#hoja-caja-hab{--alto-caja:440px}
+#hoja-caja-magia,#hoja-caja-anadidos{--alto-caja:520px}
+.hoja-tabla-marco.caja-scroll thead th{position:sticky;top:0;z-index:1;background:#FFFFFF;border-bottom:0;box-shadow:inset 0 -1px 0 var(--tinta)}
 .hoja-tabla{width:100%;border-collapse:collapse;font-size:13.5px}
 .hoja-ataques .hoja-tabla{min-width:640px}
 .hoja-hab .hoja-tabla{min-width:380px}

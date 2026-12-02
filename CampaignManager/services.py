@@ -1,6 +1,9 @@
 """Logic shared by several screens (home, menu badges, turns)."""
+import re
+
 from django.db.models import F, Max, OuterRef, Q, Subquery
 
+from . import rules
 from .models import ActiveEffect, Character, CharacterAbility, Combatant, Encounter, Post, Scene
 
 
@@ -34,12 +37,16 @@ def current_combatant(encounter):
 def end_round(encounter):
     """When a round closes: 1 round less of cooldown for the abilities and of
     duration for the active effects of everyone in the fight (characters, and
-    enemies without a sheet). Effects that reach 0 are removed (spec 5.6)."""
-    character_ids = [pk for pk in encounter.combatants.values_list("character_id", flat=True) if pk]
+    enemies without a sheet or instances of a generic NPC, whose states are their own).
+    Effects that reach 0 are removed (spec 5.6). An instance never touches its sheet.
+    By sides (Aegis), everyone can act again and has its free actions back."""
+    on_sheet = encounter.combatants.filter(character__isnull=False, hp_max__isnull=True)
+    character_ids = list(on_sheet.values_list("character_id", flat=True))
     CharacterAbility.objects.filter(character_id__in=character_ids, cooldown_left__gt=0).update(cooldown_left=F("cooldown_left") - 1)
     effects = ActiveEffect.objects.filter(Q(character_id__in=character_ids) | Q(combatant__encounter=encounter))
     effects.update(remaining_turns=F("remaining_turns") - 1)
     effects.filter(remaining_turns__lte=0).delete()
+    encounter.combatants.update(acted=False, free_actions_used=0)
 
 
 def add_condition(effect, rounds, character=None, combatant=None):
@@ -91,17 +98,86 @@ def partner_for(character, campaign, inside=()):
     return found.filter(template_id=character.acts_with_id).order_by("pk").first()
 
 
-def copy_into_fight(template, campaign, encounter, initiative=None):
-    """A copy of an NPC template, last in the order of the fight; a template that acts with another
-    brings a copy of its partner right behind it. Returns the copies (ValueError: unique ability)."""
+def restore(character):
+    """A generic NPC comes into every fight whole (game rule 25): all its hit points, AP and magic points, the uses of
+    its abilities back and no cooldowns, no states, and nothing left of a knockdown."""
+    character.temp_hp, character.temp_ap = character.hp, character.max_ap
+    character.magic_points = character.magic_points_max
+    character.dead, character.knocked_down_in = False, None
+    character.save(update_fields=["temp_hp", "temp_ap", "magic_points", "dead", "knocked_down_in"])
+    CharacterAbility.objects.filter(character=character, max_uses__isnull=False).update(uses_left=F("max_uses"))
+    CharacterAbility.objects.filter(character=character).update(cooldown_left=0)
+    ActiveEffect.objects.filter(character=character).delete()
+
+
+# ---- Into a fight: persons themselves, generic NPCs as many times as wanted (game rule 25) ----
+
+MAX_AT_ONCE = 20  # how many of a generic NPC the master brings into a fight at once
+
+
+def instance_name(encounter, character, taken=()):
+    """The name of one more of a generic NPC in a fight: «Bandido 3», after the highest number among the fighters
+    already there, its instances and any other so called (a copy «Bandido 1» with a sheet of its own). An instance of
+    a copy goes by its template's name. `taken`: names given in this same go, not saved yet."""
+    base = character.template.name if character.template_id else character.name
+    pattern = re.compile(rf"^{re.escape(base)} (\d+)$")
+    names = [c.display_name for c in encounter.combatants.select_related("character")] + list(taken)
+    numbers = [int(m.group(1)) for m in map(pattern.match, names) if m]
+    return f"{base} {max(numbers, default=0) + 1}"[:100]
+
+
+def instance(encounter, character, order, initiative=None, taken=()):
+    """One of a generic NPC in this fight, whole (its sheet's maximum hit points and AP), not saved yet. It lives only
+    in the fight: its sheet is not copied nor touched."""
+    return Combatant(encounter=encounter, character=character, name=instance_name(encounter, character, taken),
+                     hp=character.hp, hp_max=character.hp, ap=character.max_ap, order=order, initiative=initiative)
+
+
+def _joining(character, encounter, inside):
+    """Whether a character can come into the fight: a generic NPC always (one more instance); anyone else, if it is
+    not in it yet (a person is only itself)."""
+    return character.generic or character.pk not in inside
+
+
+def into_fight(character, campaign, encounter, initiative=None, how_many=1, partner=None):
+    """`character` comes into the fight, last in the order, with `partner` right behind it (a pair that acts at once),
+    `how_many` times if it is a generic NPC (each a new instance, whole: game rule 25). A person or a player character
+    comes in itself, once; an NPC joins the campaign if it was not in it (a general template). Returns the combatants
+    that came in (ValueError: someone already in the fight)."""
     order = (encounter.combatants.aggregate(m=Max("order"))["m"] or 0) + 1 if encounter.combatants.exists() else 0
-    copies = [template.make_copy(campaigns=[campaign])]
+    inside = set(encounter.combatants.filter(character__isnull=False, hp_max__isnull=True)
+                 .values_list("character_id", flat=True))
+    if not _joining(character, encounter, inside):
+        raise ValueError(f"{character.name} ya está en el combate.")
+    group = [character] + ([partner] if partner is not None and _joining(partner, encounter, inside) else [])
+    times = rules.clamp(how_many, 1, MAX_AT_ONCE) if character.generic else 1
+    for one in group:
+        if one.generic:
+            if one.pk not in inside:  # not one already fighting on its own sheet (a copy from before instances)
+                restore(one)  # its sheet is whole again too: every fight finds a generic NPC whole
+        elif one.is_npc and not one.campaigns.filter(pk=campaign.pk).exists():
+            one.campaigns.add(campaign)  # a person of the general bestiary is now in this campaign
+    joined, taken = [], []
+    for _ in range(times):
+        for one in group:
+            if not one.generic and (one.pk in inside or any(c.character_id == one.pk for c in joined)):
+                continue  # a person comes once, even with several of its generic partner
+            if one.generic:
+                fighter = instance(encounter, one, order, initiative, taken)
+                taken.append(fighter.name)
+            else:
+                fighter = Combatant(encounter=encounter, character=one, order=order, initiative=initiative)
+            fighter.save()
+            joined.append(fighter)
+            order += 1
+    return joined
+
+
+def copy_into_fight(template, campaign, encounter, initiative=None, how_many=1):
+    """An NPC template comes into the fight: as many instances of it as asked if it is generic, or (a person of its
+    own) itself; a template that acts with another brings its partner right behind it. Nothing is copied. Returns the
+    combatants that came in (ValueError: a person already in the fight)."""
     partner = template.acts_with
-    if partner is not None and partner.is_npc_template and partner.pk != template.pk:
-        try:
-            copies.append(partner.make_copy(campaigns=[campaign]))
-        except ValueError:  # a partner with a unique ability stays out
-            pass
-    for i, copy in enumerate(copies):
-        Combatant.objects.create(encounter=encounter, character=copy, order=order + i, initiative=initiative)
-    return copies
+    if partner is None or not partner.is_npc_template or partner.pk == template.pk:
+        partner = None
+    return into_fight(template, campaign, encounter, initiative, how_many, partner)

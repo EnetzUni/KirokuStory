@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% comment %}A piece of «Catálogo», new or changed by a master (views_catalog.catalog_piece and catalog_spell_piece, game
+rules 26 and 27): its name, text and picture; a weapon's to hit, damage per upgrade, attacks and traits; an armor's type,
+AP and traits; a spell's numbers, components, classes and attacks. A new piece is this campaign's own. Changing a
+template changes every copy, whoever carries it.{% endcomment %}
+{% block title %}{% if piece %}{% blocktranslate with name=piece.name %}Editar «{{ name }}»{% endblocktranslate %}{% else %}{% translate "Nueva pieza" %}{% endif %} · {{ campaign.name }}{% endblock %}
+{% block content %}
+<section class="pila lectura" aria-labelledby="h-pieza">
+    <nav class="migas" aria-label="{% translate 'Ruta' %}"><a href="{{ back }}">{% translate "Catálogo" %}</a> <span aria-hidden="true">›</span>
+        <span>{% if piece %}{{ piece.name }}{% else %}{% translate "Nueva pieza" %}{% endif %}</span></nav>
+    <h1 id="h-pieza">{% if piece %}{% blocktranslate with name=piece.name %}Editar «{{ name }}»{% endblocktranslate %}{% else %}{% blocktranslate with kind=kind_name %}Nueva pieza: {{ kind }}{% endblocktranslate %}{% endif %}</h1>
+    {% if piece %}
+    {% if not piece.campaign_id %}<p class="aviso">{% translate "Es del catálogo general: la usan todas las campañas, así que el cambio llega a todas." %}</p>{% endif %}
+    {% if copies %}<p class="ayuda">{% blocktranslate count n=copies %}La lleva {{ n }} personaje como copia: su copia cambia con ella. Solo se quedan sus mejoras (las de un personaje con nombre) y si la lleva equipada.{% plural %}La llevan {{ n }} copias: todas cambian con ella, la lleve quien la lleve. Cada una se queda solo sus mejoras (las de un personaje con nombre) y si va equipada.{% endblocktranslate %}</p>{% endif %}
+    {% else %}
+    <p class="ayuda">{% blocktranslate with name=campaign.name %}Se guarda en el catálogo de «{{ name }}»: solo la ve esta campaña y solo sus másteres la cambian.{% endblocktranslate %}</p>
+    {% endif %}
+
+    <form method="post" class="pila" novalidate>{% csrf_token %}
+        {% if form.non_field_errors %}<div class="aviso">{{ form.non_field_errors }}</div>{% endif %}
+        <fieldset class="tarjeta pila-s">
+            <legend class="rotulo">{% if spell %}{% translate "El conjuro" %}{% else %}{% translate "La pieza" %}{% endif %}</legend>
+            <div class="rejilla-campos">{% for field in form %}{% if field.name != "description" and field.name != "image" and field.name != "components" and field.name != "classes" %}{% include "partials/field.html" %}{% endif %}{% endfor %}</div>
+            {% include "partials/field.html" with field=form.description %}
+            {% if form.components %}{% include "partials/field.html" with field=form.components %}{% endif %}
+            {% if form.classes %}{% include "partials/field.html" with field=form.classes %}{% endif %}
+            {% include "partials/field.html" with field=form.image %}
+        </fieldset>
+
+        {% if weapon_form %}
+        <fieldset class="tarjeta pila-s">
+            <legend class="rotulo">{% translate "Golpe y mejoras" %}</legend>
+            <div class="rejilla-campos">{% for field in weapon_form %}{% include "partials/field.html" %}{% endfor %}</div>
+            <p class="ayuda">{% translate "Las mejoras de maniobrabilidad (+1 al golpe cada una, hasta +5) y de daño las da el máster en la ficha de un personaje con nombre: un PNJ genérico lleva el arma tal cual." %}</p>
+        </fieldset>
+        {% endif %}
+
+        {% if armor_form %}
+        <fieldset class="tarjeta pila-s">
+            <legend class="rotulo">{% translate "Tipo y AP" %}</legend>
+            <div class="rejilla-campos">{% for field in armor_form %}{% include "partials/field.html" %}{% endfor %}</div>
+            {% if piece %}<p class="ayuda">{% translate "Cada copia sube o baja lo mismo que cambie esta: así conserva el AP que se le haya mejorado." %}</p>{% endif %}
+        </fieldset>
+        {% endif %}
+
+        {% if attacks %}
+        <fieldset class="tarjeta pila-s">
+            <legend class="rotulo">{% translate "Ataques" %}</legend>
+            <p class="ayuda">{% translate "Un ataque por fila. Déjale el nombre vacío para no añadirlo; marca «Borrar» para quitarlo." %}</p>
+            {{ attacks.management_form }}
+            {% if attacks.non_form_errors %}<div class="aviso">{{ attacks.non_form_errors }}</div>{% endif %}
+            {% for f in attacks %}
+            <div class="pila-s ataque-editor" style="border-top:1px solid var(--line);padding-top:10px">
+                <div class="rejilla-campos">{% for field in f %}{% if field.name != "scaling" or spell %}{% include "partials/field.html" %}{% endif %}{% endfor %}</div>
+            </div>
+            {% endfor %}
+        </fieldset>
+        {% endif %}
+
+        {% if traits %}
+        <fieldset class="tarjeta pila-s">
+            <legend class="rotulo">{% translate "Rasgos" %}</legend>
+            {{ traits.management_form }}
+            {% for f in traits %}<div class="rejilla-campos">{% for field in f %}{% include "partials/field.html" %}{% endfor %}</div>{% endfor %}
+        </fieldset>
+        {% endif %}
+
+        <div class="fila-s">
+            <button type="submit" class="btn btn-principal">{% translate "Guardar" %}</button>
+            <a class="btn" href="{{ back }}">{% translate "Cancelar" %}</a>
+            {% if piece %}<a class="btn btn-texto" style="margin-left:auto;color:var(--danger-text)" href="{% if spell %}{% url 'catalog_conjuro_delete' campaign.pk piece.pk %}{% else %}{% url 'catalog_pieza_delete' campaign.pk piece.pk %}{% endif %}">{% translate "Borrar" %}</a>{% endif %}
+        </div>
+    </form>
+</section>
+{% endblock %}

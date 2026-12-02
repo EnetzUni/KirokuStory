@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load i18n mesa %}
+{% load i18n mesa almacen %}
 {% block title %}{% if npc %}{% translate "Crear PNJ" %}{% else %}{% translate "Crear personaje" %}{% endif %} · {{ campaign.name }}{% endblock %}
 {% block content %}
 <section class="pila" aria-labelledby="h-creador">
@@ -199,7 +199,7 @@
 
         {% else %}
         <div class="fila" style="align-items:flex-start">
-            <span class="avatar grande" style="background:{{ draft.name|default:'?'|avatar_color }}">{% if portrait_url %}<img src="{{ portrait_url }}" alt="" referrerpolicy="no-referrer">{% else %}{{ draft.name|initial }}{% endif %}</span>
+            <span class="avatar grande" style="background:{{ draft.name|default:'?'|avatar_color }}">{% if portrait_url %}<img src="{{ portrait_url }}" alt="" referrerpolicy="no-referrer" style="{{ portrait_url|encuadre }}">{% else %}{{ draft.name|initial }}{% endif %}</span>
             <div class="pila-s" style="flex:1 1 260px">
                 <h2>{{ draft.name|default:_("Sin nombre") }}</h2>
                 <span>{% if race_custom %}{{ race_custom }}{% else %}{{ race.name|default:"—" }}{% if subrace %} ({{ subrace.name }}){% endif %}{% endif %} · {% if class_custom %}{{ class_custom }}{% else %}{{ char_class.name|default:"—" }}{% endif %} {{ level }}{% if player %} · {{ player.username }}{% endif %}</span>

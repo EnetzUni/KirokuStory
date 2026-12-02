@@ -117,8 +117,9 @@ ALMACEN_URL_PUBLICA = os.environ.get("ALMACEN_URL_PUBLICA", "http://127.0.0.1:80
 ALMACEN_MAX_BYTES = int(os.environ.get("ALMACEN_MAX_BYTES", 100 * 1024 * 1024))  # 100 MB per image
 ALMACEN_MAX_PIXELES = 400_000_000  # 400 MP: against «decompression bombs»
 ALMACEN_MIN_ESPACIO_LIBRE = int(os.environ.get("ALMACEN_MIN_ESPACIO_LIBRE", 2 * 1024**3))  # 2 GB
-# An image no saved URL points to (uploaded and never saved, replaced...) is deleted by
-# `limpiar_almacen` after this long. A week, since the character creator keeps its draft in the session.
+# An image taken out of its field, or whose row is deleted, goes from the store at once when nothing else uses it
+# (almacen/signals.py). One uploaded and never saved is deleted by `limpiar_almacen` after this long: a week,
+# since the character creator keeps its draft in the session.
 ALMACEN_TTL_SIN_USO_HORAS = int(os.environ.get("ALMACEN_TTL_SIN_USO_HORAS", 24 * 7))
 
 # Production security (python manage.py check --deploy, with DJANGO_DEBUG=0).

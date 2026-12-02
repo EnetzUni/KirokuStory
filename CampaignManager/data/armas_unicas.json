@@ -1,0 +1,521 @@
+{
+  "source": "DnD Mathing Math Ahh v2, pestaña ARMAS ÚNICAS (oculta)",
+  "notes": "Each weapon: its base weapon, its rank (Única: 2 upgrades, Reliquia: 3, Reliquia absoluta: 5, already added to its numbers), its to hit and category, its photo (data/armas_imagenes: its own, or its base weapon's), its attacks as [label, dice, extra, stat (\"str\": + Strength modifier), {overrides}] with the weapon's range and armor damage (pierce: Penetrante, shred: Triturante), its special attacks with their cooldown, its traits (the house effects, with their X), and its texts.",
+  "arsenal_del_vil": "Arsenal del Vil (Hoja Vil, Maza Vil, Espina Vil, Escudo Vil). Con 2 piezas: +3 a Intimidar y los enemigos mortales adyacentes tienen −1 al impacto contra ti. Con 3 o más: al empezar cada combate, los enemigos mortales que te vean hacen SAB CD 15 o quedan asustados 1 ronda. Precio: tras cada combate con 2 o más piezas, SAB CD 13 o el arsenal te susurra (corrupción a criterio del máster). Si Siris toca una pieza, recupera un fragmento de recuerdo.",
+  "weapons": [
+    {
+      "name": "Espada del infinito", "base": "Espada larga", "rank": "Reliquia absoluta", "upgrades": 5, "upgrade_damage": "+15",
+      "step": 0, "to_hit": "6 + dex", "category": "media", "photo": "espada_del_infinito", "pierce": 3,
+      "attacks": [["slash · 1 mano", "2d6", 19], ["pierce · 1 mano", "2d6", 20], ["slash · 2 manos", "2d10", 23], ["pierce · 2 manos", "2d10", 24]],
+      "specials": [{"label": "Unmake", "dice": "5d20", "extra": 25, "cooldown": 10}],
+      "traits": [["EMPUJE", 1], ["RIPOSTA", null]],
+      "unique": [
+        "Muerte verdadera: es la única arma capaz de matar definitivamente a un inmortal.",
+        "Para empuñarla a una mano: FUE 19+ y DES 19+.",
+        "Unmake (1 acción, enfriamiento 10 rondas): estocada con toda la potencia de la espada, liberando toda su energía. 5d20 + 25 de daño. Al usarla, tirada de CON CD 16 o +1 de cansancio.",
+        "No admite mejoras: ya está en el tope."
+      ],
+      "lore": "La forjó Galath en 1870 Ren. para arrebatar la vida inmortal a sus vasallos. Ausar la empuñó en las Cruzadas Inmortales; Raidriar se la arrebató en Koroth con el anillo de Galath y se la cedió a la Corona Aurelion; la portaba el rey Erythion. Quien la tiene puede someter a los inmortales.",
+      "inspiration": "Infinity Blade"
+    },
+    {
+      "name": "Hoja Vil", "base": "Katana", "rank": "Reliquia", "upgrades": 3, "upgrade_damage": "+9",
+      "to_hit": "4 + dex", "category": "media", "photo": "hoja_vil", "pierce": 1,
+      "attacks": [["slash · 1 mano", "2d8", 16], ["pierce · 1 mano", "2d8", 14], ["blunt · 1 mano", "2d6", 14, "str"],
+                  ["slash · 2 manos", "2d10", 17], ["pierce · 2 manos", "2d10", 15], ["blunt · 2 manos", "2d8", 12, "str"]],
+      "traits": [["IAIDO", null], ["SANGRADO", 3], ["ESGRIMA", null]],
+      "unique": [
+        "Corte Umbreo (1 acción, enfriamiento 4 rondas): la hoja no te incita al juego limpio. Te mueves hasta 6 m hasta la espalda del objetivo sin provocar reacciones y le das un tajo ascendente con ventaja (flanqueo) y +2d6 de daño. Deja SANGRADO (6) en vez de (3).",
+        "Subyugar (extra de un ataque, enfriamiento 3 rondas): ataque ascendente que busca derribar. Si impacta, el objetivo queda derribado salvo que supere una salvación de FUE CD 15.",
+        "@arsenal"
+      ],
+      "inspiration": "Infinity Blade (The Vile Blade)"
+    },
+    {
+      "name": "Hoja de Dragoor", "base": "Wakizashi", "rank": "Única", "upgrades": 2, "upgrade_damage": "+4",
+      "to_hit": "4 + dex", "category": "ligera", "photo": "hoja_de_dragoor",
+      "attacks": [["slash · 1 mano", "1d8", 12], ["pierce · 1 mano", "1d8", 9], ["slash · 2 manos", "2d8", 7], ["pierce · 2 manos", "2d8", 5]],
+      "specials": [{"label": "Aliento de dragón (quemadura, al inicio de cada fase de su bando)", "dice": "1d10", "extra": 6, "cooldown": 4}],
+      "traits": [["IAIDO", null], ["RASTRERO", null], ["SANGRADO", 5]],
+      "unique": [
+        "Filo de escamas: su filo irregular desgarra. Cada impacto deja SANGRADO (5) (no se acumula; se queda el mayor).",
+        "Aliento de dragón (1 acción, enfriamiento 4 rondas): ataque normal que además prende al objetivo. Arde: recibe 1d10 + 6 de fuego (sobrenatural: AP a la mitad) al inicio de cada fase de su bando hasta que gaste 1 acción en apagarse, máximo 3 rondas."
+      ],
+      "inspiration": "Infinity Blade (The Dragoor Blade)"
+    },
+    {
+      "name": "Tsubame no Nodachi", "base": "Nodachi", "rank": "Única", "upgrades": 2, "upgrade_damage": "+8",
+      "to_hit": "2 + dex", "category": "pesada", "photo": "tsubame_no_nodachi", "pierce": 2,
+      "attacks": [["slash · segundo corte (1 mano)", "1d6", 16], ["pierce · segundo corte (1 mano)", "1d6", 14],
+                  ["slash · 2 manos", "2d10", 20], ["pierce · 2 manos", "2d10", 18]],
+      "traits": [["BARRIDO", null], ["SANGRADO", 3]],
+      "unique": [
+        "Tsubame Gaeshi (una vez por activación): como si estuviera hecha para la antigua técnica de su portador, tras un corte descendente que impacte encadenas un segundo corte ascendente gratis contra el mismo objetivo. El segundo corte usa las estadísticas de una mano y no aplica BARRIDO.",
+        "Solo se puede empuñar a dos manos para atacar con normalidad: el daño a una mano es solo el del segundo corte."
+      ],
+      "inspiration": "Sasaki Kojirō (Tsubame Gaeshi); Washing Pole de Dark Souls"
+    },
+    {
+      "name": "Dragon de acero", "base": "Kanabo", "rank": "Única", "upgrades": 2, "upgrade_damage": "+8",
+      "to_hit": "2 + str", "category": "pesada", "photo": "kanabo", "shred": 3,
+      "attacks": [["blunt · 1 mano", "2d6", 10, "str"], ["blunt · 2 manos", "2d10", 18, "str"]],
+      "traits": [["EMPUJE", 3], ["BARRIDO", null]],
+      "base_notes": ["Con FUE 17 o menos: −1 de velocidad, desventaja en acrobacias, acrobacias −2, sigilo −1."],
+      "unique": [
+        "Aplastar: al impactar eliges EMPUJE (3) o derribar. Si eliges derribar, el objetivo queda derribado salvo que supere una salvación de FUE CD 15.",
+        "Coletazo (1 acción, enfriamiento 4 rondas): giro completo. Un ataque contra cada criatura en las 8 casillas adyacentes (aliados incluidos), con EMPUJE (2)."
+      ]
+    },
+    {
+      "name": "Gemalida", "base": "Espadón", "rank": "Única", "upgrades": 2, "upgrade_damage": "+8",
+      "to_hit": "2 + str", "category": "pesada", "photo": "gemalida", "shred": 1, "range": 2,
+      "attacks": [["slash · 1 mano", "1d4", 9], ["pierce · 1 mano", "1d4", 9], ["blunt · 1 mano", "", 8, "str"],
+                  ["slash · 2 manos", "2d10", 18], ["pierce · 2 manos", "2d10", 20], ["blunt · 2 manos", "2d10", 14, "str"]],
+      "traits": [["BARRIDO", null], ["EMPUJE", 1]],
+      "base_notes": ["Con FUE 18 o menos: −1 de velocidad.", "Desventaja en acrobacias."],
+      "unique": [
+        "ALCANCE (2): puede atacar a 2 m de distancia.",
+        "Resonancia (propuesta): cada impacto carga la gema de la hoja (máx. 3 cargas). Con 3 cargas, el siguiente ataque hace daño sobrenatural (AP a la mitad) y EMPUJE (3); las cargas se vacían."
+      ]
+    },
+    {
+      "name": "Hacha perdida de Galath", "base": "Hacha a dos manos", "rank": "Reliquia", "upgrades": 3, "upgrade_damage": "+12",
+      "to_hit": "3 + str", "category": "pesada", "photo": "hacha_a_dos_manos", "shred": 2,
+      "attacks": [["slash · 1 mano", "1d8", 15, "str"], ["pierce · 1 mano", "1d8", 13, "str"], ["blunt · 1 mano", "1d6", 15, "str"],
+                  ["slash · 2 manos", "2d10", 18, "str"], ["pierce · 2 manos", "2d10", 14, "str"], ["blunt · 2 manos", "2d8", 14, "str"]],
+      "traits": [["GANCHO", null], ["DERRIBO", null], ["BARRIDO", null]],
+      "unique": [
+        "Requisito: FUE 16. Si no, desventaja al atacar.",
+        "Herida en el patrón: al impactar a un inmortal, este no puede usar poderes de gema hasta el final de su siguiente fase.",
+        "Hender el patrón (1 acción, enfriamiento 5 rondas): +3d10 de daño sobrenatural (AP a la mitad). Si impacta a un inmortal, además pierde sus acciones legendarias durante 1 ronda.",
+        "No da muerte verdadera: un inmortal que muera por ella renace, pero tarda mucho más de lo normal (semanas, a criterio del máster)."
+      ],
+      "lore": "Prototipo que Galath forjó antes de la Espada del Infinito, cuando aún buscaba cómo deshacer un QIP. No mata de verdad, pero hiere el patrón. Galath la dio por fallida y la perdió; fue el primer intento de la Espada.",
+      "inspiration": "Infinity Blade (Lost Axe of Galath)"
+    },
+    {
+      "name": "Hendidor del Infinito", "base": "Espadón", "rank": "Reliquia", "upgrades": 3, "upgrade_damage": "+12",
+      "to_hit": "3 + str", "category": "pesada", "photo": "espadon", "shred": 2,
+      "attacks": [["slash · 1 mano", "1d4", 13], ["pierce · 1 mano", "1d4", 13], ["blunt · 1 mano", "", 12, "str"],
+                  ["slash · 2 manos", "2d10", 22], ["pierce · 2 manos", "2d10", 24], ["blunt · 2 manos", "2d10", 18, "str"]],
+      "traits": [["BARRIDO", null], ["EMPUJE", 1]],
+      "base_notes": ["Con FUE 18 o menos: −1 de velocidad.", "Desventaja en acrobacias."],
+      "unique": [
+        "Copia menor del Infinito: al impactar a un inmortal, este no regenera PV ni usa poderes de gema hasta el final de su siguiente fase. No da muerte verdadera.",
+        "Hendir (1 acción, enfriamiento 4 rondas): tajo descendente que no se puede parar ni bloquear. Si impacta, el objetivo tiene −2 CA hasta el final de su siguiente fase."
+      ],
+      "lore": "Copia pesada que Galath forjó mientras perfeccionaba la Espada del Infinito. Ausar se la dio a su lugarteniente más brutal; en Koroth cambió de manos tres veces.",
+      "inspiration": "Infinity Blade III (Infinity Cleaver)"
+    },
+    {
+      "name": "Lanza del Infinito", "base": "Lanza", "rank": "Reliquia", "upgrades": 3, "upgrade_damage": "+9",
+      "to_hit": "3 + dex", "category": "media", "photo": "lanza", "pierce": 2, "range": 2,
+      "attacks": [["slash · 1 mano", "1d8", 10], ["pierce · 1 mano", "1d8", 19], ["blunt · 1 mano", "1d6", 11, "str"],
+                  ["slash · 2 manos", "2d8", 11], ["pierce · 2 manos", "2d10", 19], ["blunt · 2 manos", "2d8", 10, "str"]],
+      "traits": [["NEGACIÓN", null], ["EMPUJE", null]],
+      "base_notes": ["ALCANCE (2): ataca a 2 m.", "El EMPUJE solo funciona contra una carga."],
+      "unique": [
+        "Copia menor del Infinito: al impactar a un inmortal, este no regenera PV ni usa poderes de gema hasta el final de su siguiente fase. No da muerte verdadera.",
+        "Mata sueños: contra un objetivo desprevenido o que aún no haya actuado en el combate, el impacto es crítico con 18–20."
+      ],
+      "lore": "Copia larga del Infinito. La llevaba un inmortal al que llamaban «el que mata los sueños», porque cazaba a los mortales que soñaban con vencer a los inmortales.",
+      "inspiration": "Infinity Blade III (Infinity Spear, Therin)"
+    },
+    {
+      "name": "Dagas del Infinito", "base": "Dos dagas", "rank": "Reliquia", "upgrades": 3, "upgrade_damage": "+6",
+      "step": 2, "to_hit": "5 + dex", "category": "ligera", "photo": "daga", "pierce": 1,
+      "attacks": [["slash · cada daga", "1d8", 11], ["pierce · cada daga", "1d8", 14], ["blunt · cada daga", "1d6", 11, "str"]],
+      "traits": [["RASTRERO", null], ["REMATE", null]],
+      "base_notes": ["Se empuñan juntas, una en cada mano: no hay daño a dos manos."],
+      "unique": [
+        "Doble empuñadura: se usan juntas, una en cada mano. Requiere la escuela Niten.",
+        "Copia menor del Infinito: al impactar a un inmortal, este no regenera PV ni usa poderes de gema hasta el final de su siguiente fase. No da muerte verdadera.",
+        "Señora del Final: REMATE funciona contra inmortales con el 35 % de sus PV o menos y, si los dejan a 0, tardan el doble en renacer."
+      ],
+      "lore": "Las dagas de Lelindre. Dicen que dejó de usarlas al retirarse al templo de Akai, pero nadie sabe dónde las guardó.",
+      "inspiration": "Infinity Blade III (Infinity Daggers, Lelindre)"
+    },
+    {
+      "name": "Espadas gemelas del Infinito", "base": "Dos espadas cortas", "rank": "Reliquia", "upgrades": 3, "upgrade_damage": "+6",
+      "step": 2, "to_hit": "5 + dex", "category": "ligera", "photo": "espada_corta",
+      "attacks": [["slash · cada espada", "2d6", 11], ["pierce · cada espada", "2d6", 11]],
+      "traits": [["FORMACIÓN", 1]],
+      "base_notes": ["Se empuñan juntas, una en cada mano: no hay daño a dos manos."],
+      "unique": [
+        "Doble empuñadura: se usan juntas, una en cada mano. Requiere la escuela Niten.",
+        "Copia menor del Infinito: al impactar a un inmortal, este no regenera PV ni usa poderes de gema hasta el final de su siguiente fase. No da muerte verdadera.",
+        "Sangre por sangre: cada impacto contra un inmortal te cura 1d6 PV."
+      ],
+      "lore": "Pareja de copias cortas que Galath forjó para un inmortal obsesionado con la sangre, el único que, según se cuenta, intentó aprender magia. Fracasó, como todos los suyos.",
+      "inspiration": "Infinity Blade III (Infinity Swords, Oslim)"
+    },
+    {
+      "name": "Maza Vil", "base": "Gran mazo", "rank": "Reliquia", "upgrades": 3, "upgrade_damage": "+12",
+      "to_hit": "4 + str", "category": "pesada", "photo": "gran_mazo", "shred": 3,
+      "attacks": [["blunt · 1 mano", "2d6", 16, "str"], ["blunt · 2 manos", "2d10", 20, "str"]],
+      "traits": [["EMPUJE", 2]],
+      "base_notes": ["Con FUE 17 o menos: −1 de velocidad."],
+      "unique": [
+        "Oscuridad: cada impacto añade 1d6 de daño sobrenatural (AP a la mitad).",
+        "Quebrantar (1 acción, enfriamiento 4 rondas): si impacta, el objetivo pierde 3 AP más (Triturante) y queda aturdido hasta el final de su siguiente fase salvo salvación de CON CD 16.",
+        "@arsenal"
+      ],
+      "lore": "Del arsenal personal de Ausar el Vil, guardado en la Cámara de las Lágrimas desde Koroth. Thane jura que nadie lo ha tocado.",
+      "inspiration": "Infinity Blade III (The Vile Mace)"
+    },
+    {
+      "name": "Espina Vil", "base": "Dos dagas", "rank": "Reliquia", "upgrades": 3, "upgrade_damage": "+6",
+      "step": 2, "to_hit": "5 + dex", "category": "ligera", "photo": "daga",
+      "attacks": [["slash · cada daga", "1d8", 11], ["pierce · cada daga", "1d8", 14], ["blunt · cada daga", "1d6", 11, "str"]],
+      "traits": [["RASTRERO", null], ["REMATE", null]],
+      "base_notes": ["Se empuñan juntas, una en cada mano: no hay daño a dos manos."],
+      "unique": [
+        "Doble empuñadura: se usan juntas, una en cada mano. Requiere la escuela Niten.",
+        "Espinas: cada impacto deja una espina clavada (máx. 5). El objetivo recibe 2 de daño por espina cada vez que se mueve. Quitárselas cuesta 1 acción.",
+        "@arsenal"
+      ],
+      "lore": "Del arsenal de Ausar. Las hojas tienen púas que se quedan en la herida; Ausar las usaba para que sus presas no pudieran huir.",
+      "inspiration": "Infinity Blade III (The Vile Thorn)"
+    },
+    {
+      "name": "Escudo Vil", "base": "Escudo ligero", "rank": "Reliquia", "upgrades": 3, "upgrade_damage": "+6",
+      "to_hit": "3 + str", "category": "ligera", "photo": "escudo_ligero",
+      "attacks": [["blunt · 1 mano", "1d6", 8, "str"], ["blunt · 2 manos", "1d8", 9, "str"]],
+      "traits": [["FORTALEZA", 1]],
+      "base_notes": ["+1 CA pasivo y +1 CA con postura defensiva.", "−1 a acrobacias."],
+      "unique": [
+        "Bebe la luz: +2 CA extra contra daño sobrenatural y magia.",
+        "Reflejo vil (reacción, 1 por ronda): cuando un enemigo te falla cuerpo a cuerpo, recibe 1d8 de daño sobrenatural.",
+        "@arsenal"
+      ],
+      "lore": "El escudo de Ausar. En Infinity Blade lo guarda una bestia oscura; aquí, la Cámara de las Lágrimas.",
+      "inspiration": "Infinity Blade (Vile Shield)"
+    },
+    {
+      "name": "Legado de Torren", "base": "Mangual", "rank": "Única", "upgrades": 2, "upgrade_damage": "+6",
+      "to_hit": "2 + str", "category": "media", "photo": "mangual", "shred": 1,
+      "attacks": [["blunt · 1 mano", "2d6", 10, "str"], ["blunt · 2 manos", "2d8", 12, "str"]],
+      "traits": [["ENVOLVER", null]],
+      "unique": [
+        "Misericordia: cuando dejas a un enemigo a 0 PV y le perdonas la vida, el mangual gana una carga (máx. 3). Cada carga da +1 al impacto hasta tu siguiente descanso largo.",
+        "Si rematas a alguien que se ha rendido, pierde todas las cargas y no gana más hasta que el máster lo decida."
+      ],
+      "lore": "Se lo entregó un cazador inmortal a quien le perdonó la vida. Solo pasa de mano en mano entre quienes saben no matar.",
+      "inspiration": "Infinity Blade (Torren's Legacy)"
+    },
+    {
+      "name": "Escarcha", "base": "Hachuela", "rank": "Única", "upgrades": 2, "upgrade_damage": "+4",
+      "to_hit": "4 + str", "category": "ligera", "photo": "hachuela",
+      "attacks": [["slash · 1 mano", "2d8", 7, "str"], ["pierce · 1 mano", "2d8", 5, "str"], ["blunt · 1 mano", "1d6", 9, "str"],
+                  ["slash · 2 manos", "2d8", 10, "str"], ["pierce · 2 manos", "2d8", 6, "str"], ["blunt · 2 manos", "2d6", 11, "str"]],
+      "traits": [["RASTRERO", null], ["DERRIBO", null], ["GANCHO", null]],
+      "unique": [
+        "Mordida de hielo: al impactar, el objetivo tiene −2 m de velocidad hasta el final de su siguiente fase (no se acumula).",
+        "Congelar (1 acción, enfriamiento 4 rondas): si impacta, el objetivo queda inmovilizado hasta el final de su siguiente fase salvo salvación de CON CD 15. Un crítico contra un objetivo inmovilizado añade +2d8."
+      ],
+      "lore": "Hachuela de los ducados de Nordjem con una gema de hielo en el mango. Se forjó en Bilröst para la guardia del consejo de Melek.",
+      "inspiration": "Infinity Blade III (Frostbite)"
+    },
+    {
+      "name": "Hoja del Rey Dios", "base": "Katana", "rank": "Reliquia", "upgrades": 3, "upgrade_damage": "+9",
+      "to_hit": "4 + dex", "category": "media", "photo": "katana", "pierce": 4,
+      "attacks": [["slash · 1 mano", "2d8", 16], ["pierce · 1 mano", "2d8", 14], ["blunt · 1 mano", "2d6", 14, "str"],
+                  ["slash · 2 manos", "2d10", 17], ["pierce · 2 manos", "2d10", 15], ["blunt · 2 manos", "2d8", 12, "str"]],
+      "traits": [["IAIDO", null], ["SANGRADO", 3], ["ESGRIMA", null]],
+      "unique": [
+        "Danza del Rey Dios (1 acción, enfriamiento 3 rondas): giras y atacas a cada criatura adyacente.",
+        "Duelo del Rey: marcas al enemigo que más daño te haya hecho. Contra él, +2 al impacto y +1d8 al daño.",
+        "Arma de Raidriar: si la empuña otro, Raidriar lo sabe y vendrá a por ella."
+      ],
+      "lore": "La espada personal de Raidriar, el mejor espadachín de la era. Si algún día cae en manos del grupo, será porque él lo ha permitido.",
+      "inspiration": "Infinity Blade (el God King, Raidriar)"
+    },
+    {
+      "name": "Espadón de Luz Lunar", "base": "Espadón", "rank": "Única", "upgrades": 2, "upgrade_damage": "+8",
+      "to_hit": "2 + str", "category": "pesada", "photo": "espadon", "shred": 1,
+      "attacks": [["slash · 1 mano", "1d4", 9], ["pierce · 1 mano", "1d4", 9], ["blunt · 1 mano", "", 8, "str"],
+                  ["slash · 2 manos", "2d10", 18], ["pierce · 2 manos", "2d10", 20], ["blunt · 2 manos", "2d10", 14, "str"]],
+      "specials": [{"label": "Onda lunar (línea de 10 m y 3 casillas de ancho, daño sobrenatural)", "dice": "2d10", "extra": 18,
+                    "range": 10, "area": 3, "cooldown": 3, "shred": 0}],
+      "traits": [["BARRIDO", null], ["EMPUJE", 1]],
+      "base_notes": ["Con FUE 18 o menos: −1 de velocidad.", "Desventaja en acrobacias."],
+      "unique": [
+        "Onda lunar (1 acción, enfriamiento 3 rondas): el tajo sale de la hoja como una media luna de luz. Línea de 10 m y 3 casillas de ancho: haz un ataque contra cada criatura en ella (aliados incluidos) con el daño a dos manos. El daño es sobrenatural (AP a la mitad).",
+        "Canalizar cuesta: quien no tenga conjuros hace una salvación de CON CD 14 tras cada Onda o gana 1 de cansancio.",
+        "Los inmortales no pueden activar la Onda: no pueden conjurar magia.",
+        "Brilla en la oscuridad: luz tenue a 6 m."
+      ],
+      "lore": "Hecha en la academia de Makep para el programa de guerreros con poco potencial mágico que canalizan la magia a través del arma. Pocos la soportan mucho tiempo; los que sí, se vuelven leyenda en Lantared.",
+      "inspiration": "Dark Souls (Moonlight Greatsword)"
+    },
+    {
+      "name": "Lanza Cazadragones", "base": "Lanza", "rank": "Única", "upgrades": 2, "upgrade_damage": "+6",
+      "to_hit": "2 + dex", "category": "media", "photo": "lanza", "pierce": 2, "range": 2,
+      "attacks": [["slash · 1 mano", "1d8", 7], ["pierce · 1 mano", "1d8", 16], ["blunt · 1 mano", "1d6", 8, "str"],
+                  ["slash · 2 manos", "2d8", 8], ["pierce · 2 manos", "2d10", 16], ["blunt · 2 manos", "2d8", 7, "str"]],
+      "traits": [["NEGACIÓN", null], ["EMPUJE", null]],
+      "base_notes": ["ALCANCE (2): ataca a 2 m.", "El EMPUJE solo funciona contra una carga."],
+      "unique": [
+        "Gema del trueno: cuando impacta, un rayo salta a otro enemigo a 3 m o menos del objetivo y le hace 1d8 de daño sobrenatural (AP a la mitad).",
+        "Embestida del relámpago (1 acción, enfriamiento 4 rondas): Carga en línea recta de hasta 12 m que atraviesa enemigos. Ataca a cada enemigo de la línea (máx. 3) con el +5 de Carga y terminas detrás del último. No provoca NEGACIÓN ni Guardia."
+      ],
+      "lore": "La llevaba el capitán de los cazadores de bestias de Bilröst, en Nordjem. Su gema es tecnología inmortal: dicen que Melek se la regaló y que, cuando el capitán dejó de serle útil, quiso recuperarla.",
+      "inspiration": "Dark Souls (Dragonslayer Spear, Ornstein)"
+    },
+    {
+      "name": "Gran arco Cazadragones", "base": "Arco largo", "rank": "Única", "upgrades": 2, "upgrade_damage": "+6",
+      "to_hit": "-1 + dex x2", "category": "distancia", "photo": "arco_largo", "pierce": 5, "range": 50,
+      "attacks": [["disparo", "2d12", 18]],
+      "traits": [["CONCENTRACION", 3], ["EMPUJE", 3]],
+      "base_notes": ["Solo a dos manos.", "Alcance 50 m."],
+      "unique": [
+        "Requisito: FUE 16. Hay que plantarse: solo dispara si no te has movido en la activación.",
+        "Flechas lanza: EMPUJE (3). Si el objetivo acaba contra una pared, árbol o similar, queda clavado: inmovilizado hasta que gaste 1 acción y supere FUE CD 15.",
+        "Derribar al gigante (enfriamiento 3 rondas): si impacta a una criatura voladora, montada o de tamaño grande o mayor, la derriba automáticamente."
+      ],
+      "lore": "Lo usan las tribus de BlackRake, la tierra con más bestias de Alforge. Hace falta media tribu para tensarlo; el que lo consigue solo deja de ser cazador y pasa a ser leyenda.",
+      "inspiration": "Dark Souls (Dragonslayer Greatbow, Hawkeye Gough)"
+    },
+    {
+      "name": "Onikiri y Ubadachi", "base": "Katana + Wakizashi", "rank": "Única", "upgrades": 2, "upgrade_damage": "+6 / +4",
+      "step": 3, "to_hit": "3 + dex", "category": "media", "photo": "katana",
+      "attacks": [["Onikiri · slash · 1 mano", "2d8", 13, null, {"pierce": 1}], ["Onikiri · pierce · 1 mano", "2d8", 11, null, {"pierce": 1}],
+                  ["Onikiri · blunt · 1 mano", "2d6", 11, "str", {"pierce": 1}],
+                  ["Ubadachi · slash · 1 mano", "1d8", 12], ["Ubadachi · pierce · 1 mano", "1d8", 9]],
+      "traits": [["IAIDO", null], ["SANGRADO", 3], ["ESGRIMA", null], ["RASTRERO", null]],
+      "base_notes": ["Golpe: Onikiri (katana) 3 + DES; Ubadachi (wakizashi) 4 + DES.",
+                     "Se empuñan juntas, una en cada mano: no hay daño a dos manos. Cada mejora de daño: +3 la Onikiri, +2 la Ubadachi."],
+      "unique": [
+        "Pareja inseparable: se empuñan juntas, una en cada mano. Requiere la escuela Niten (o permiso del máster).",
+        "Corte cruzado: si ambas impactan al mismo objetivo en la misma activación, el SANGRADO pasa a (6).",
+        "Danza del oni (1 acción, enfriamiento 3 rondas): tres golpes alternos (Onikiri, Ubadachi, Onikiri) contra uno o varios objetivos adyacentes, cada uno con su daño a una mano."
+      ],
+      "lore": "Dos hojas de distinto largo forjadas como pareja para un espadachín Niten. La más larga «corta ogros»; la corta remata lo que la larga deja en pie.",
+      "inspiration": "Dark Souls III (Onikiri and Ubadachi)"
+    },
+    {
+      "name": "Trazadora de plata oscura", "base": "Daga", "rank": "Única", "upgrades": 2, "upgrade_damage": "+4",
+      "to_hit": "4 + dex", "category": "ligera", "photo": "daga", "pierce": 1,
+      "attacks": [["slash · 1 mano", "1d8", 9], ["pierce · 1 mano", "1d8", 12], ["blunt · 1 mano", "1d6", 9, "str"],
+                  ["slash · 2 manos", "2d8", 5], ["pierce · 2 manos", "2d8", 7], ["blunt · 2 manos", "2d8", 7, "str"]],
+      "traits": [["RASTRERO", null], ["REMATE", null]],
+      "unique": [
+        "Veneno de plata: cada impacto deja una dosis de veneno (máx. 3). Al inicio de cada fase de su bando, el objetivo recibe 1d6 por dosis hasta que lo curen o lo traten.",
+        "Filo del verdugo: REMATE funciona contra objetivos con el 35 % de sus PV o menos, en vez del 25 %."
+      ],
+      "lore": "Daga de la guardia secreta de la corte de Hespern. Oficialmente nunca existió; extraoficialmente, varios nobles murieron «de fiebre» con un corte del tamaño de una uña.",
+      "inspiration": "Dark Souls (Dark Silver Tracer, Ciaran)"
+    },
+    {
+      "name": "Ropera de Ricard", "base": "Ropera", "rank": "Única", "upgrades": 2, "upgrade_damage": "+4",
+      "to_hit": "5 + dex", "category": "media", "photo": "ropera", "pierce": 2,
+      "attacks": [["slash · 1 mano", "2d6", 6], ["pierce · 1 mano", "2d10", 9], ["slash · 2 manos", "2d6", 6], ["pierce · 2 manos", "2d10", 11]],
+      "specials": [{"label": "Ráfaga de estocadas (cada una de las tres)", "dice": "1d10", "extra": 6, "cooldown": 2}],
+      "traits": [["ESGRIMA", null], ["DESARME", 5]],
+      "unique": [
+        "Ráfaga de estocadas (1 acción, enfriamiento 2 rondas): tres estocadas rápidas contra el mismo objetivo, cada una con su tirada. Cada estocada hace 1d10 + 6 perforante, Penetrante 2.",
+        "Desarme elegante: cuando desarmas, puedes quedarte el arma o lanzarla hasta 4 casillas."
+      ],
+      "lore": "La ropera de un duelista legendario de Rontal, maestro de esgrima de la corte de Ashimar. Ganó cien duelos sin matar a nadie… salvo al último.",
+      "inspiration": "Dark Souls (Ricard's Rapier)"
+    },
+    {
+      "name": "Gran escudo de la Roca", "base": "Escudo de vanguardia", "rank": "Única", "upgrades": 2, "upgrade_damage": "+4",
+      "to_hit": "2 + str", "category": "pesada", "photo": "escudo_de_vanguardia",
+      "attacks": [["blunt · 1 mano", "1d8", 7, "str"], ["blunt · 2 manos", "2d6", 8, "str"]],
+      "traits": [["FORTALEZA", 2], ["EMPUJE", 1]],
+      "base_notes": ["+2 CA pasivo y +2 CA con postura defensiva.", "Si te flanquean, el atacante tiene +3 al golpear y anula cualquier CA extra.",
+                     "−4 a acrobacias, −1 de velocidad.", "Golpe de escudo: EMPUJE (1)."],
+      "unique": [
+        "Requisito: FUE 18. Si no, −2 de velocidad en vez de −1.",
+        "Inamovible: mientras lo empuñas y no te has movido en tu última activación, no te pueden empujar, derribar ni desplazar.",
+        "Piel de piedra (1 acción, enfriamiento 5 rondas): hasta el inicio de tu siguiente fase, todo el daño que recibes se reduce a la mitad (también los críticos), pero tu velocidad es 0."
+      ],
+      "lore": "Una losa de roca negra de las minas de Drem's Maw tallada para un guardián que juró no retroceder. Murió en su puesto; dicen que tardaron tres días en apartar el escudo.",
+      "inspiration": "Dark Souls (Havel's Greatshield)"
+    },
+    {
+      "name": "Tantō del Fantasma", "base": "Wakizashi", "rank": "Única", "upgrades": 2, "upgrade_damage": "+4",
+      "to_hit": "4 + dex", "category": "ligera", "photo": "wakizashi",
+      "attacks": [["slash · 1 mano", "1d8", 12], ["pierce · 1 mano", "1d8", 9], ["slash · 2 manos", "2d8", 7], ["pierce · 2 manos", "2d8", 5]],
+      "traits": [["IAIDO", null], ["RASTRERO", null]],
+      "unique": [
+        "Asesinato en cadena: si matas de un golpe a un enemigo desprevenido, puedes moverte 4 casillas gratis y atacar a otro enemigo desprevenido. Máximo 2 encadenados por activación.",
+        "Terror del Fantasma: tras un asesinato, cada enemigo que lo vea hace una salvación de SAB CD 14 o queda asustado 1 ronda (desventaja al atacarte)."
+      ],
+      "lore": "Hoja corta de los rebeldes de Yarikawa, hecha para matar sin que nadie vea de dónde viene el golpe. Rompe todo lo que el código samurái considera honorable, y por eso funciona.",
+      "inspiration": "Ghost of Tsushima (tantō, asesinatos en cadena)"
+    },
+    {
+      "name": "Katana de las Cuatro Posturas", "base": "Katana", "rank": "Única", "upgrades": 2, "upgrade_damage": "+6",
+      "to_hit": "3 + dex", "category": "media", "photo": "katana", "pierce": 1,
+      "attacks": [["slash · 1 mano", "2d8", 13], ["pierce · 1 mano", "2d8", 11], ["blunt · 1 mano", "2d6", 11, "str"],
+                  ["slash · 2 manos", "2d10", 14], ["pierce · 2 manos", "2d10", 12], ["blunt · 2 manos", "2d8", 9, "str"]],
+      "traits": [["IAIDO", null], ["SANGRADO", 3], ["ESGRIMA", null]],
+      "unique": [
+        "Posturas (cambiar: acción extra, o gratis al inicio de tu fase). Solo una a la vez: Piedra, +2 al impacto contra espadas; Agua, +2 contra escudos, e ignoras FORTALEZA; Viento, +2 contra lanzas y armas de asta; Luna, +2 contra armas pesadas (de FUE).",
+        "Golpe celestial (1 acción, enfriamiento 4 rondas): un ataque que no se puede parar ni bloquear."
+      ],
+      "lore": "Katana de un clan samurái de la frontera de Yarikawa. Su último heredero rompió el código para salvar a su gente y su clan lo repudió.",
+      "inspiration": "Ghost of Tsushima (katana del clan Sakai y posturas)"
+    },
+    {
+      "name": "Medio arco del Fantasma", "base": "Arco corto", "rank": "Única", "upgrades": 2, "upgrade_damage": "+4",
+      "to_hit": "dex x2", "category": "distancia", "photo": "arco_corto", "pierce": 3, "range": 30,
+      "attacks": [["disparo", "2d10", 12]],
+      "traits": [["MOVIL", null]],
+      "base_notes": ["Solo a dos manos.", "Alcance 30 m."],
+      "unique": [
+        "Flechas silenciosas: si estás oculto, disparar no revela tu posición.",
+        "Tiro a la cabeza: contra un objetivo desprevenido, crítico con 18–20.",
+        "Flecha de humo (3 por descanso largo): en vez de hacer daño, crea una nube de humo de radio 3 que tapa la vista por completo durante 2 rondas."
+      ],
+      "lore": "Arco corto de los rebeldes de Yarikawa, hecho para las emboscadas, el humo y los flashes. Nadie que lo haya visto disparar sabe de dónde vino la flecha.",
+      "inspiration": "Ghost of Tsushima (medio arco)"
+    },
+    {
+      "name": "Kusarigama de la Onryō", "base": "Kusarikama", "rank": "Única", "upgrades": 2, "upgrade_damage": "+4",
+      "to_hit": "2 + dex", "category": "ligera", "photo": "kusarikama",
+      "attacks": [["pierce · 1 mano", "2d8", 9], ["blunt · 1 mano (cadena)", "2d6", 10, "str", {"range": 6}]],
+      "traits": [["DESARME", 5]],
+      "base_notes": ["Solo a una mano.", "Daño contundente y DESARME (+5) a distancia con la cadena."],
+      "unique": [
+        "Cadena larga: el daño contundente y el DESARME llegan a 6 m.",
+        "La lista: al empezar el combate eliges a un enemigo como presa. Contra él, +2 al impacto y ventaja en Desarme y Derribo. Si muere, no eliges otra presa hasta el siguiente combate.",
+        "Atraer (extra de un ataque): si la cadena impacta, arrastras al objetivo hasta una casilla adyacente a ti."
+      ],
+      "lore": "La lleva una cazadora de Iga a la que llaman la Onryō, el espíritu vengativo. Tiene una lista de nombres y la cumple de uno en uno.",
+      "inspiration": "Ghost of Yōtei (kusarigama de Atsu)"
+    },
+    {
+      "name": "Martillo de Mercurio", "base": "Gran mazo", "rank": "Única", "upgrades": 2, "upgrade_damage": "+8",
+      "to_hit": "3 + str", "category": "pesada", "photo": "gran_mazo", "shred": 3,
+      "attacks": [["blunt · 1 mano", "2d6", 12, "str"], ["blunt · 2 manos", "2d10", 16, "str"]],
+      "specials": [{"label": "Forma de cañón · orbe (golpe −2 + DES ×2, daño sobrenatural)", "dice": "3d8", "extra": 10, "range": 25, "shred": 0},
+                   {"label": "Rompecielos (radio 2 del punto de caída)", "dice": "2d10", "extra": 16, "stat": "str", "range": 6, "area": 2, "cooldown": 4}],
+      "traits": [["EMPUJE", 2], ["TAMBOR", 3]],
+      "base_notes": ["Con FUE 17 o menos: −1 de velocidad.", "TAMBOR (3): solo los orbes de la forma de cañón."],
+      "unique": [
+        "Dos formas. Cambiar de forma cuesta 1 acción o la acción extra.",
+        "Forma de cañón: dispara orbes de energía a 25 m. To Hit −2 + DES x2; 3d8 + 10 de daño sobrenatural (AP a la mitad); TAMBOR (3). La gema recupera los 3 disparos en un descanso corto.",
+        "Rompecielos (forma de martillo, 1 acción, enfriamiento 4 rondas): saltas hasta 6 m y golpeas el suelo. Ataque contra cada criatura en radio 2 del punto de caída, con el daño a dos manos y EMPUJE (2)."
+      ],
+      "lore": "Invento de un ingeniero de la parte alta de Iretrone que aprendió a meter una gema inmortal en un mecanismo. El ejército de Iretrone lleva años intentando copiarlo sin éxito.",
+      "inspiration": "Arcane (Mercury Hammer, Jayce)"
+    },
+    {
+      "name": "Huesos de Pez", "base": "Bomba", "rank": "Única", "upgrades": 2, "upgrade_damage": "+4",
+      "step": 2, "to_hit": "dex x2", "category": "distancia", "photo": "bomba", "shred": 3, "range": 30,
+      "attacks": [["cohete", "2d12", 22, null, {"area": 5}]],
+      "traits": [["EMPUJE", 3], ["TAMBOR", 1]],
+      "base_notes": ["EMPUJE DESDE EL CENTRO (3). Radio 5.", "Cada cohete gasta una bomba (consumible)."],
+      "unique": [
+        "Lanzacohetes: dispara bombas normales como cohetes hasta 30 m, en vez de lanzarlas a mano. Cada cohete gasta una bomba. TAMBOR (1).",
+        "¡Ñam!: con un crítico, el radio de la explosión aumenta en 2.",
+        "Solo Spark la entiende: otro portador pifia con 1–3 en el dado."
+      ],
+      "lore": "El lanzacohetes de Spark, con una boca de tiburón pintada y nombre propio. Spark le habla. A veces, según ella, le contesta.",
+      "inspiration": "Arcane (Fishbones, Jinx)"
+    },
+    {
+      "name": "Rifle de la Alguacil", "base": "Rifle", "rank": "Única", "upgrades": 2, "upgrade_damage": "+8",
+      "to_hit": "1 + dex x2", "category": "distancia", "photo": "rifle", "pierce": 8, "range": 50,
+      "attacks": [["disparo", "3d10", 32]],
+      "traits": [["TAMBOR", 1]],
+      "base_notes": ["A dos manos."],
+      "unique": [
+        "Mira de gema: ignora la cobertura ligera y no sufre penalización por distancia larga.",
+        "Disparo a la cabeza (gasta las 2 acciones, enfriamiento 3 rondas): el disparo es crítico con 18, 19 o 20."
+      ],
+      "lore": "Rifle de cañón largo de la guardia de Iretrone, con una mira de gema de fabricación propia. Solo existen dos; uno lo lleva una alguacil que nunca falla dos veces.",
+      "inspiration": "Arcane (rifle de Caitlyn)"
+    },
+    {
+      "name": "Guanteletes Atlas", "base": "Mazo pequeño", "rank": "Única", "upgrades": 2, "upgrade_damage": "+6",
+      "to_hit": "3 + str", "category": "media", "photo": "mazo_pequeno", "shred": 2,
+      "attacks": [["blunt · 1 mano (un puño)", "2d6", 10, "str"], ["blunt · 2 manos (ambos puños)", "2d8", 12, "str"]],
+      "specials": [{"label": "Puño cargado (un puño +3d8, las 2 acciones)", "dice": "3d8 + 2d6", "extra": 10, "stat": "str", "cooldown": 2}],
+      "traits": [["EMPUJE", 1]],
+      "unique": [
+        "Se llevan puestos: no se pueden desarmar. La columna de una mano es un puño; la de dos manos, golpear con ambos.",
+        "Puño cargado (las 2 acciones, enfriamiento 2 rondas): +3d8 de daño y EMPUJE (4). El objetivo queda derribado salvo salvación de FUE CD 16. Contra una pared, daño doble.",
+        "Bloqueo de guantelete (reacción, 1 por ronda): +2 CA contra un ataque cuerpo a cuerpo."
+      ],
+      "lore": "Los guanteletes de Scarlet, salidos de un taller de la parte alta de Iretrone. Unos dicen que los robó y otros que se los dieron. Ella no lo aclara.",
+      "inspiration": "Arcane (guanteletes Atlas de Vi)"
+    },
+    {
+      "name": "Chispazo", "base": "Revólver", "rank": "Única", "upgrades": 2, "upgrade_damage": "+4",
+      "to_hit": "dex x2", "category": "distancia", "photo": "revolver", "pierce": 5, "range": 50,
+      "attacks": [["disparo", "3d8", 16]],
+      "traits": [["IAIDO", null], ["TAMBOR", 4]],
+      "base_notes": ["Golpe a dos manos: DES ×2; a una mano: −2 + DES ×2."],
+      "unique": [
+        "Descarga: el daño es sobrenatural (AP a la mitad). La batería da 4 disparos en vez de 6 (se recarga como TAMBOR).",
+        "Aturdir (enfriamiento 3 rondas): si impacta, el objetivo hace una salvación de CON CD 15 o pierde su siguiente acción.",
+        "Silencioso: al contrario que un revólver, no hace ruido."
+      ],
+      "lore": "La pistola eléctrica de Spark. Una de sus primeras obras: fea, chapucera y perfecta.",
+      "inspiration": "Arcane (Zapper de Jinx)"
+    },
+    {
+      "name": "Bate del Eco", "base": "Mazo pequeño", "rank": "Única", "upgrades": 2, "upgrade_damage": "+6",
+      "to_hit": "3 + str", "category": "media", "photo": "mazo_pequeno", "shred": 2,
+      "attacks": [["blunt · 1 mano", "2d6", 10, "str"], ["blunt · 2 manos", "2d8", 12, "str"]],
+      "specials": [{"label": "Disco de Ream (ida y vuelta, −2 m de velocidad)", "dice": "1d8", "extra": 4, "range": 8, "cooldown": 3, "shred": 0}],
+      "traits": [["EMPUJE", 1]],
+      "unique": [
+        "Eco de luz: al empezar tu fase, la gema deja una imagen de luz tuya en la casilla donde estás. Dura hasta tu siguiente fase.",
+        "Cambiazo (reacción, 1 por combate): cuando un ataque te va a impactar, cambias de sitio con tu eco. El ataque golpea al eco, que se deshace, y tú no recibes nada.",
+        "Disco de Ream (1 acción, enfriamiento 3 rondas): lanzas un disco de la gema en línea recta hasta 8 m que vuelve a tu mano. Ataque contra cada enemigo de la línea, a la ida y a la vuelta: 1d8 + 4 contundente y −2 m de velocidad hasta el final de su siguiente fase.",
+        "La gema es frágil: si recibes un crítico, el Eco y el Cambiazo no funcionan hasta el siguiente descanso corto."
+      ],
+      "lore": "El bate de un chaval de los bajos fondos de Iretrone, con una gema que proyecta una imagen de luz de quien lo empuña. Lo construyó él solo, en Ream, y los que le persiguen nunca saben cuál de los dos es el de verdad.",
+      "inspiration": "Arcane (bate de Ekko)"
+    },
+    {
+      "name": "Kurohi, la katana de Higure", "base": "Katana", "rank": "Reliquia", "upgrades": 3, "upgrade_damage": "+9",
+      "to_hit": "4 + dex", "category": "media", "photo": "katana", "pierce": 1,
+      "attacks": [["slash · 1 mano", "2d8", 16], ["pierce · 1 mano", "2d8", 14], ["blunt · 1 mano", "2d6", 14, "str"],
+                  ["slash · 2 manos", "2d10", 17], ["pierce · 2 manos", "2d10", 15], ["blunt · 2 manos", "2d8", 12, "str"]],
+      "specials": [{"label": "Ceniza de Nagashino (suelo en llamas, 3 rondas)", "dice": "2d8", "extra": 0, "area": 3, "cooldown": 5, "pierce": 0}],
+      "traits": [["IAIDO", null], ["SANGRADO", 3], ["ESGRIMA", null]],
+      "unique": [
+        "Llama negra: la gema envuelve la hoja en fuego. Cada impacto añade 1d8 de fuego sobrenatural (AP a la mitad) y su SANGRADO es Quemadura: no se cura tratando la herida, hay que gastar 1 acción en apagarla.",
+        "Ceniza de Nagashino (1 acción, enfriamiento 5 rondas): tajo en arco que incendia el suelo en un radio de 3 m durante 3 rondas. Quien empiece su fase o entre ahí recibe 2d8 de fuego.",
+        "Sin la gema, es solo una katana obra maestra (+1 al impacto)."
+      ],
+      "lore": "Katana de hoja negra que Higure envuelve en llamas con una gema inmortal. Su tsuba es idéntica a la de la katana de fuego de Hayate. Fue la figura casi inhumana que lo quemó todo en Nagashino.",
+      "inspiration": "Campaña (Higure); Infinity Blade"
+    },
+    {
+      "name": "Última hoja de Harunori", "base": "Katana", "rank": "Única", "upgrades": 2, "upgrade_damage": "+6",
+      "to_hit": "3 + dex", "category": "media", "photo": "katana", "pierce": 3,
+      "attacks": [["slash · 1 mano", "2d8", 13], ["pierce · 1 mano", "2d8", 11], ["blunt · 1 mano", "2d6", 11, "str"],
+                  ["slash · 2 manos", "2d10", 14], ["pierce · 2 manos", "2d10", 12], ["blunt · 2 manos", "2d8", 9, "str"]],
+      "traits": [["IAIDO", null], ["SANGRADO", 3], ["ESGRIMA", null]],
+      "unique": [
+        "Lema grabado en la hoja: «No corta el acero, corta el valor».",
+        "Mata dioses: ventaja en todos los ataques contra inmortales.",
+        "Solo corta tanto como tu valor: si en esta activación has avanzado hacia el enemigo, sus impactos no se pueden anular con reacciones (paradas, bloqueos, escudos de carne).",
+        "Cobardía: si huyes de un combate o abandonas a un aliado caído, la hoja pierde todo lo anterior hasta tu siguiente descanso largo."
+      ],
+      "lore": "La última espada que salió de la aldea herrera de Harunori, en Iga, antes de que Higure la arrasara. El maestro había jurado no volver a forjar un arma para matar y rompió su juramento una vez. Al entregarla dijo: «Esta espada no te hará valiente. Corta tanto como te atrevas tú: si dudas, es un trozo de hierro; si avanzas, ni un dios podrá detenerla. No la desenvaines por odio. Desenváinala cuando tengas miedo, y avanza igual». Hayate fue el único superviviente de la aldea.",
+      "inspiration": "Kill Bill (la espada de Hattori Hanzō)"
+    },
+    {
+      "name": "Hierro del Trueno", "base": "Katana", "rank": "Única", "upgrades": 2, "upgrade_damage": "+6",
+      "to_hit": "3 + dex", "category": "media", "photo": "katana", "pierce": 2,
+      "attacks": [["slash · 1 mano", "2d8", 13], ["pierce · 1 mano", "2d8", 11], ["blunt · 1 mano", "2d6", 11, "str"],
+                  ["slash · 2 manos", "2d10", 14], ["pierce · 2 manos", "2d10", 12], ["blunt · 2 manos", "2d8", 9, "str"]],
+      "traits": [["IAIDO", null], ["SANGRADO", 3], ["ESGRIMA", null]],
+      "unique": [
+        "Leer el músculo (reacción, 1 por fase enemiga): cuando un enemigo cuerpo a cuerpo te ataca, antes de su tirada, ese ataque tiene −2. Si falla, tu siguiente ataque contra él tiene ventaja.",
+        "Quitarse las pesas (1 por combate): durante esta activación, +6 m de velocidad y un ataque extra.",
+        "Suena como el cielo: la hoja canta igual que el meteorito del que salió. Quien conozca ese sonido la reconoce."
+      ],
+      "lore": "Forjada con hierro del trueno, un meteorito azul. El maestro herrero no logró fundirlo; su aprendiz, una espadachina de ojos azules, sí. Antes de tocar una espada, él le hizo forjar mil cuchillos de cocina.",
+      "inspiration": "Blue Eye Samurai (la katana de Mizu)"
+    }
+  ]
+}

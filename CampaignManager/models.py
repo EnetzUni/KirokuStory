@@ -106,8 +106,17 @@ class Campaign(models.Model):
 
     @property
     def party(self):
-        """Approved player characters of the campaign."""
-        return self.characters.filter(is_npc=False, status=Character.Status.APROBADO)
+        """The party: the approved player characters of the campaign and the NPCs a master has made part of it, for a
+        while or for good (game rule 23). Hidden ones included: see `party_for`."""
+        return self.characters.filter(
+            models.Q(is_npc=False, status=Character.Status.APROBADO) | (models.Q(is_npc=True) & ~models.Q(in_party="")))
+
+    def party_for(self, user):
+        """The party as `user` may see it: a master, all of it; a player, without its hidden characters (game rule
+        24), except their own."""
+        if self.is_master(user):
+            return self.party
+        return self.party.filter(models.Q(hidden=False) | models.Q(player=user))
 
     @property
     def last_session(self):
@@ -122,6 +131,11 @@ class Character(models.Model):
     class Status(models.TextChoices):
         PENDIENTE = "pendiente", "Pendiente"
         APROBADO = "aprobado", "Aprobado"
+
+    class InParty(models.TextChoices):
+        NO = "", "No"
+        TEMPORAL = "temporal", "Temporal"
+        DEFINITIVO = "definitivo", "Definitivo"
 
     name = models.CharField(max_length=100)
     xp = models.IntegerField(default=0)
@@ -146,7 +160,7 @@ class Character(models.Model):
     intelligence = models.IntegerField()
     wisdom = models.IntegerField()
     charisma = models.IntegerField()
-    portrait = ImagenURLField(help_text="URL of the portrait (the image store's or another site's)")
+    portrait = ImagenURLField(encuadre="personaje", help_text="URL of the portrait (the image store's or another site's)")
     background = models.TextField(blank=True)
     notes = models.TextField(blank=True, help_text="The player's own notes")
     # Characters made by a player wait for a master's approval.
@@ -165,6 +179,10 @@ class Character(models.Model):
     magic_points = models.PositiveIntegerField(default=0)
     magic_points_bonus = models.IntegerField(
         default=0, help_text="The master's adjustment to the magic points the class gives at this level (can be negative)")
+    # The master's adjustment to the maximum AP and magic AP the equipped armor gives (none: 0), beyond the rules.
+    ap_bonus = models.IntegerField(default=0, help_text="The master's adjustment to the maximum AP of the armor worn "
+                                                        "(can be negative; it works without armor too)")
+    magic_ap_bonus = models.IntegerField(default=0, help_text="The master's adjustment to the maximum magic AP")
 
     # controla (optional), define, pertenece a. The subclass must belong to the
     # character's class and the subrace to its race (checked in clean()).
@@ -202,6 +220,26 @@ class Character(models.Model):
         limit_choices_to={"is_npc": True, "template__isnull": True},
         help_text="Only for NPCs: the NPC template it acts with, in one activation",
     )
+    # The party (game rule 23): an NPC a master makes part of it, for a while or for good. It is then one of the
+    # party: its card in «El grupo», fights start with it and players see its numbers and its sheet.
+    in_party = models.CharField(max_length=10, choices=InParty.choices, blank=True, default=InParty.NO,
+                                help_text="Only for NPCs: part of the party for a while (temporal) or for good (definitivo). "
+                                          "Empty: not in it")
+    # Hidden (game rule 24): out of every list the players see, a spoiler; its own player and the masters see it.
+    hidden = models.BooleanField(default=False, help_text="Hidden from the players: out of the lists they see (a spoiler). "
+                                                          "Its own player and the masters still see it")
+    # Only for NPCs (game rule 25): a person of its own, with a name (Ausar el Vil), or a generic one (Bandido). Only a
+    # person dies and keeps its wounds from one fight to the next; a generic one comes into every fight whole.
+    unique_person = models.BooleanField(default=False, help_text="Only for NPCs: a person of its own (Ausar el Vil), not a "
+                                                                 "generic one (Bandido). Only a person can die")
+    # «Personajes» groups the NPCs by faction (game rule 29): a page of the world of the category «Facción» (Shogunato
+    # Takeda). Without one, a friendly person goes to «Conocidos» and anyone else (a generic one, an enemy) to «Sin
+    # facción». A copy takes its template's.
+    faction = models.ForeignKey("Page", on_delete=models.SET_NULL, null=True, blank=True, related_name="members",
+                                limit_choices_to={"category": "faccion"},
+                                help_text="Its faction: a world page of the category «Facción». Empty: none")
+    friendly = models.BooleanField(default=False, help_text="Only for NPCs: friendly to the party. Without a faction, a "
+                                                            "friendly person is one of the party's «Conocidos»")
 
     # posee (with uses, through CharacterAbility), conoce, lleva, sufre
     abilities = models.ManyToManyField("Ability", through="CharacterAbility", blank=True)
@@ -260,23 +298,44 @@ class Character(models.Model):
         return rules.death_hp(self.hp)
 
     @property
+    def generic(self):
+        """A generic NPC (Bandido), not a person of its own (game rule 25): it never dies, and it comes into every
+        fight whole."""
+        return self.is_npc and not self.unique_person
+
+    @property
+    def party_member(self):
+        """Part of the party: a player character, or an NPC a master has put in it (game rule 23)."""
+        return not self.is_npc or bool(self.in_party)
+
+    @property
     def knocked_down(self):
-        return not self.dead and self.temp_hp <= 0
+        return not self.dead and self.temp_hp <= 0 and not self.generic
+
+    @property
+    def out_of_combat(self):
+        """A generic NPC at 0 hit points: beaten, neither knocked down nor dead (game rule 25)."""
+        return self.generic and self.temp_hp <= 0
 
     @property
     def equipped_armor(self):
         return Armor.objects.filter(equipped=True, item__inventory__character=self).select_related("armor_type", "item").first()
 
     @property
+    def named(self):
+        """A character with a name of its own: a player character or an NPC that is a person (game rule 25). Only
+        their weapons take upgrades (game rule 26)."""
+        return not self.generic
+
+    @property
     def max_ap(self):
-        """Armor.ap + ArmorType.ap of the equipped armor, 0 without armor (game rule 2)."""
-        armor = self.equipped_armor
-        return armor.ap + armor.armor_type.ap if armor else 0
+        """Armor.ap + ArmorType.ap of the equipped armor, 0 without armor (game rule 2), + the master's adjustment."""
+        return armor_max_ap(self.equipped_armor, self.ap_bonus)
 
     @property
     def max_magic_ap(self):
         armor = self.equipped_armor
-        return armor.magic_ap + armor.armor_type.magic_ap if armor else 0
+        return max(0, (armor.magic_ap + armor.armor_type.magic_ap if armor else 0) + self.magic_ap_bonus)
 
     @property
     def class_magic_points(self):
@@ -357,12 +416,16 @@ class Character(models.Model):
             raise ValueError("Only NPC templates can be copied.")
         if self.abilities.filter(unique=True).exists():
             raise ValueError("An NPC with a unique ability cannot have copies.")
+        if self.unique_person:
+            raise ValueError("A person of its own is not copied: it is itself wherever it goes (game rule 25).")
 
         copy = Character.objects.get(pk=self.pk)
         copy.pk = None
         copy._state.adding = True
         copy.template = self
         copy.name = name or f"{self.name} {self.copies.count() + 1}"
+        # A copy is one more of a kind: not in the party nor hidden, until a master says so.
+        copy.in_party, copy.hidden = Character.InParty.NO, False
         copy.save()
 
         CharacterAbility.objects.bulk_create(
@@ -797,6 +860,12 @@ class SubclassAbility(models.Model):
 # Spells and combat
 # ---------------------------------------------------------------------------
 
+class CatalogQuerySet(models.QuerySet):
+    def for_campaign(self, campaign):
+        """What a campaign plays with: the general catalog and the pieces made in it (game rule 27)."""
+        return self.filter(models.Q(campaign__isnull=True) | models.Q(campaign=campaign))
+
+
 class Spell(models.Model):
     name = models.CharField(max_length=100)
     level = models.IntegerField(default=0, help_text="0 = cantrip (truco)")
@@ -806,6 +875,14 @@ class Spell(models.Model):
     range = models.IntegerField(null=True, blank=True, help_text="In meters. Empty if not a distance (Vista, Ilimitado, Especial)")
     duration = models.CharField(max_length=50)
     description = models.TextField(blank=True)
+    # A picture of the spell, like an item's (catalog_images.py gives the catalog's an icon of game-icons.net).
+    image = ImagenURLField(encuadre="objeto", help_text="URL of a picture of the spell (the image store's or another site's)")
+    # The campaign a master made it in (game rule 27): only that campaign sees it and only its masters change it.
+    # Empty: the general catalog, which every campaign plays with.
+    campaign = models.ForeignKey("Campaign", on_delete=models.SET_NULL, null=True, blank=True, related_name="own_spells",
+                                 help_text="The campaign it was made in; empty: the general catalog")
+
+    objects = CatalogQuerySet.as_manager()
 
     # requiere, realiza, aplica
     components = models.ManyToManyField("Component", blank=True)
@@ -862,28 +939,30 @@ class Attack(models.Model):
         """Dice added once per extra level. Spells only: weapons ignore them."""
         return self.dice.filter(per_extra_level=True)
 
-    def damage(self, character=None, extra_levels=0):
+    def damage(self, character=None, extra_levels=0, plus=0):
         """The damage with numbers (game rule 4), as (dice, bonus).
 
         dice: [(amount, sides)], the base dice plus the dice per extra level rolled
         `extra_levels` times, adding up dice with the same sides.
-        bonus: `extra` plus `character`'s modifier for `stat_bonus`, if the attack has one.
+        bonus: `extra` plus `character`'s modifier for `stat_bonus`, if the attack has one, plus `plus` (the damage
+        upgrades of the weapon it is made with, game rule 26).
         """
         amounts = {}
         for roll in self.dice.all():
             times = extra_levels if roll.per_extra_level else 1
             if times:
                 amounts[roll.sides] = amounts.get(roll.sides, 0) + roll.amount * times
-        bonus = self.extra
+        bonus = self.extra + plus
         if self.stat_bonus:
             if character is None:
                 raise ValueError(f"{self} adds a {self.get_stat_bonus_display()} modifier: pass the character.")
             bonus += character.modifier(self.stat_bonus)
-        return [(amount, sides) for sides, amount in amounts.items()], bonus
+        # The biggest dice first («2d10 + 1d6»), whatever order their rows are in (attacks share dice rows).
+        return [(amount, sides) for sides, amount in sorted(amounts.items(), reverse=True)], bonus
 
-    def damage_text(self, character=None, extra_levels=0):
+    def damage_text(self, character=None, extra_levels=0, plus=0):
         """The damage with numbers as text, such as "2d10 + 8" or "1d4 - 1"."""
-        dice, bonus = self.damage(character, extra_levels)
+        dice, bonus = self.damage(character, extra_levels, plus)
         text = " + ".join(f"{amount}d{sides}" for amount, sides in dice)
         if not text:
             return str(bonus)
@@ -934,6 +1013,10 @@ class EffectQuerySet(models.QuerySet):
         return (self.filter(itemeffect__isnull=True, armortype__isnull=True).exclude(name=Upper("name"))
                 .distinct().order_by("name"))
 
+    def traits(self):
+        """The traits of weapons and armor (SANGRADO, BARRIDO, PESADA...), which the house writes in capitals."""
+        return self.filter(name=Upper("name")).order_by("name")
+
 
 class Effect(models.Model):
     name = models.CharField(max_length=100)
@@ -948,10 +1031,11 @@ class Effect(models.Model):
 
 
 class ActiveEffect(models.Model):
-    """A state on a character for some rounds; or, in a fight, on an enemy without a sheet (its combatant)."""
+    """A state on a character for some rounds; or, in a fight, on an enemy without a sheet or on one of a generic NPC
+    (its combatant)."""
     character = models.ForeignKey("Character", on_delete=models.CASCADE, null=True, blank=True)
     combatant = models.ForeignKey("Combatant", on_delete=models.CASCADE, null=True, blank=True, related_name="effects",
-                                  help_text="Only for an enemy without a sheet, in its fight")
+                                  help_text="Only for an enemy without a sheet or one of a generic NPC, in its fight")
     effect = models.ForeignKey("Effect", on_delete=models.CASCADE)
     remaining_turns = models.IntegerField()
 
@@ -978,9 +1062,19 @@ class Item(models.Model):
     description = models.TextField(blank=True)
     consumable = models.BooleanField(default=False)
     # A picture of the item, weapon or armor. Copies get their template's (see shown_image).
-    image = ImagenURLField(help_text="URL of a picture of the item (the image store's or another site's)")
+    image = ImagenURLField(encuadre="objeto", help_text="URL of a picture of the item (the image store's or another site's)")
     # Made by a master for one character (NPC creator, sheet editor): kept out of the players' lists.
     bespoke = models.BooleanField(default=False, help_text="Made by a master for a character: players do not see it in the catalog lists")
+    # The campaign a master made it in (game rule 27): only that campaign sees it and only its masters change it.
+    # Empty: the general catalog, which every campaign plays with. Only templates have one; copies follow theirs.
+    campaign = models.ForeignKey("Campaign", on_delete=models.SET_NULL, null=True, blank=True, related_name="own_items",
+                                 help_text="Templates only: the campaign it was made in; empty: the general catalog")
+    # Hidden until a master publishes it (game rule 28): only the masters of its campaign (of any campaign, for a piece of
+    # the general catalog) see it anywhere in the catalog; players never, not even if the party carries it.
+    hidden = models.BooleanField(default=False, help_text="Templates only: hidden from the players until a master "
+                                                          "publishes it (the unique weapons start hidden)")
+
+    objects = CatalogQuerySet.as_manager()
 
     # Item templates. A template is an item with no template: a catalog entry such
     # as "Espada larga" or "Oro". A copy is one physical piece made from a template,
@@ -1047,8 +1141,12 @@ class Item(models.Model):
             for row in self.itemeffect_set.all()
         )
         if hasattr(self, "weapon"):
+            # Its numbers are the template's (they follow it: sync_copies); a copy of a copy keeps its upgrades.
             weapon = Weapon.objects.create(
-                item=new, to_hit=self.weapon.to_hit, equipped=self.weapon.equipped and keep_equipped
+                item=new, to_hit=self.weapon.to_hit, equipped=self.weapon.equipped and keep_equipped,
+                damage_per_upgrade=self.weapon.damage_per_upgrade, category=self.weapon.category,
+                handling_upgrades=0 if self.is_template else self.weapon.handling_upgrades,
+                damage_upgrades=0 if self.is_template else self.weapon.damage_upgrades,
             )
             weapon.attacks.set(self.weapon.attacks.all())
         if hasattr(self, "armor"):
@@ -1060,6 +1158,54 @@ class Item(models.Model):
                 equipped=self.armor.equipped and keep_equipped,
             )
         return new
+
+    # What a copy follows of its template when the template changes (game rule 26), as long as the copy has not
+    # changed it on its own (a weapon renamed «Daga sagrada» keeps its name).
+    FOLLOWED = ("name", "description", "price", "consumable", "image")
+
+    def snapshot(self):
+        """What its copies follow, as it is now: taken before changing a template, for sync_copies()."""
+        data = {field: getattr(self, field) for field in self.FOLLOWED}
+        armor = getattr(self, "armor", None)
+        if armor is not None:
+            data["armor"] = (armor.ap, armor.magic_ap)
+        return data
+
+    @transaction.atomic
+    def sync_copies(self, before):
+        """A template's change reaches all its copies, whoever carries them (game rule 26): a weapon's to hit,
+        attacks, traits and damage per upgrade are the template's, always; an armor's type, and its AP and magic AP
+        by the same amount the template's changed (so the AP a piece was upgraded keep counting); and the name, text,
+        price and picture, where the copy still had the template's (`before`, from snapshot()). A copy keeps its own
+        upgrades (Weapon.handling_upgrades, damage_upgrades) and whether it is equipped. Returns how many copies."""
+        if not self.is_template:
+            return 0
+        weapon, armor = getattr(self, "weapon", None), getattr(self, "armor", None)
+        attacks = list(weapon.attacks.all()) if weapon is not None else []
+        effects = [(row.effect_id, row.value) for row in self.itemeffect_set.all()]
+        copies = list(self.copies.select_related("weapon", "armor"))
+        for copy in copies:
+            changed = [field for field in self.FOLLOWED
+                       if getattr(copy, field) == before.get(field) and getattr(copy, field) != getattr(self, field)]
+            for field in changed:
+                setattr(copy, field, getattr(self, field))
+            if changed:
+                copy.save(update_fields=changed)
+            ItemEffect.objects.filter(item=copy).delete()
+            ItemEffect.objects.bulk_create(ItemEffect(item=copy, effect_id=effect, value=value) for effect, value in effects)
+            own = getattr(copy, "weapon", None)
+            if weapon is not None and own is not None:
+                own.to_hit, own.damage_per_upgrade, own.category = weapon.to_hit, weapon.damage_per_upgrade, weapon.category
+                own.save(update_fields=["to_hit", "damage_per_upgrade", "category"])
+                own.attacks.set(attacks)
+            piece = getattr(copy, "armor", None)
+            if armor is not None and piece is not None and "armor" in before:
+                ap, magic_ap = before["armor"]
+                piece.armor_type = armor.armor_type
+                piece.ap += armor.ap - ap
+                piece.magic_ap += armor.magic_ap - magic_ap
+                piece.save(update_fields=["armor_type", "ap", "magic_ap"])
+        return len(copies)
 
 
 class ItemEffect(models.Model):
@@ -1150,8 +1296,19 @@ def parse_to_hit(formula):
 
 
 class Weapon(models.Model):
+    class Category(models.TextChoices):
+        """How «Catálogo» sorts the weapons (rules.WEAPON_CATEGORY_BY_NAME): ranged ones, and melee ones by their
+        weight, as the «DOS ARMAS» table of the house rules calls them."""
+        RANGED = "distancia", "A distancia"
+        LIGHT = "ligera", "Ligera"
+        MEDIUM = "media", "Media"
+        HEAVY = "pesada", "Pesada"
+
     # es un
     item = models.OneToOneField("Item", on_delete=models.CASCADE)
+    # Copies take their template's (sync_copies). Empty only until equipment.set_weapon_categories() gives it one.
+    category = models.CharField(max_length=10, choices=Category.choices, blank=True, default="",
+                                help_text="Ranged, light, medium or heavy: how the catalog sorts it")
     to_hit = models.CharField(
         max_length=50,
         validators=[validate_to_hit],
@@ -1159,17 +1316,51 @@ class Weapon(models.Model):
         'e.g. "dex", "2 + str", "-3 + dex x2" (= -3 + 2 × Dexterity modifier)',
     )
     equipped = models.BooleanField(default=False)
+    # Upgrades (game rule 26). The step is the kind of weapon's (rules.DAMAGE_STEP_BY_WEAPON), so copies take their
+    # template's; the upgrades are this piece's own and count only when a named character carries it.
+    damage_per_upgrade = models.PositiveSmallIntegerField(
+        default=0, help_text="Damage each damage upgrade adds to every attack: 2 light weapons, 3 medium, 4 heavy, 5 the "
+                             "biggest. 0: its damage is not upgraded")
+    handling_upgrades = models.PositiveSmallIntegerField(
+        default=0, validators=[MaxValueValidator(rules.MAX_HANDLING_UPGRADES)],
+        help_text="Handling upgrades of this piece: +1 to hit each, up to 5. Only for a named character's weapon")
+    damage_upgrades = models.PositiveSmallIntegerField(
+        default=0, validators=[MaxValueValidator(rules.MAX_DAMAGE_UPGRADES)],
+        help_text="Damage upgrades of this piece: + the damage per upgrade each. Only for a named character's weapon")
 
     # realiza
     attacks = models.ManyToManyField("Attack", blank=True)
 
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=models.Q(handling_upgrades__lte=rules.MAX_HANDLING_UPGRADES),
+                                   name="handling_upgrades_up_to_max",
+                                   violation_error_message="A weapon has at most 5 handling upgrades."),
+        ]
+
     def __str__(self):
         return str(self.item)
 
+    def upgrades_for(self, character):
+        """(handling, damage) upgrades that count when `character` uses it: a named character's (game rule 26);
+        none for a generic NPC, whose weapons are the catalog's."""
+        if character is None or not character.named:
+            return 0, 0
+        return self.handling_upgrades, self.damage_upgrades
+
+    def damage_plus(self, character):
+        """What its damage upgrades add to the damage of each of its attacks, for `character`."""
+        return self.damage_per_upgrade * self.upgrades_for(character)[1]
+
     def to_hit_bonus(self, character):
-        """`to_hit` with numbers for `character`: integer + ability modifier × multiplier (game rule 14)."""
+        """`to_hit` with numbers for `character`: integer + ability modifier × multiplier (game rule 14), + its
+        handling upgrades if `character` is named (game rule 26)."""
         integer, stat, multiplier = parse_to_hit(self.to_hit)
-        return integer + multiplier * character.modifier(stat)
+        return integer + multiplier * character.modifier(stat) + self.upgrades_for(character)[0]
+
+    def damage_text(self, attack, character):
+        """One of its attacks' damage for `character`, with the damage upgrades: «2d8 + 13»."""
+        return attack.damage_text(character, plus=self.damage_plus(character))
 
     def clean(self):
         validate_equipped(self)
@@ -1200,6 +1391,12 @@ class Armor(models.Model):
                     raise ValidationError(
                         {"equipped": f"{character} already has {other} equipped: only one armor can be equipped."}
                     )
+
+
+def armor_max_ap(armor, bonus=0):
+    """Maximum AP: the armor's (Armor.ap + ArmorType.ap, 0 without armor, game rule 2) + the master's adjustment
+    (Character.ap_bonus), never below 0. Load the armor with its type."""
+    return max(0, (armor.ap + armor.armor_type.ap if armor else 0) + bonus)
 
 
 class ArmorType(models.Model):

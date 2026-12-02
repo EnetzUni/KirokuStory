@@ -113,10 +113,75 @@
     });
   }
 
-  // Panels (<details>) that were open stay open when their part is replaced.
+  // Panels (<details>) that were open stay open when their part is replaced, and the boxes that scroll (.caja-scroll
+  // with an id: the sheet's inventory, spells…) stay as far down as they were. A box out of the page does not scroll,
+  // so the call returns what puts them back: call it once the new part is in.
   function keepOpen($old, $new) {
     $old.find("details[open][id]").each(function () { $new.find("#" + this.id).prop("open", true); });
+    // What was typed in a box that must outlive the refresh (the search of «Añadir combatientes»).
+    $old.find("input[data-conservar][id]").each(function () {
+      var box = $new.find("#" + this.id)[0];
+      if (box) { box.value = this.value; }
+    });
+    var scrolled = [];
+    $old.find(".caja-scroll[id]").addBack(".caja-scroll[id]").each(function () {
+      if (this.scrollTop || this.scrollLeft) { scrolled.push([this.id, this.scrollTop, this.scrollLeft]); }
+    });
+    return function () {
+      scrolled.forEach(function (s) {
+        var box = document.getElementById(s[0]);
+        if (box) { box.scrollTop = s[1]; box.scrollLeft = s[2]; }
+      });
+      markOverflow(document);
+    };
   }
+
+  // ---- Boxes that scroll (.caja-scroll) ----
+  // Those that hold more than they show get .desborda (the hand cursor). With a mouse, pressing on a part of one that is
+  // not a button, a field, a link or a panel's title and dragging moves it, as a finger does on a phone; text in it is
+  // not selected meanwhile, and the click that ends a drag does nothing.
+  function markOverflow(root) {
+    $(root).find(".caja-scroll").addBack(".caja-scroll").each(function () {
+      this.classList.toggle("desborda", this.scrollHeight > this.clientHeight + 1 || this.scrollWidth > this.clientWidth + 1);
+    });
+  }
+  var dragging = null;
+  document.addEventListener("pointerdown", function (event) {
+    if (event.pointerType !== "mouse" || event.button !== 0) { return; }
+    if ($(event.target).closest("a, button, input, select, textarea, label, summary, [contenteditable]").length) { return; }
+    var box = $(event.target).closest(".caja-scroll.desborda")[0];
+    if (!box) { return; }
+    dragging = { box: box, x: event.clientX, y: event.clientY, left: box.scrollLeft, top: box.scrollTop, moved: false };
+  });
+  document.addEventListener("pointermove", function (event) {
+    if (!dragging) { return; }
+    var dx = event.clientX - dragging.x, dy = event.clientY - dragging.y;
+    if (!dragging.moved) {
+      if (Math.abs(dx) < 5 && Math.abs(dy) < 5) { return; }
+      dragging.moved = true;
+      dragging.box.classList.add("arrastrando");
+      if (window.getSelection) { window.getSelection().removeAllRanges(); }
+    }
+    dragging.box.scrollLeft = dragging.left - dx;
+    dragging.box.scrollTop = dragging.top - dy;
+    event.preventDefault();
+  });
+  function endDrag() {
+    if (!dragging) { return; }
+    if (dragging.moved) {
+      dragging.box.classList.remove("arrastrando");
+      var swallow = function (e) { e.stopPropagation(); e.preventDefault(); };
+      document.addEventListener("click", swallow, true);
+      setTimeout(function () { document.removeEventListener("click", swallow, true); }, 0);
+    }
+    dragging = null;
+  }
+  document.addEventListener("pointerup", endDrag);
+  document.addEventListener("pointercancel", endDrag);
+  $(document).on("mesa:actualizado", function (event) { markOverflow(event.target); });
+  document.addEventListener("toggle", function () { markOverflow(document); }, true);  // toggle does not bubble
+  $(window).on("resize load", function () { markOverflow(document); });
+  markOverflow(document);
 
   function applyResponse(data, $form) {
     if (data.redirect) { window.location.href = data.redirect; return; }
@@ -125,8 +190,9 @@
       var $old = $(target);
       var before = valuesOf($old);
       var $new = $(data.html);
-      keepOpen($old, $new);
+      var putBack = keepOpen($old, $new);
       $old.replaceWith($new);
+      putBack();
       highlightChanges($new, before);
       $new.trigger("mesa:actualizado");
       // The sheet: remember what this version shows, so the refresh below knows when it changes.
@@ -856,8 +922,9 @@
       $.ajax({ url: window.location.href, cache: false, dataType: "json" }).done(function (data) {
         if (!data || data.html === undefined || data.version === $sheetFrame.attr("data-version")) { return; }
         var $old = $("#ficha"), before = valuesOf($old), $new = $(data.html);
-        keepOpen($old, $new);
+        var putBack = keepOpen($old, $new);
         $old.replaceWith($new);
+        putBack();
         highlightChanges($new, before);
         $new.trigger("mesa:actualizado");
         $sheetFrame.attr("data-version", data.version);
@@ -1413,21 +1480,378 @@
     if (e.key === "Escape" && this.open) { this.open = false; $(this).children("summary").trigger("focus"); }
   });
 
+  // ---- Search as you type: «Catálogo», «Personajes» ----
+  // A search box (form[data-filtrar="#where"]) hides, as you type, the items of that part of the page that do not have
+  // every word typed. Each item carries its words in data-buscar, without accents or capitals, as the server writes them
+  // (catalog_images.name_key). A list ([data-filtro-grupo]) left with nothing shows its [data-filtro-vacio], and the count
+  // of a whole list ([data-filtro-cuenta]) hides while filtering. It is applied again when that part reloads. Without
+  // JavaScript the form reloads the page with ?q= and the server filters.
+  function plainText(text) {
+    return (text || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+  }
+  function liveFilter(form) {
+    var input = form.querySelector("input[type=search]"), box = document.querySelector(form.getAttribute("data-filtrar"));
+    if (!input || !box) { return; }
+    var words = plainText(input.value).split(" ").filter(Boolean);
+    $(box).find("[data-buscar]").each(function () {
+      var text = this.getAttribute("data-buscar") || "";
+      this.hidden = !words.every(function (word) { return text.indexOf(word) >= 0; });
+    });
+    $(box).find("[data-filtro-grupo]").addBack("[data-filtro-grupo]").each(function () {
+      var $items = $(this).find("[data-buscar]");
+      var left = $items.filter(function () { return !this.hidden; }).length;
+      $(this).find("[data-filtro-vacio]").prop("hidden", !words.length || left > 0 || !$items.length);
+    });
+    // A section of a list (the catalog's «Ligeras», «Pesadas»…) hides with its heading when nothing of it is left.
+    $(box).find("[data-filtro-seccion]").each(function () {
+      var $items = $(this).find("[data-buscar]");
+      this.hidden = words.length > 0 && $items.length > 0 && !$items.filter(function () { return !this.hidden; }).length;
+    });
+    // A folded group («Personajes»: a faction) opens while a search finds something in it, and goes back to how it was
+    // when the search is emptied.
+    document.documentElement.classList.toggle("filtrando", words.length > 0);
+    $(box).find("details[data-filtro-abrir]").each(function () {
+      if (words.length) {
+        if (!this.hasAttribute("data-antes")) { this.setAttribute("data-antes", this.open ? "1" : "0"); }
+        this.open = $(this).find("[data-buscar]").filter(function () { return !this.hidden; }).length > 0;
+      } else if (this.hasAttribute("data-antes")) {
+        this.open = this.getAttribute("data-antes") === "1";
+        this.removeAttribute("data-antes");
+      }
+    });
+    $(box).find("[data-filtro-cuenta]").prop("hidden", words.length > 0);
+  }
+  // Groups that fold and are remembered (details[data-recordar] with an id: «Personajes»' factions): each device keeps
+  // which ones were open, page by page. Not what a search opens or closes by itself.
+  function rememberKey(details) { return "kiroku:abierto:" + window.location.pathname + "#" + details.id; }
+  function restoreFolds(root) {
+    $(root).find("details[data-recordar][id]").each(function () {
+      var stored = null;
+      try { stored = window.localStorage.getItem(rememberKey(this)); } catch (e) { /* no storage: as the page says */ }
+      if (stored !== null) { this.open = stored === "1"; }
+    });
+  }
+  document.addEventListener("toggle", function (event) {
+    var details = event.target;
+    if (!details.matches || !details.matches("details[data-recordar][id]")) { return; }
+    if (document.documentElement.classList.contains("filtrando") || details.hasAttribute("data-antes")) { return; }
+    try { window.localStorage.setItem(rememberKey(details), details.open ? "1" : "0"); } catch (e) { /* no storage */ }
+  }, true);
+  restoreFolds(document);
+
+  // ---- A search for a list to choose from (<select>): the fighters to add in «Turnos» ----
+  // input[data-filtrar-opciones="#a, #b"] leaves in those lists only the options with every word typed (by their
+  // data-buscar, or their text), hides a group left empty, and chooses the first that is left if the chosen one went.
+  // Its [data-sin-resultados] (an id) shows when nothing is left.
+  function filterOptions(input) {
+    var words = plainText(input.value).split(" ").filter(Boolean), shown = 0;
+    $(input.getAttribute("data-filtrar-opciones")).each(function () {
+      var select = this, first = null;
+      $(select).find("option").each(function () {
+        var text = plainText(this.getAttribute("data-buscar") || this.textContent);
+        var hit = words.every(function (word) { return text.indexOf(word) >= 0; });
+        this.hidden = !hit;
+        this.disabled = !hit;  // where a hidden option still shows (old Safari), it cannot be chosen
+        if (hit) { shown += 1; first = first || this; }
+      });
+      $(select).find("optgroup").each(function () {
+        this.hidden = !$(this).find("option").filter(function () { return !this.hidden; }).length;
+      });
+      var chosen = select.options[select.selectedIndex];
+      if (first && (!chosen || chosen.hidden)) { select.value = first.value; }
+    });
+    var none = document.getElementById(input.getAttribute("data-sin-resultados") || "");
+    if (none) { none.hidden = !words.length || shown > 0; }
+  }
+  $(document).on("input", "input[data-filtrar-opciones]", function () { filterOptions(this); });
+  $(document).on("keydown", "input[data-filtrar-opciones]", function (event) {
+    if (event.key === "Enter") { event.preventDefault(); }  // it only filters
+  });
+  $(document).on("mesa:actualizado", function (event) {
+    $(event.target).find("input[data-filtrar-opciones]").each(function () { if (this.value) { filterOptions(this); } });
+  });
+
+  $(document).on("input", "form[data-filtrar] input[type=search]", function () { liveFilter(this.form); });
+  $(document).on("submit", "form[data-filtrar]", function (event) { event.preventDefault(); liveFilter(this); });
+  $(document).on("mesa:actualizado", function () { $("form[data-filtrar]").each(function () { liveFilter(this); }); });
+  $("form[data-filtrar]").each(function () { liveFilter(this); });
+
+  // ---- Catálogo ----
+  // A spell's card brings its text when it is opened (its link to the spell's page stays if that fails).
+  function loadCatalogCard(card) {
+    var body = card.querySelector("[data-cuerpo]");
+    if (!body || card.hasAttribute("data-cargada")) { return; }
+    card.setAttribute("data-cargada", "");
+    body.setAttribute("aria-busy", "true");
+    $.get(card.getAttribute("data-ficha")).done(function (data) {
+      if (data && data.html !== undefined) { $(body).html(data.html); }
+    }).fail(function () { card.removeAttribute("data-cargada"); })
+      .always(function () { body.removeAttribute("aria-busy"); });
+  }
+  document.addEventListener("toggle", function (event) {
+    var card = event.target;
+    if (card.open && card.matches && card.matches("details[data-ficha]")) { loadCatalogCard(card); }
+  }, true);
+  $(document).on("mesa:actualizado", function (event) {
+    if ($(event.target).is("#catalogo")) {
+      $(event.target).find("details[data-ficha][open]").each(function () { loadCatalogCard(this); });
+    }
+  });
+  // GET forms that reload a part when a list changes (the catalog's class of spells).
+  $(document).on("change", "form[data-ajax-get] select[data-enviar]", function () {
+    $(this).closest("form").trigger("submit");
+  });
+  // Plain forms that save when a list or a box changes (the master's switches in «Personajes»); their «Guardar»
+  // button is only for a browser without JavaScript.
+  $(document).on("change", "form:not([data-ajax]):not([data-ajax-get]) [data-enviar]", function () { this.form.submit(); });
+
+  // ---- The forum: a list and the open entry beside it (.foro[data-foro], with an id) ----
+  // An entry of the list opens in the panel: its text already in the page (a[data-foro-abre="id"] shows the
+  // .foro-detalle with that id), or brought from its own page (a[data-foro-url]: a page of the world, into the panel's
+  // .foro-remoto; if that fails, the link goes to the page). The one open is in the address (#key) and remembered for
+  // the page on this tab, so a reload, or an action that reloads the part (a rumour published), keeps it open. An
+  // address that points inside an entry (#mision-12) opens that entry. On a narrow screen the panel takes the place of
+  // the list, with «← Volver a la lista».
+  var foroOpen = {};
+  function foroKey(foro) { return "kiroku:foro:" + window.location.pathname + "#" + foro.id; }
+  function foroItems(foro) { return $(foro).find("[data-foro-abre], [data-foro-url]"); }
+  function foroItemKey(item) { return item.getAttribute("data-foro-clave") || item.getAttribute("data-foro-abre"); }
+  function foroShow(foro, item, how) {
+    how = how || {};
+    var $foro = $(foro), panel = $foro.find(".foro-panel")[0], key = foroItemKey(item);
+    foroItems(foro).removeClass("on").removeAttr("aria-current");
+    $(item).addClass("on").attr("aria-current", "true");
+    $foro.find(".foro-detalle").removeClass("on");
+    if (item.hasAttribute("data-foro-abre")) {
+      $(document.getElementById(item.getAttribute("data-foro-abre"))).addClass("on");
+    } else {
+      var url = item.getAttribute("data-foro-url"), box = $foro.find(".foro-remoto")[0];
+      $(box).addClass("on");
+      if (box && box.getAttribute("data-url") !== url) {
+        box.setAttribute("data-url", url);
+        if (panel) { panel.setAttribute("aria-busy", "true"); }
+        $.ajax({ url: url, dataType: "json", headers: { "X-Requested-With": "XMLHttpRequest" } }).done(function (data) {
+          if (box.getAttribute("data-url") !== url || !data || data.html === undefined) { return; }
+          $(box).html(data.html).trigger("mesa:actualizado");
+        }).fail(function () { window.location.href = item.href; })
+          .always(function () { if (panel) { panel.removeAttribute("aria-busy"); } });
+      }
+    }
+    foroOpen[foro.id] = key;
+    try { window.sessionStorage.setItem(foroKey(foro), key); } catch (e) { /* no storage: only this visit */ }
+    if (how.address && window.history && history.replaceState) { history.replaceState(history.state, "", "#" + key); }
+    if (how.user) {
+      if (panel) { panel.scrollTop = 0; }
+      if (window.matchMedia && window.matchMedia("(max-width: 900px)").matches) {
+        foro.classList.add("foro-viendo");
+        foro.scrollIntoView({ block: "start" });
+      }
+    }
+  }
+  function foroStart(root) {
+    $(root).find(".foro[data-foro]").addBack(".foro[data-foro]").each(function () {
+      var foro = this, $items = foroItems(foro);
+      foro.classList.add("foro-js");
+      if (!$items.length) { return; }
+      var byKey = function (key) { return key ? $items.filter(function () { return foroItemKey(this) === key; })[0] : null; };
+      var hash = decodeURIComponent(window.location.hash.slice(1)), stored = foroOpen[foro.id] || null;
+      if (!stored) { try { stored = window.sessionStorage.getItem(foroKey(foro)); } catch (e) { /* no storage */ } }
+      var wanted = byKey(hash), inside = null;
+      if (!wanted && hash) {
+        inside = document.getElementById(hash);
+        var entry = inside && $(inside).closest(".foro-detalle")[0];
+        wanted = entry && $.contains(foro, entry) ? byKey(entry.id) : null;
+      }
+      wanted = wanted || byKey(stored) || $items.filter(".on, [aria-current]")[0] || $items[0];
+      foroShow(foro, wanted);
+      if (wanted && inside && $.contains(foro, inside)) { inside.scrollIntoView({ block: "nearest" }); }
+    });
+  }
+  $(document).on("click", ".foro-js [data-foro-abre], .foro-js [data-foro-url]", function (event) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button) { return; }  // a new tab: the link
+    event.preventDefault();
+    foroShow($(this).closest(".foro")[0], this, { user: true, address: true });
+  });
+  $(document).on("click", ".foro [data-foro-volver]", function () {
+    var foro = $(this).closest(".foro")[0];
+    foro.classList.remove("foro-viendo");
+    var open = $(foro).find(".foro-item.on")[0];
+    if (open) { open.scrollIntoView({ block: "center" }); }
+  });
+  $(document).on("mesa:actualizado", function (event) { foroStart(event.target); });
+  foroStart(document);
+
+  // ---- Turnos: the cards are tiles that unfold (<details>) ----
+  // The order strip leads to a fighter's card: it unfolds it. On arriving, the card whose turn it is starts unfolded
+  // (only then: afterwards what each one opens or closes stays as it is, keepOpen).
+  $(document).on("click", ".pista-turnos a[href^='#combatiente-']", function () {
+    var card = document.getElementById(this.getAttribute("href").slice(1));
+    if (card && card.tagName === "DETAILS") { card.open = true; }
+  });
+  $("#turnos").each(function () {
+    if (!$(this).find("details.carta[open]").length) { $(this).find("details.carta.actual").first().prop("open", true); }
+  });
+  // A card that unfolds goes down, under the tiles (packCards); one that folds goes back up among them. The screen does
+  // not follow it: it stays where it was, so the master can unfold one tile after another quickly. The page is held at
+  // the same place while the grid is laid out again (now, and on the next frames, when the ResizeObserver packs it).
+  var holdUntil = 0, heldX = 0, heldY = 0;
+  function holdScroll() {
+    if (Date.now() < holdUntil && (window.scrollX !== heldX || window.scrollY !== heldY)) { window.scrollTo(heldX, heldY); }
+  }
+  $(document).on("click", "#turnos summary.carta-retrato", function () {
+    var card = this.parentNode;
+    heldX = window.scrollX; heldY = window.scrollY; holdUntil = Date.now() + 300;
+    setTimeout(function () {
+      if (card.parentNode && card.parentNode.classList.contains("cartas")) { packCards(card.parentNode); }
+      holdScroll();
+      window.requestAnimationFrame(function () { holdScroll(); window.requestAnimationFrame(holdScroll); });
+    }, 0);
+  });
+  window.addEventListener("scroll", holdScroll, { passive: true });
+
+  // The grid packs like a wall: 8 px rows (.cartas.apilado), and each tile or card spans as many as its height needs,
+  // so open cards (as tall as their contents) sit among the tiles and the tiles fill the space beside and under them.
+  // An open card takes half the width of its side, the left half or the right one, so two open cards fit in a row:
+  // the grid gets two tracks for each column of tiles, a tile spans two and an open card half of them. Each one, in
+  // the order of the fight, goes to the first place where it fits, from the top (tiles on their columns, open cards on
+  // a half); an open card never sits across the middle, where it would leave no room for another. The folded tiles
+  // always go first, on top; the unfolded cards under the last row of them. Where half the side
+  // is narrower than MIN_HALF_CARD (a phone, a narrow window), an open card takes the whole row.
+  // A ResizeObserver lays it out again whenever a card or the grid changes size (opening, refreshing, resizing).
+  var CARD_ROW = 8, MIN_HALF_CARD = 240;
+  function packCards(grid) {
+    var items = $(grid).children().get();
+    // The columns of tiles as the CSS lays them out («Auto» fits them to the width, «Columnas por bando» fixes them),
+    // measured on the plain grid: without the two tracks per column and without spans that would add columns.
+    grid.style.gridTemplateColumns = "";
+    items.forEach(function (item) { item.style.gridColumn = ""; item.style.gridRow = ""; });
+    var style = window.getComputedStyle(grid);
+    var columns = style.gridTemplateColumns.split(" ").filter(function (t) { return t && t !== "none"; }).length || 1;
+    var colGap = parseFloat(style.columnGap) || 0, rowGap = parseFloat(style.rowGap) || 0;
+    var tracks = columns * 2;
+    var halves = columns > 1 && (grid.clientWidth - colGap) / 2 >= MIN_HALF_CARD;
+    grid.style.gridTemplateColumns = "repeat(" + tracks + ", minmax(0, 1fr))";
+    grid.classList.add("apilado");
+    // The width of each one (it decides its height) and where it may start: a tile on any column, an open card on
+    // either half (or the whole row), anything else (the message of a side with nobody) the whole row.
+    var shapes = items.map(function (item) {
+      if (item.tagName !== "DETAILS") { return { span: tracks, starts: [0] }; }
+      if (!item.open) {
+        return { span: 2, starts: Array.apply(null, Array(columns)).map(function (_, c) { return c * 2; }) };
+      }
+      return halves ? { span: columns, starts: [0, columns] } : { span: tracks, starts: [0] };
+    });
+    items.forEach(function (item, i) { item.style.gridColumn = "span " + shapes[i].span; });
+    shapes.forEach(function (shape, i) {
+      shape.rows = Math.max(1, Math.ceil((items[i].getBoundingClientRect().height + rowGap) / (CARD_ROW + rowGap)));
+    });
+    // Every folded tile spans the same rows, the tallest one's: tiles differ by a pixel (the card whose turn it is has a
+    // thicker border, widths round differently), and a pixel past a row's edge took a row more, so the tile under it
+    // sat a step lower than its neighbours.
+    var folded = function (i) { return items[i].tagName === "DETAILS" && !items[i].open; };
+    var tileRows = Math.max.apply(null, [1].concat(shapes.filter(function (_, i) { return folded(i); })
+      .map(function (shape) { return shape.rows; })));
+    shapes.forEach(function (shape, i) { if (folded(i)) { shape.rows = tileRows; } });
+    // Then each one, in order, at the first free place: the highest row, and in it the leftmost start it may take.
+    // The folded tiles first, always on top; the unfolded cards after them, under the last row of tiles (`below`).
+    var taken = [];
+    function fits(row, start, shape) {
+      for (var r = row; r < row + shape.rows; r++) {
+        for (var t = start; t < start + shape.span; t++) { if (taken[r] && taken[r][t]) { return false; } }
+      }
+      return true;
+    }
+    var unfolded = function (i) { return items[i].tagName === "DETAILS" && items[i].open; };
+    var order = shapes.map(function (_, i) { return i; });
+    order = order.filter(function (i) { return !unfolded(i); }).concat(order.filter(unfolded));
+    var below = 0, tilesDone = false;
+    order.forEach(function (i) {
+      var shape = shapes[i];
+      if (unfolded(i) && !tilesDone) { below = taken.length; tilesDone = true; }
+      for (var row = below; ; row++) {
+        var start = shape.starts.filter(function (s) { return fits(row, s, shape); })[0];
+        if (start === undefined) { continue; }
+        for (var r = row; r < row + shape.rows; r++) {
+          taken[r] = taken[r] || [];
+          for (var t = start; t < start + shape.span; t++) { taken[r][t] = true; }
+        }
+        items[i].style.gridColumn = (start + 1) + " / span " + shape.span;
+        items[i].style.gridRow = (row + 1) + " / span " + shape.rows;
+        return;
+      }
+    });
+  }
+  var cardWatcher = window.ResizeObserver ? new ResizeObserver(function (entries) {
+    var grids = [];
+    entries.forEach(function (entry) {
+      var grid = entry.target.classList.contains("cartas") ? entry.target : entry.target.parentNode;
+      if (grid && grids.indexOf(grid) < 0) { grids.push(grid); }
+    });
+    // Next frame: what packing changes is measured again then, never inside this callback.
+    window.requestAnimationFrame(function () {
+      grids.forEach(function (grid) { if (document.body.contains(grid)) { packCards(grid); } });
+    });
+  }) : null;
+  function watchCards() {
+    if (!cardWatcher) { return; } // an old browser: the plain grid (an open card takes its row)
+    cardWatcher.disconnect();
+    $("#turnos .cartas").each(function () {
+      var grid = this;
+      cardWatcher.observe(grid);
+      $(grid).children().each(function () { cardWatcher.observe(this); });
+      packCards(grid);
+    });
+  }
+  $(document).on("mesa:actualizado", function (event) { if ($(event.target).is("#turnos")) { watchCards(); } });
+  watchCards();
+
+  // «Columnas por bando»: «Auto» fits the tiles to the width; a number fixes how many a row. Each device keeps its own
+  // choice (a phone and a computer want different ones). It goes on <html>, which the refresh of #turnos does not replace.
+  var COLUMNS_KEY = "turnos:columnas";
+  function cardColumns() {
+    var n = null;
+    try { n = window.localStorage.getItem(COLUMNS_KEY); } catch (e) { /* not kept */ }
+    return /^[2-6]$/.test(n || "") ? n : "auto";
+  }
+  function applyCardColumns() {
+    var n = cardColumns(), root = document.documentElement;
+    root.classList.toggle("cartas-columnas", n !== "auto");
+    if (n === "auto") { root.style.removeProperty("--columnas-cartas"); } else { root.style.setProperty("--columnas-cartas", n); }
+    $("[data-tamano-cartas]").prop("hidden", false).find("[data-columnas]").each(function () {
+      $(this).attr("aria-pressed", String(String($(this).data("columnas")) === n));
+    });
+  }
+  $(document).on("click", "[data-columnas]", function () {
+    try { window.localStorage.setItem(COLUMNS_KEY, String($(this).data("columnas"))); } catch (e) { /* not kept */ }
+    applyCardColumns();
+  });
+  $(document).on("mesa:actualizado", applyCardColumns);
+  applyCardColumns();
+
   // ---- Refresco periódico (turnos) ----
   $("[data-refrescar]").each(function () {
     var $box = $(this);
     var url = $box.data("refrescar");
     var seconds = parseInt($box.data("cada"), 10) || 5;
     setInterval(function () {
-      if (document.hidden || $box.find(":focus").length) { return; }
+      // Not while typing in a field (a pressed tile or button keeps the focus, and that must not stop it).
+      if (document.hidden || $box.find("input:focus, select:focus, textarea:focus").length) { return; }
       $.get(url).done(function (data) {
         if (data.html === undefined) { return; }
         var $current = $("#" + $box.attr("id"));
-        var before = valuesOf($current);
         var $new = $(data.html);
-        keepOpen($current, $new);
+        // Our CSS or JS changed while the page was open: the new HTML needs them, so load the page again.
+        if ($new.attr("data-recursos") && $current.attr("data-recursos") &&
+            $new.attr("data-recursos") !== $current.attr("data-recursos")) {
+          window.location.reload();
+          return;
+        }
+        var before = valuesOf($current);
+        var putBack = keepOpen($current, $new);
         $current.replaceWith($new);
+        putBack();
         highlightChanges($new, before);
+        $new.trigger("mesa:actualizado");
         $box = $new;
       });
     }, seconds * 1000);

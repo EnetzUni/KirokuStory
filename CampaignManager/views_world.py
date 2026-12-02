@@ -2,12 +2,13 @@
 from django.contrib import messages
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404
+from django.template.loader import render_to_string
 from django.urls import reverse
 from django.views.decorators.http import require_GET, require_POST
 from django.utils.translation import gettext, gettext_noop
 from django.views.generic import CreateView, DetailView, TemplateView, UpdateView
 
-from .ajax import respond
+from .ajax import is_ajax, respond
 from .forms import PageForm
 from .models import Character, Page, Post, Scene, Session, TimelineEvent
 from .permissions import CampaignMemberMixin, MasterRequiredMixin, campaign_member, master_only, npc_templates_for
@@ -93,7 +94,7 @@ class WorldMixin(CampaignMemberMixin):
         or category being read, or every section with results while searching."""
         pages = list(Page.objects.visible_for(self.request.user, self.campaign).order_by("title"))
         query = self.request.GET.get("q", "").strip().lower()
-        party = list(self.campaign.party)
+        party = list(self.campaign.party_for(self.request.user))
         groups = []
         for key, label, _ in CATEGORIES:
             nodes = None  # a tree of foldable branches; flat `items` for the party and for a search
@@ -132,7 +133,7 @@ class WorldIndexView(WorldMixin, TemplateView):
             category = "lugar"
         pages = Page.objects.visible_for(self.request.user, self.campaign).select_related("parent")
         if category == "pj":
-            cards = [{"character": c} for c in self.campaign.party.select_related("race", "char_class")]
+            cards = [{"character": c} for c in self.campaign.party_for(self.request.user).select_related("race", "char_class")]
         else:
             cards = [{"page": p, "summary": p.summary or first_sentence(p.body) or "Página vacía."}
                      for p in pages.filter(category=category).order_by("title")]
@@ -145,6 +146,14 @@ class WorldIndexView(WorldMixin, TemplateView):
 class PageDetailView(WorldMixin, DetailView):
     template_name = "world_page.html"
     context_object_name = "page"
+
+    def get(self, request, *args, **kwargs):
+        # By AJAX, the page alone, for the panel of «Mundo» (an entry of its list opened beside it).
+        if is_ajax(request):
+            self.object = self.get_object()
+            context = self.get_context_data(object=self.object)
+            return JsonResponse({"html": render_to_string("partials/world_page_body.html", context, request=request)})
+        return super().get(request, *args, **kwargs)
 
     def get_queryset(self):
         return Page.objects.visible_for(self.request.user, self.campaign).select_related("parent", "location__map")
@@ -168,10 +177,11 @@ class PageDetailView(WorldMixin, DetailView):
         if page.location_id:
             for event in TimelineEvent.objects.visible_for(user, campaign).filter(location=page.location):
                 refs.append({"label": f"Suceso: {event.title}", "url": reverse("diary_timeline", args=[campaign.pk]) + f"?evento={event.pk}"})
-        # Its sheets, with their numbers. NPC sheets are the master's: players only see the party's.
+        # Its sheets, with their numbers. NPC sheets are the master's: players only see the party's (an NPC in it
+        # too, none hidden: rules 23 and 24).
         sheets = page.sheets.select_related("race", "char_class").order_by("is_npc", "name")
         if not is_master:
-            sheets = sheets.filter(is_npc=False, status=Character.Status.APROBADO, campaigns=campaign)
+            sheets = sheets.filter(pk__in=campaign.party_for(user).values("pk"))
         context.update(
             self.sidebar(current=page),
             deletion=deletion_summary(page) if is_master else None,

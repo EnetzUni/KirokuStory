@@ -53,7 +53,7 @@ class HomeView(CampaignMemberMixin, TemplateView):
                         .select_related("session").order_by("-session__number", "-id")[:4]),
             encounter=encounter,
             actor=actor,
-            party=campaign.party.select_related("race", "char_class"),
+            party=campaign.party_for(user).select_related("race", "char_class"),
             quests=quests,
             where=party_location(campaign),
             md=map_data(first_map, is_master) if first_map else None,

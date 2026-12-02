@@ -5,6 +5,7 @@
 <section class="pila" aria-labelledby="h-reglas">
     <nav class="migas" aria-label="{% translate 'Ruta' %}"><a href="{% url 'index' %}">{% translate "Reglas" %}</a> <span aria-hidden="true">›</span> <a href="{% url 'spell_list' %}">{% translate "Conjuros" %}</a> <span aria-hidden="true">›</span> <span>{{ spell.name }}</span></nav>
     <h1 id="h-reglas">{{ spell.name }}</h1>
+    {% if spell.image %}<img class="objeto-imagen" src="{{ spell.image }}" alt="{{ spell.name }}" referrerpolicy="no-referrer">{% endif %}
     <div class="tarjeta compacta">
         <p><b>{% translate "Nivel" %}:</b> {% if spell.level == 0 %}{% translate "Truco" %}{% else %}{{ spell.level }}{% endif %}
             · <b>{% translate "Tiempo de lanzamiento" %}:</b> {{ spell.casting_time }}

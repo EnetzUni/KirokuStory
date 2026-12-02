@@ -39,11 +39,13 @@ def can_edit_character(user, character, campaign):
 def visible_characters(user):
     """Characters a user may see outside a campaign's pages (the rules catalog):
     every character of the campaigns they direct and the general NPC templates,
-    the approved player characters of the campaigns they play, and their own."""
+    the party of the campaigns they play (its approved player characters and the NPCs
+    in it, none hidden: game rules 23 and 24), and their own."""
     if not user.is_authenticated:
         return Character.objects.none()
+    party = Q(is_npc=False, status=Character.Status.APROBADO) | (Q(is_npc=True) & ~Q(in_party=""))
     visible = (Q(campaigns__masters=user)
-               | Q(campaigns__players=user, is_npc=False, status=Character.Status.APROBADO)
+               | (Q(campaigns__players=user, hidden=False) & party)
                | Q(player=user))
     if user.dm_campaigns.exists():
         visible |= Q(is_npc=True, template__isnull=True, campaigns__isnull=True)
@@ -62,7 +64,9 @@ def character_in_campaign(campaign, character_id, user):
     """A character the user may open from this campaign, else 404.
 
     Characters of the campaign, plus (for masters) its NPC templates. Players
-    cannot open NPC sheets, nor another player's character still pending approval.
+    cannot open NPC sheets, except those of the NPCs in the party (game rule 23),
+    nor a hidden character (rule 24), nor another player's character still pending
+    approval; their own, always.
     """
     character = get_object_or_404(Character, pk=character_id)
     is_master = campaign.is_master(user)
@@ -71,11 +75,60 @@ def character_in_campaign(campaign, character_id, user):
                 or npc_templates_for(campaign).filter(pk=character.pk).exists()):
             raise Http404("Ese personaje no está en esta campaña.")
         return character
-    if not character.campaigns.filter(pk=campaign.pk).exists() or character.is_npc:
+    own = character.player_id == user.pk
+    if not character.campaigns.filter(pk=campaign.pk).exists() or (character.is_npc and not character.in_party and not own):
         raise Http404("Ese personaje no está en esta campaña.")
-    if character.status == Character.Status.PENDIENTE and character.player_id != user.pk:
+    if character.hidden and not own:
+        raise Http404("Ese personaje no está en esta campaña.")
+    if character.status == Character.Status.PENDIENTE and not own:
         raise Http404("Ese personaje todavía no está aprobado.")
     return character
+
+
+# ---- The master's catalog and deletions (game rule 27) ----
+
+def can_change_piece(user, campaign, piece):
+    """A master of `campaign` makes, changes and deletes the pieces (items, weapons, armor, spells) of the general
+    catalog, which every campaign plays with, and of their campaign; never another campaign's."""
+    return campaign.is_master(user) and piece.campaign_id in (None, campaign.pk)
+
+
+def shown_pieces(user, campaign=None):
+    """A filter (Q) of the item templates `user` may see for being published or not (game rule 28): the published ones,
+    and the hidden ones only for a master of their campaign (a hidden piece of the general catalog, any master). With
+    `campaign`, as seen from it: its masters see its hidden pieces and the general ones; its players, none."""
+    if not getattr(user, "is_authenticated", False):
+        return Q(hidden=False)
+    if campaign is not None:
+        return Q() if campaign.is_master(user) else Q(hidden=False)
+    if not user.dm_campaigns.exists():
+        return Q(hidden=False)
+    return Q(hidden=False) | Q(campaign__isnull=True) | Q(campaign__in=user.dm_campaigns.all())
+
+
+def campaigns_not_directed(user, campaign_ids):
+    """Of these campaigns (ids, or a queryset of them), those where `user` is not a master."""
+    return Campaign.objects.filter(pk__in=campaign_ids).exclude(masters=user).distinct().order_by("name")
+
+
+def item_carriers(item):
+    """Who carries an item template, itself (gold, potions) or a copy of it (weapons, armor)."""
+    return Character.objects.filter(Q(inventory__item=item) | Q(inventory__item__template=item)).distinct()
+
+
+def item_in_use_elsewhere(user, item):
+    """The campaigns `user` does not direct where someone carries the item: deleting it there is not theirs to do."""
+    return campaigns_not_directed(user, item_carriers(item).values("campaigns"))
+
+
+def spell_in_use_elsewhere(user, spell):
+    return campaigns_not_directed(user, Character.objects.filter(spells=spell).values("campaigns"))
+
+
+def character_in_use_elsewhere(user, character):
+    """The campaigns `user` does not direct where the character is, or a copy of it (an NPC template's)."""
+    return campaigns_not_directed(user, Character.objects.filter(Q(pk=character.pk) | Q(template=character))
+                                  .values("campaigns"))
 
 
 class CampaignMemberMixin(LoginRequiredMixin):

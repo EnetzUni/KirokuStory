@@ -444,6 +444,7 @@
  "pk": 6,
  "fields": {
   "name": "Oswin, el mercader",
+  "unique_person": true,
   "xp": 0,
   "level": 1,
   "hp": 9,
@@ -481,6 +482,7 @@
  "pk": 7,
  "fields": {
   "name": "Lady Morwen",
+  "unique_person": true,
   "xp": 14000,
   "level": 6,
   "hp": 44,

@@ -21,6 +21,8 @@ from almacen.fields import ImagenURLFormField
 
 from . import bespoke, rules
 from .ajax import is_ajax, respond
+from .catalog_images import name_key
+from .factions import by_faction, campaign_factions
 from .forms import (
     BespokeArmorFields, BespokeWeaponFields, CharacterMasterForm, ClassStepForm, EquipmentStepForm, EquippedArmorForm,
     IdentityStepForm, LevelUpForm, RaceStepForm, ScoresStepForm, UniqueSkillForm, UniqueSkillStepForm,
@@ -32,7 +34,8 @@ from .models import (
     unique_ability_conflicts,
 )
 from .permissions import (
-    CampaignMemberMixin, campaign_member, can_edit_character, character_in_campaign, master_only, npc_templates_for,
+    CampaignMemberMixin, campaign_member, can_change_piece, can_edit_character, character_in_campaign,
+    character_in_use_elsewhere, master_only, npc_templates_for,
 )
 from .services import active_encounter, add_condition, copy_into_fight, current_combatant
 
@@ -48,35 +51,74 @@ ADDONS_TAB = gettext_noop("Añadidos")
 # Lista
 # ---------------------------------------------------------------------------
 
+def search_words(character, *more):
+    """What the search of «Personajes» looks in, as it compares it: its name, race, class, subclass and player (and
+    whatever else is given), without accents or capitals (catalog_images.name_key, the same as the page's script)."""
+    parts = [character.name, character.race.name if character.race_id else "",
+             character.subrace.name if character.subrace_id else "", character.char_class.name if character.char_class_id else "",
+             character.subclass.name if character.subclass_id else "", character.player.username if character.player_id else "",
+             *more]
+    return name_key(" ".join(part for part in parts if part))
+
+
+def _matches(words, query):
+    return all(word in words for word in name_key(query).split())
+
+
+
+
 class CharacterListView(CampaignMemberMixin, TemplateView):
+    """The party, and for masters the campaign's NPCs and the NPC templates. A search box filters the three lists as
+    you type (mesa.js, form[data-filtrar]); without JavaScript it reloads the page with ?q=."""
     template_name = "characters.html"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         campaign, user = self.campaign, self.request.user
+        q = self.request.GET.get("q", "").strip()[:80]
+        context["q"] = q
         in_campaign = Character.objects.filter(campaigns=campaign).select_related(
-            "race", "subrace", "char_class", "subclass", "player")
-        pcs = in_campaign.filter(is_npc=False)
+            "race", "subrace", "char_class", "subclass", "player", "faction")
+        factions = campaign_factions(campaign) if self.is_master else {}
+        context["factions"] = list(factions.values())
+        # The party: the player characters and the NPCs a master put in it (rule 23). Players see neither another
+        # player's character still waiting for approval nor a hidden one (rule 24); their own, always.
+        pcs = in_campaign.filter(Q(is_npc=False) | ~Q(in_party=""))
         if not self.is_master:
-            pcs = pcs.filter(Q(status=Character.Status.APROBADO) | Q(player=user))
-        pcs = list(pcs.order_by("-status", "name"))  # «pendiente» first
+            pcs = pcs.filter(Q(status=Character.Status.APROBADO, hidden=False) | Q(player=user))
+        pcs = list(pcs.order_by("-status", "is_npc", "name"))  # «pendiente» first, then the players' characters
         for character in pcs:
             character.can_edit = can_edit_character(user, character, campaign)
-        context["party"] = pcs
+            character.search = search_words(character)
+        context["party"] = [c for c in pcs if _matches(c.search, q)]
         if self.is_master and campaign.is_aegis:  # unique skills are an Aegis rule
             context["skill_requests"] = list(UniqueSkill.objects.filter(
                 status=UniqueSkill.Status.PENDIENTE, character__campaigns=campaign).select_related("character__player")
                 .distinct().order_by("updated_at"))
+            # XP for the party: an NPC with it only for a while starts unticked.
             context["xp_party"] = [c for c in pcs if c.status == Character.Status.APROBADO]
+            for character in context["xp_party"]:
+                character.xp_ticked = character.in_party != Character.InParty.TEMPORAL
             with_character = {c.player_id for c in pcs}
             context["no_character"] = [u for u in campaign.players.order_by("username") if u.pk not in with_character]
-            context["npcs"] = list(in_campaign.filter(is_npc=True).select_related("template").order_by("name"))
+            npcs = list(in_campaign.filter(is_npc=True).select_related("template").order_by("name"))
+            for npc in npcs:
+                npc.search = search_words(npc, npc.template.name if npc.template_id else "",
+                                          npc.faction.title if npc.faction_id in factions else "")
+            context["npcs"] = [c for c in npcs if _matches(c.search, q)]
+            context["npc_groups"] = by_faction(context["npcs"], factions)
+            here = {c.pk for c in npcs}
             context["templates"] = [{
                 "character": t,
                 "copies": t.copies.filter(campaigns=campaign).count(),
                 "unique": t.characterability_set.filter(ability__unique=True).exists(),
                 "general": not t.campaigns.exists(),
-            } for t in npc_templates_for(campaign).select_related("race", "char_class").order_by("name")]
+                "in_campaign": t.pk in here,
+                "search": search_words(t, t.faction.title if t.faction_id in factions else ""),
+            } for t in npc_templates_for(campaign).select_related("race", "subrace", "char_class", "subclass", "faction")
+                .order_by("name")
+                if _matches(search_words(t, t.faction.title if t.faction_id in factions else ""), q)]
+            context["template_groups"] = by_faction(context["templates"], factions, lambda row: row["character"])
             context["encounter"] = active_encounter(campaign)
         return context
 
@@ -100,29 +142,135 @@ def character_review(request, campaign, pk):
 @require_POST
 @campaign_member
 def character_copy(request, campaign, pk):
-    """Copy an NPC template into the campaign, or straight into the turns."""
+    """Copy an NPC template into the campaign, or put it straight into the turns. Into the turns nothing is copied: a
+    generic NPC comes in as one more of it, only in that fight, and a person of its own (game rule 25) comes in itself.
+    A person is never copied: «into the campaign» only adds it to the campaign."""
     master_only(request)
     template = get_object_or_404(npc_templates_for(campaign).select_related("acts_with"), pk=pk)
     to_turns = bool(request.POST.get("turnos"))
     back = reverse("turns" if to_turns else "characters", args=[campaign.pk])
     encounter = active_encounter(campaign) if to_turns else None
+    if encounter is not None:
+        from .views_turns import joined_text
+        try:
+            # A template that acts with another brings its partner (Shayne and Aurox).
+            joined = copy_into_fight(template, campaign, encounter)
+        except ValueError as error:
+            return respond(request, redirect_to=back, error=True, msg=str(error))
+        return respond(request, redirect_to=back, msg=joined_text(joined))
+    if template.unique_person:
+        template.campaigns.add(campaign)
+        return respond(request, redirect_to=reverse("characters", args=[campaign.pk]),
+                       msg=f"{template.name} es una persona única: no se copia. Está en la campaña tal cual.")
     try:
-        if encounter is not None:
-            # Into the fight: a template that acts with another brings its partner (Shayne and Aurox).
-            copies = copy_into_fight(template, campaign, encounter)
-        else:
-            copies = [template.make_copy(campaigns=[campaign])]
-    except ValueError:
+        copy = template.make_copy(campaigns=[campaign])
+    except ValueError as error:
+        unique_ability = template.abilities.filter(unique=True).exists()
         return respond(request, redirect_to=back, error=True,
-                       msg=f"{template.name} tiene una habilidad única: no se puede copiar.")
-    names = " y ".join(c.name for c in copies)
-    msg = f"Creado {names}, con su propio equipo." if len(copies) == 1 else f"Creados {names}, con su propio equipo."
-    if to_turns:
-        if encounter is None:
-            return respond(request, redirect_to=reverse("characters", args=[campaign.pk]),
-                           msg=msg + " No hay combate en marcha: queda en la campaña.")
-        msg += " Ya está en los turnos." if len(copies) == 1 else " Ya están en los turnos: actúan a la vez."
+                       msg=f"{template.name} tiene una habilidad única: no se puede copiar." if unique_ability else str(error))
+    msg = f"Creado {copy.name}, con su propio equipo."
+    if to_turns:  # no fight going on
+        return respond(request, redirect_to=reverse("characters", args=[campaign.pk]),
+                       msg=msg + " No hay combate en marcha: queda en la campaña.")
     return respond(request, redirect_to=back, msg=msg)
+
+
+@require_POST
+@campaign_member
+def faction_new(request, campaign):
+    """A new faction from «Personajes» (game rule 29): a page of the world of the category «Facción», hidden from the
+    players until the master reveals it in «Mundo». One of the same name is reused."""
+    master_only(request)
+    title = (request.POST.get("nombre") or "").strip()[:200]
+    back = reverse("characters", args=[campaign.pk])
+    if not title:
+        return respond(request, redirect_to=back, error=True, msg="Escribe el nombre de la facción.")
+    page, created = Page.objects.get_or_create(campaign=campaign, title=title, category=Page.Category.FACCION)
+    return respond(request, redirect_to=back,
+                   msg=f"Facción «{page.title}» creada: dásela a quien sea suyo. Su página está en «Mundo», oculta al grupo."
+                   if created else f"La facción «{page.title}» ya existía.")
+
+
+@require_POST
+@campaign_member
+def character_settings(request, campaign, pk):
+    """The master's switches of a character in «Personajes» (game rules 23 to 25): an NPC in the party for a while
+    (temporal) or for good (definitivo), or out of it; hidden from the players or not; an NPC a person of its own or
+    a generic one; its faction (game rule 29) and whether it is friendly. Only the fields sent change."""
+    master_only(request)
+    character = character_in_campaign(campaign, pk, request.user)
+    post, fields, said = request.POST, [], []
+    name = character.name
+    if "faccion" in post:
+        value = post["faccion"]
+        page = (Page.objects.filter(campaign=campaign, category=Page.Category.FACCION, pk=int(value)).first()
+                if value.isdigit() else None)
+        if (page.pk if page else None) != character.faction_id:
+            character.faction = page
+            fields.append("faction")
+            said.append(f"{name} es de {page.title}." if page else f"{name} queda sin facción.")
+    if "amistoso" in post and character.is_npc:
+        value = post.get("amistoso") == "1"
+        if value != character.friendly:
+            character.friendly = value
+            fields.append("friendly")
+            said.append(f"{name} es amistoso con el grupo." if value else f"{name} ya no es amistoso con el grupo.")
+    if "grupo" in post and character.is_npc:
+        value = post["grupo"] if post["grupo"] in Character.InParty.values else Character.InParty.NO
+        if value != character.in_party:
+            character.in_party = value
+            fields.append("in_party")
+            said.append({Character.InParty.NO: f"{name} deja el grupo.",
+                         Character.InParty.TEMPORAL: f"{name} acompaña al grupo por un tiempo.",
+                         Character.InParty.DEFINITIVO: f"{name} es del grupo."}[value])
+    if "oculto" in post:
+        value = post.get("oculto") == "1"  # a box: its hidden "0", or the "1" after it when ticked
+        if value != character.hidden:
+            character.hidden = value
+            fields.append("hidden")
+            said.append(f"{name} queda oculto a los jugadores." if value else f"Los jugadores ya ven a {name}.")
+    if "unico" in post and character.is_npc:
+        value = post.get("unico") == "1"
+        if value != character.unique_person:
+            if not value and character.dead:
+                return respond(request, redirect_to=reverse("characters", args=[campaign.pk]), error=True,
+                               msg=f"{name} está muerto: un PNJ genérico no muere. Revívelo antes de marcarlo como genérico.")
+            character.unique_person = value
+            fields.append("unique_person")
+            said.append(f"{name} es una persona única: puede morir y guarda sus heridas de un combate a otro." if value
+                        else f"{name} es genérico: no muere y entra en cada combate a tope.")
+    if fields:
+        character.save(update_fields=fields)
+    return respond(request, redirect_to=reverse("characters", args=[campaign.pk]) + f"#personaje-{character.pk}",
+                   msg=" ".join(said) or "Nada que cambiar.")
+
+
+@campaign_member
+def character_delete(request, campaign, pk):
+    """The master deletes a sheet: a player's character, an NPC or an NPC template (with its copies), with the weapons
+    and armor of its own (game rule 11). The page says first what goes. Not while it, or a copy of it, is in a
+    campaign the master does not direct (game rule 27)."""
+    from .views_catalog import confirm_delete
+    master_only(request)
+    character = character_in_campaign(campaign, pk, request.user)
+    blockers = list(character_in_use_elsewhere(request.user, character))
+    if request.method == "POST" and not blockers:
+        name = character.name
+        character.delete()  # its copies by CASCADE; their own pieces by the signals
+        messages.success(request, f"Ficha de {name} borrada.")
+        return redirect("characters", campaign_id=campaign.pk)
+    going = [f"La ficha de {character.name}"
+             + (f", personaje de {character.player.username}" if character.player_id else "")
+             + ": sus números, su inventario, sus habilidades y sus estados"]
+    copies = list(character.copies.order_by("name").values_list("name", flat=True)) if character.is_npc_template else []
+    if copies:
+        going.append("Sus copias: " + names_text(copies))
+    if character.combatants.exists():
+        going.append("Sus puestos en los combates")
+    return confirm_delete(request, campaign, title=f"¿Borrar la ficha de {character.name}?", going=going,
+                          blockers=blockers, back=reverse("sheet", args=[campaign.pk, character.pk]),
+                          button="Borrar la ficha", kept="Las piezas del catálogo y los objetos que comparte con otros "
+                                                        "(oro, pociones) se quedan.")
 
 
 def names_text(names):
@@ -304,6 +452,9 @@ def sheet_context(request, campaign, character):
         weapon, armor_row = getattr(item, "weapon", None), getattr(item, "armor", None)
         if weapon:
             kind, desc = gettext_noop("Arma"), f"Golpe {weapon.to_hit}"
+            handling, damage_ups = weapon.upgrades_for(character)
+            if handling or damage_ups:  # a named character's upgrades (game rule 26)
+                desc += f" · mejoras: +{handling} golpe, +{weapon.damage_plus(character)} daño"
         elif armor_row:
             kind = gettext_noop("Armadura")
             desc = (f"{armor_row.armor_type.type} · AP {armor_row.ap + armor_row.armor_type.ap}"
@@ -311,8 +462,12 @@ def sheet_context(request, campaign, character):
         else:
             kind, desc = (gettext_noop("Consumible") if item.consumable else gettext_noop("Objeto")), Truncator(item.description).chars(90)
         equipment = weapon or armor_row
+        # The master changes the piece in the catalog: its template, whose numbers all its copies have (game rule 26).
+        template = item.template if item.template_id else item
         rows.append({"row": row, "item": item, "kind": kind, "desc": desc,
-                     "equipment": equipment, "equipped": bool(equipment and equipment.equipped)})
+                     "equipment": equipment, "equipped": bool(equipment and equipment.equipped),
+                     "edit_url": reverse("catalog_pieza_edit", args=[campaign.pk, template.pk])
+                     if is_master and can_change_piece(user, campaign, template) else ""})
         if weapon and weapon.equipped:
             try:
                 to_hit = weapon.to_hit_bonus(character)
@@ -325,11 +480,15 @@ def sheet_context(request, campaign, character):
                     meta.append(f"área {attack.area} m")
                 if attack.cooldown:
                     meta.append(f"enfriamiento {attack.cooldown} rondas")
-                attacks.append({"attack": attack, "damage": attack.damage_text(character), "meta": " · ".join(meta),
+                attacks.append({"attack": attack, "damage": weapon.damage_text(attack, character), "meta": " · ".join(meta),
                                 "armor": [str(ad) for ad in attack.armor_damages.all()]})
             traits = [{"label": e.effect.name + (f" {e.value}" if e.value is not None else ""), "title": e.effect.description}
                       for e in item.itemeffect_set.select_related("effect")]
-            weapons.append({"item": item, "weapon": weapon, "to_hit": to_hit, "traits": traits, "attacks": attacks})
+            handling, damage_ups = weapon.upgrades_for(character)
+            weapons.append({"item": item, "weapon": weapon, "to_hit": to_hit, "traits": traits, "attacks": attacks,
+                            "row": row, "handling": handling, "damage_ups": damage_ups,
+                            "damage_plus": weapon.damage_plus(character), "max_handling": rules.MAX_HANDLING_UPGRADES,
+                            "edit_url": rows[-1]["edit_url"]})
 
     max_slot = rules.max_spell_slot(level)
     spell_groups = {}
@@ -379,12 +538,13 @@ def sheet_context(request, campaign, character):
         "stats": [{"abbr": rules.ABILITY_ABBR[key], "score": getattr(character, key),
                    "mod": rules.ability_modifier(getattr(character, key))} for key in rules.ABILITY_KEYS],
         "armor": armor, "max_ap": character.max_ap, "max_magic_ap": character.max_magic_ap,
-        "armor_source": f"{armor.item.name} {armor.ap} + {armor.armor_type.type} {armor.armor_type.ap}" if armor else "Sin armadura",
+        "armor_source": (f"{armor.item.name} {armor.ap} + {armor.armor_type.type} {armor.armor_type.ap}" if armor else "Sin armadura")
+                        + (f" · ajuste del máster {character.ap_bonus:+d}" if character.ap_bonus else ""),
         # Knocked down / dead (house rule): how far it is from dying, and whether a second fall in this fight kills it.
         "knocked_down": character.knocked_down, "death_hp": character.death_hp,
         "fell_this_fight": bool(encounter and character.knocked_down_in_id == encounter.pk),
         "mp_pips": [i < character.magic_points for i in range(character.magic_points_max)],
-        "spell_catalog": _spell_catalog(character) if is_master and tab == "spells" else [],
+        "spell_catalog": _spell_catalog(character, campaign) if is_master and tab == "spells" else [],
         "effects": list(character.activeeffect_set.select_related("effect").order_by("effect__name")),
         # States to add: the effects that are not weapon or armor traits.
         "effect_catalog": Effect.objects.conditions() if can_edit else [],
@@ -396,14 +556,16 @@ def sheet_context(request, campaign, character):
         "weapons": weapons, "spell_groups": sorted(spell_groups.items()), "max_slot": max_slot,
         "addon_groups": addons, "addon_dc": character.addon_save_dc if addons else None,
         "inventory": rows, "gold": gold.quantity if gold else 0,
-        # The master's own pieces (bespoke) are not offered to players.
-        "catalog": (Item.objects.filter(template__isnull=True, **({} if is_master else {"bespoke": False})).order_by("name")
-                    if can_edit else []),
+        # The master's own pieces (bespoke) and the hidden ones (game rule 28) are not offered to players.
+        "catalog": (Item.objects.filter(template__isnull=True, **({} if is_master else {"bespoke": False, "hidden": False}))
+                    .for_campaign(campaign).order_by("name") if can_edit else []),
+        # Weapon upgrades: only a named character's weapons take them (game rule 26), and the master gives them.
+        "upgradable": is_master and character.named,
         "granted": granted,
         "history": history.select_related("session").order_by("session__number", "id"),
         # «En el mundo»: the pages of this sheet the reader can see (its own page, its faction, its place).
         "world_pages": list(Page.objects.visible_for(user, campaign).filter(sheets=character).order_by("category", "title")),
-        "my_turn": bool(actor and actor.character_id == character.pk), "encounter": encounter,
+        "my_turn": bool(actor and actor.on_sheet and actor.character_id == character.pk), "encounter": encounter,
     }
     if sheet_view == User.SheetView.FICHA:
         context.update(paper_context(character, weapons, spell_groups, abilities, granted, skill, addons))
@@ -439,10 +601,12 @@ def paper_context(character, weapons, spell_groups, abilities, granted, skill, a
     }
 
 
-def _spell_catalog(character):
-    """Spells a master can teach the character: those of its class list first, then the rest."""
+def _spell_catalog(character, campaign):
+    """Spells a master can teach the character: those of its class list first, then the rest. The general catalog's
+    and the campaign's own (game rule 27)."""
     class_ids = set(character.char_class.spells.values_list("pk", flat=True))
-    spells = list(Spell.objects.exclude(pk__in=character.spells.values("pk")).order_by("level", "name"))
+    spells = list(Spell.objects.for_campaign(campaign).exclude(pk__in=character.spells.values("pk"))
+                  .order_by("level", "name"))
     groups = [(f"Lista de {character.char_class.name}", [sp for sp in spells if sp.pk in class_ids]),
               ("Otros conjuros", [sp for sp in spells if sp.pk not in class_ids])]
     return [(label, group) for label, group in groups if group]
@@ -529,10 +693,16 @@ def change_hp(character, delta, encounter=None):
     """Add `delta` to the current hit points, up to the maximum (house rule):
     at 0 or fewer the character is knocked down; at minus half its maximum
     (rules.death_hp) it dies, and so it does if it is knocked down a second time
-    in `encounter`, the fight going on. Dead characters do not change.
-    Returns (hit points before, what happened: "", "derribado", "muerto" or "segunda")."""
+    in `encounter`, the fight going on. Dead characters do not change. A generic NPC (Bandido, game rule 25) is
+    not a person: it never dies; at 0 it is out of the fight («fuera»), and it stays at 0 until it is healed.
+    Returns (hit points before, what happened: "", "derribado", "muerto", "segunda" or "fuera")."""
     if character.dead:
         raise SheetError(f"{character.name} está muerto. Solo el máster puede revivirlo.")
+    if character.generic:
+        before = character.temp_hp
+        character.temp_hp = rules.clamp(before + delta, 0, character.hp)
+        character.knocked_down_in = None
+        return before, "fuera" if before > 0 >= character.temp_hp else ""
     before, lowest = character.temp_hp, rules.death_hp(character.hp)
     character.temp_hp = rules.clamp(before + delta, lowest, character.hp)
     if character.temp_hp <= lowest:
@@ -557,6 +727,8 @@ def hp_event_text(character, event, in_fight):
     if event == "derribado":
         again = " o si vuelve a caer en este combate" if in_fight else ""
         return f" ¡{name} cae derribado! Muere si llega a {character.death_hp} de vida{again}."
+    if event == "fuera":
+        return f" {name} queda fuera de combate."
     return ""
 
 
@@ -610,6 +782,43 @@ def _equip(character, row):
     armor.save(update_fields=["equipped"])
     character.temp_ap = character.max_ap
     return f"{row.item.name}: {'puesta' if armor.equipped else 'quitada'}. AP {character.temp_ap}."
+
+
+UPGRADE_ACTIONS = ("mejora_golpe_mas", "mejora_golpe_menos", "mejora_dano_mas", "mejora_dano_menos")
+
+
+def _upgrade(request, character, action):
+    """A weapon upgrade at the smith, or one taken back (game rule 26): handling, +1 to hit each up to +5; damage, the
+    weapon's damage per upgrade to all its attacks each. Only the master, and only a named character's weapon."""
+    if not request.is_master:
+        raise PermissionDenied("Solo el máster mejora las armas.")
+    if not character.named:
+        raise SheetError(f"{character.name} es un PNJ genérico: lleva las armas del catálogo, sin mejoras. "
+                         "Márcalo como persona única si quieres mejorarlas.")
+    weapon = get_object_or_404(Weapon.objects.select_related("item"), item__inventory__pk=request.POST.get("valor"),
+                               item__inventory__character=character)
+    name = weapon.item.name
+    step = 1 if action.endswith("_mas") else -1
+    if action.startswith("mejora_golpe"):
+        value = weapon.handling_upgrades + step
+        if value > rules.MAX_HANDLING_UPGRADES:
+            raise SheetError(f"{name} ya tiene +{rules.MAX_HANDLING_UPGRADES} de maniobrabilidad, el máximo.")
+        if value < 0:
+            raise SheetError(f"{name} no tiene mejoras de maniobrabilidad.")
+        weapon.handling_upgrades = value
+        weapon.save(update_fields=["handling_upgrades"])
+        return f"{name}: maniobrabilidad +{value}, golpe {weapon.to_hit_bonus(character):+d}."
+    value = weapon.damage_upgrades + step
+    if step > 0 and not weapon.damage_per_upgrade:
+        raise SheetError(f"{name} no tiene daño por mejora: ponlo en su ficha del catálogo.")
+    if value > rules.MAX_DAMAGE_UPGRADES:
+        raise SheetError(f"{name} ya tiene {rules.MAX_DAMAGE_UPGRADES} mejoras de daño.")
+    if value < 0:
+        raise SheetError(f"{name} no tiene mejoras de daño.")
+    weapon.damage_upgrades = value
+    weapon.save(update_fields=["damage_upgrades"])
+    word = "mejora" if value == 1 else "mejoras"
+    return f"{name}: {value} {word} de daño, +{weapon.damage_plus(character)} al daño de cada ataque."
 
 
 def _apply(request, character, action, arg):
@@ -702,7 +911,7 @@ def _apply(request, character, action, arg):
             spell = get_object_or_404(character.spells, pk=post.get("conjuro"))
             character.spells.remove(spell)
             return f"{name} olvida {spell.name}."
-        spell = get_object_or_404(Spell, pk=post.get("conjuro"))
+        spell = get_object_or_404(Spell.objects.for_campaign(request.campaign), pk=post.get("conjuro"))
         if character.spells.filter(pk=spell.pk).exists():
             raise SheetError(f"{name} ya conoce {spell.name}.")
         character.spells.add(spell)
@@ -778,8 +987,13 @@ def _apply(request, character, action, arg):
         else:
             row.save(update_fields=["quantity"])
         return f"{name} usa {row.item.name}." if action == "usar_objeto" else ""
+    if action in UPGRADE_ACTIONS:
+        return _upgrade(request, character, action)
     if action == "anadir_objeto":
-        template = get_object_or_404(Item, pk=post.get("objeto"), template__isnull=True)
+        offered = Item.objects.for_campaign(request.campaign)
+        if not request.is_master:  # what the sheet offers a player: not a master's own piece nor a hidden one
+            offered = offered.filter(bespoke=False, hidden=False)
+        template = get_object_or_404(offered, pk=post.get("objeto"), template__isnull=True)
         if template.is_equipment:
             # Weapons and armor: an individual copy (game rule 12).
             Inventory.objects.create(character=character, item=template.make_copy(), quantity=1)
@@ -893,9 +1107,9 @@ def character_edit(request, campaign, pk):
                 worn.save(update_fields=["armor_type", "ap", "magic_ap"])
             given = []
             if weapon_form.weapon_data():
-                given.append(bespoke.give(character, bespoke.weapon(weapon_form.weapon_data())).name)
+                given.append(bespoke.give(character, bespoke.weapon(weapon_form.weapon_data(), campaign)).name)
             if armor_form.armor_data():
-                given.append(bespoke.give(character, bespoke.armor(armor_form.armor_data())).name)
+                given.append(bespoke.give(character, bespoke.armor(armor_form.armor_data(), campaign)).name)
         msg = f"Ficha de {character.name} guardada."
         if given:
             msg += " Lleva ahora " + names_text(given) + "."
@@ -906,9 +1120,10 @@ def character_edit(request, campaign, pk):
         "armor_form": armor_form, "worn_form": worn_form, "worn": worn,
         "groups": [
             ("Identidad", ["name", "player", "status", "portrait", "background", "acts_with", "dead"]),
+            ("En la campaña", ["in_party", "hidden", "unique_person"]),
             ("Raza y clase", ["race", "new_race", "new_race_speed", "subrace", "char_class", "new_class", "new_class_magic", "subclass"]),
-            ("Nivel y números", ["level", "xp", "hp", "temp_hp", "ac", "own_speed", "temp_ap", "inspiration", "magic_points",
-                                 "magic_points_bonus"]),
+            ("Nivel y números", ["level", "xp", "hp", "temp_hp", "ac", "own_speed", "temp_ap", "ap_bonus", "magic_ap_bonus",
+                                 "inspiration", "magic_points", "magic_points_bonus"]),
             ("Características", list(rules.ABILITY_KEYS)),
         ],
     })
@@ -1037,7 +1252,9 @@ def _form_kwargs(form_class, campaign, is_master, npc):
         return {"free": npc}
     if form_class is ClassStepForm:
         return {"npc": npc, "aegis": campaign.is_aegis}  # the classes of Aegis only in its campaigns
-    if form_class in (RaceStepForm, EquipmentStepForm):
+    if form_class is EquipmentStepForm:
+        return {"npc": npc, "campaign": campaign}  # the general catalog and the campaign's own pieces
+    if form_class is RaceStepForm:
         return {"npc": npc}
     return {}
 
@@ -1135,10 +1352,11 @@ def _creator_context(request, campaign, draft, step, form, is_master, npc=False)
     chosen_armor = str(form.data.get("armor", "")) if bound and step == 4 else str(draft.get("armor") or "")
     armor = Item.objects.filter(pk=draft.get("armor")).select_related("armor__armor_type").first()
     spent = rules.point_buy_spent(v for v in scores.values() if v in rules.POINT_BUY_COST)
-    # Players never see the pieces, races and classes a master made by hand.
+    # Players never see the pieces, races and classes a master made by hand, nor the hidden pieces (game rule 28).
     catalog = {} if npc else {"bespoke": False}
+    pieces = {} if npc else {"bespoke": False, "hidden": False}
     weapon_choices = []
-    for item in (Item.objects.filter(weapon__isnull=False, template__isnull=True, **catalog)
+    for item in (Item.objects.filter(weapon__isnull=False, template__isnull=True, **pieces)
                  .select_related("weapon").prefetch_related("weapon__attacks__dice").order_by("name")):
         damage = ", ".join(" + ".join(f"{d.amount}d{d.sides}" for d in a.dice.all() if not d.per_extra_level) or str(a.extra)
                            for a in item.weapon.attacks.all())
@@ -1179,7 +1397,7 @@ def _creator_context(request, campaign, draft, step, form, is_master, npc=False)
         "standard": rules.STANDARD_ARRAY, "point_costs": sorted(rules.POINT_BUY_COST.items()),
         "weapon_choices": weapon_choices,
         "armor_choices": [{"item": i, "checked": str(i.pk) == chosen_armor}
-                          for i in Item.objects.filter(armor__isnull=False, template__isnull=True, **catalog)
+                          for i in Item.objects.filter(armor__isnull=False, template__isnull=True, **pieces)
                           .select_related("armor__armor_type").order_by("name")],
         "no_armor": not chosen_armor,
         "weapons": Item.objects.filter(pk__in=draft.get("weapons", [])).order_by("name"), "armor": armor,
@@ -1229,13 +1447,13 @@ def _create_character(request, campaign, draft, npc=False):
             skill.save()
     for pk in draft.get("weapons", []) + ([draft["armor"]] if draft.get("armor") else []):
         template = Item.objects.filter(pk=pk, template__isnull=True).first()
-        if template is None or (template.bespoke and not npc):
+        if template is None or ((template.bespoke or template.hidden) and not npc):
             continue
         bespoke.give(character, template)
     if npc and draft.get("bespoke_weapon"):
-        bespoke.give(character, bespoke.weapon(draft["bespoke_weapon"]))
+        bespoke.give(character, bespoke.weapon(draft["bespoke_weapon"], campaign))
     if npc and draft.get("bespoke_armor"):
-        bespoke.give(character, bespoke.armor(draft["bespoke_armor"]))  # worn instead of a catalog armor
+        bespoke.give(character, bespoke.armor(draft["bespoke_armor"], campaign))  # worn instead of a catalog armor
     character.temp_ap = character.max_ap
     character.magic_points = character.magic_points_max  # what the class gives at its level, full
     character.save(update_fields=["temp_ap", "magic_points"])
@@ -1281,7 +1499,8 @@ def level_up_plan(character, campaign):
     if not aegis:
         new_cantrips, new_spells = rules.srd_new_spells(char_class.name, level)
         max_slot = rules.highest_slot(char_class.magic, level)
-        candidates = char_class.spells.filter(level__lte=max_slot).exclude(pk__in=character.spells.values("pk"))
+        candidates = (char_class.spells.for_campaign(campaign).filter(level__lte=max_slot)
+                      .exclude(pk__in=character.spells.values("pk")))
         if not new_cantrips:
             candidates = candidates.exclude(level=0)
         if not new_spells:

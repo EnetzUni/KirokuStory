@@ -8,6 +8,8 @@ import re
 
 from django.db import transaction
 
+from . import rules
+from .equipment import guess_category
 from .models import Armor, ArmorDamage, ArmorType, Attack, CharacterClass, DiceRoll, Inventory, Item, Race, Weapon
 
 ARMOR_TYPE_NAMES = ["Ligera", "Media", "Pesada"]
@@ -54,33 +56,64 @@ def char_class(name, magic):
                                          bespoke=True, description="Clase creada por el máster.")
 
 
+def dice_rows(dice, per_extra_level=False):
+    """DiceRoll rows for [(amount, sides)]: the catalog's own when they exist (attacks share them), else new ones."""
+    rows = []
+    for amount, sides in dice:
+        row = (DiceRoll.objects.filter(amount=amount, sides=sides, per_extra_level=per_extra_level).order_by("pk").first()
+               or DiceRoll.objects.create(amount=amount, sides=sides, per_extra_level=per_extra_level))
+        rows.append(row)
+    return rows
+
+
+def armor_damage_rows(pierce=0, shred=0):
+    """ArmorDamage rows for a penetrante and a triturante amount (0: none), shared like dice."""
+    rows = []
+    for kind, amount in ((ArmorDamage.Type.PENETRATING, pierce), (ArmorDamage.Type.SHREDDING, shred)):
+        if amount:
+            rows.append(ArmorDamage.objects.filter(type=kind, amount=amount).order_by("pk").first()
+                        or ArmorDamage.objects.create(type=kind, amount=amount))
+    return rows
+
+
+def save_attack(data, attack=None):
+    """An attack from the master's form (forms.AttackForm.attack_data): `attack` changed in place, or a new one.
+    Its dice, the dice per extra level (spells) and its armor damage are set again. Returns the attack."""
+    attack = attack or Attack()
+    attack.name, attack.extra, attack.range = data["name"][:100], data.get("extra") or 0, data.get("range")
+    attack.area, attack.cooldown = data.get("area") or 0, data.get("cooldown") or 0
+    attack.stat_bonus = data.get("stat_bonus") or None
+    attack.save()
+    attack.dice.set(dice_rows(data.get("dice", [])) + dice_rows(data.get("scaling", []), per_extra_level=True))
+    attack.armor_damages.set(armor_damage_rows(data.get("pierce") or 0, data.get("shred") or 0))
+    return attack
+
+
 @transaction.atomic
-def weapon(data):
-    """A unique weapon from the form data (BespokeWeaponFields.weapon_data). Returns the template."""
+def weapon(data, campaign=None):
+    """A unique weapon from the form data (BespokeWeaponFields.weapon_data). Returns the template, the campaign's
+    own (game rule 27)."""
     item = Item.objects.create(name=data["name"], description=data.get("description", ""), bespoke=True,
-                               image=data.get("image") or "")
+                               image=data.get("image") or "", campaign=campaign)
     bonus, stat = data.get("hit_bonus") or 0, data.get("hit_stat") or "str"
     to_hit = f"{bonus} + {stat}" if bonus else stat
-    new = Weapon.objects.create(item=item, to_hit=to_hit)
-    attack = Attack.objects.create(name=data["name"], extra=data.get("extra") or 0, range=data.get("range"),
-                                   stat_bonus=data.get("stat_bonus") or None)
-    attack.dice.set([DiceRoll.objects.create(amount=amount, sides=sides) for amount, sides in data.get("dice", [])])
-    traits = []
-    if data.get("pierce"):
-        traits.append(ArmorDamage.objects.create(type=ArmorDamage.Type.PENETRATING, amount=data["pierce"]))
-    if data.get("shred"):
-        traits.append(ArmorDamage.objects.create(type=ArmorDamage.Type.SHREDDING, amount=data["shred"]))
-    attack.armor_damages.set(traits)
+    new = Weapon.objects.create(item=item, to_hit=to_hit, damage_per_upgrade=rules.damage_step_for(data["name"]))
+    attack = save_attack({"name": data["name"], "extra": data.get("extra"), "range": data.get("range"),
+                          "stat_bonus": data.get("stat_bonus"), "dice": data.get("dice", []),
+                          "pierce": data.get("pierce"), "shred": data.get("shred")})
     new.attacks.add(attack)
+    new.category = guess_category(new)  # by its attack and its name (equipment.py)
+    new.save(update_fields=["category"])
     return item
 
 
 @transaction.atomic
-def armor(data):
-    """An armor of the master's own: its type and its total AP and magic AP. Returns the template."""
+def armor(data, campaign=None):
+    """An armor of the master's own: its type and its total AP and magic AP. Returns the template, the campaign's
+    own (game rule 27)."""
     armor_type, _ = ArmorType.objects.get_or_create(type=data["type"], defaults={"ap": 0, "magic_ap": 0})
     item = Item.objects.create(name=data["name"], description=data.get("description", ""), bespoke=True,
-                               image=data.get("image") or "")
+                               image=data.get("image") or "", campaign=campaign)
     # The character's AP is the piece's AP plus its type's: the piece takes the rest.
     Armor.objects.create(item=item, armor_type=armor_type, ap=(data.get("ap") or 0) - armor_type.ap,
                          magic_ap=(data.get("magic_ap") or 0) - armor_type.magic_ap)

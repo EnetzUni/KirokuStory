@@ -4,6 +4,8 @@ The values marked as open decisions (spec, section 11) are kept here so they
 can be changed in one place.
 """
 import math
+import re
+import unicodedata
 
 
 def gettext_noop(text):
@@ -74,8 +76,8 @@ FEAT_LEVELS = (4, 8, 12, 16, 20)
 SRD_FEAT_LEVELS = (4, 8, 12, 16, 19)
 SRD_EXTRA_FEAT_LEVELS = {"Guerrero": (6, 14), "Pícaro": (10,)}
 MAX_SCORE = 20
-# What a master can write on a sheet or an NPC, beyond the rules (the bestiary's Ausar has Dexterity 34).
-MASTER_MAX_SCORE = 40
+# What a master can write on a sheet or an NPC, beyond the rules (the bestiary's Ausar has Dexterity 34): anything sane.
+MASTER_MAX_SCORE = 99
 # Hit points of a new level, + the Constitution modifier:
 #   Aegis: 1d4, whatever the class, rolled at the table in front of the master; the
 #   player types the result.
@@ -83,6 +85,12 @@ MASTER_MAX_SCORE = 40
 LEVEL_UP_HIT_DIE = 4
 # Spells: in Aegis only the master gives them. In the SRD the player also picks new
 # ones when levelling up, as many as the class tables add at that level.
+# Combat by sides (Aegis, game rule 22): each round the side of the highest initiative
+# plays its whole phase first (the master can choose the other side), its fighters in
+# the order the table decides as they go, and then the other side. Besides its
+# activation, the highest initiative of the fight has 2 free actions every round and
+# the second highest 1. A tie goes to the first in the order of the fight.
+FREE_ACTIONS = (2, 1)
 
 
 def level_for_xp(xp):
@@ -182,6 +190,82 @@ def class_magic_points(magic, level):
     else:
         return 0
     return sum(count * slot_level for slot_level, count in enumerate(slots, start=1))
+
+
+# ---------------------------------------------------------------------------
+# Weapon upgrades (game rule 26)
+# ---------------------------------------------------------------------------
+# A named character's weapon (a player character or an NPC that is a person of its own) can be
+# improved at the smith. Two kinds of upgrade:
+#   - Handling («maniobrabilidad»): +1 to hit each, up to +5.
+#   - Damage («daño»): each adds the weapon's own step to the damage of all its attacks, bigger for
+#     bigger weapons, so a powerful weapon does not grow by a negligible amount (the table below).
+# A generic NPC's weapons are the catalog's, as they are: upgrades only count for named characters.
+MAX_HANDLING_UPGRADES = 5
+MAX_DAMAGE_UPGRADES = 99  # no rule limit: just a sanity bound for the forms
+DAMAGE_STEP_BY_WEAPON = {
+    2: ["Wakizashi", "Daga", "Ropera", "Espada corta", "Sable europeo", "Sable occidental", "Hachuela", "Kusarikama",
+        "Escudo", "Arco corto", "Revólver", "Revolver",
+        # Not in the table: a curved one-handed sword, like the sable.
+        "Alfanje"],
+    3: ["Katana", "Espada larga", "Lanza", "Guja", "Naginata", "Mazo pequeño", "Mangual", "Arco largo", "Ballesta",
+        "Escopeta"],
+    4: ["Nodachi", "Kanabo", "Espadón", "Gran mazo", "Hacha a dos manos", "Rifle"],
+    5: ["Comically big ahh sword"],
+}
+
+
+def _plain(text):
+    """Lowercase, without accents and single spaces: how weapon names are compared."""
+    text = unicodedata.normalize("NFKD", text or "").encode("ascii", "ignore").decode().lower()
+    return " ".join(text.split())
+
+
+def _by_name(name, table, default):
+    """The value of a {value: [names]} table for a weapon of this name: its exact name, or a name that starts with one
+    of the table's («Escudo ligero», «Lanza de caballería»). The longest match wins («Espada corta» before «Espada»…)."""
+    plain = _plain(name)
+    best, best_len = default, 0
+    for value, names in table.items():
+        for known in names:
+            key = _plain(known)
+            if (plain == key or plain.startswith(key + " ")) and len(key) > best_len:
+                best, best_len = value, len(key)
+    return best
+
+
+def damage_step_for(name):
+    """The damage a damage upgrade adds to a weapon of this name, by the table (`_by_name`). 0 for a weapon the table
+    does not know (bombs, claws...): the master sets it on the weapon."""
+    return _by_name(name, DAMAGE_STEP_BY_WEAPON, 0)
+
+
+# ---------------------------------------------------------------------------
+# Weapon categories («Catálogo»)
+# ---------------------------------------------------------------------------
+# The catalog sorts the weapons in four: ranged, and melee by weight. Light and medium are the «DOS ARMAS» table's
+# («Armas ligeras», «Armas medianas»); the revolver, light there, is ranged here. Heavy: the two-handed ones, and the
+# glaive and the naginata (heavy polearms, as in the SRD); the spear, used with one hand too, is medium. A weapon the
+# table does not know: ranged if it only attacks from afar, else by its damage step (2 light, 3 medium, 4 and 5 heavy),
+# else medium (equipment.guess_category). The master changes it in the catalog.
+WEAPON_CATEGORY_BY_NAME = {
+    "distancia": ["Arco largo", "Arco corto", "Ballesta", "Revólver", "Revolver", "Escopeta", "Rifle", "Dardo", "Bomba",
+                  "Cute plota bombs", "Powerfull Spark ahh bomb", "Powerful Spark bomb", "Yumi", "Shuriken", "Kunai"],
+    "ligera": ["Daga", "Wakizashi", "Hachuela", "Espada corta", "Kusarikama", "Escudo", "Escudo ligero",
+               "Golpe de escudo ligero", "Tantō", "Navaja", "Cuchillo"],
+    "media": ["Katana", "Sable europeo", "Sable occidental", "Alfanje", "Espada larga", "Ropera", "Mazo pequeño",
+              "Mangual", "Lanza", "Yari"],
+    "pesada": ["Nodachi", "Odachi", "Kanabo", "Espadón", "Claymore", "Gran mazo", "Hacha a dos manos", "Guja", "Naginata",
+               "Escudo de vanguardia", "Golpe de escudo de vanguardia", "Comically big ahh sword"],
+}
+CATEGORY_BY_STEP = {2: "ligera", 3: "media", 4: "pesada", 5: "pesada"}
+# A to hit formula with a multiplier of 2 or more («-3 + dex x2»): a ranged weapon's (game rule 14).
+TO_HIT_MULTIPLIER = re.compile(r"x\s*0*([2-9]|[1-9]\d+)\s*$")
+
+
+def weapon_category_for(name):
+    """The category of a weapon of this name, by the table (`_by_name`), or "" if the table does not know it."""
+    return _by_name(name, WEAPON_CATEGORY_BY_NAME, "")
 
 
 def point_buy_spent(scores):

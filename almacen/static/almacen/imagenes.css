@@ -24,3 +24,41 @@
 .selector-js .selector-imagen.sin-vista .selector-imagen-ayuda{display:none}
 /* En el admin (sin las clases de la web), un botón sencillo. */
 .selector-js #content .selector-imagen-elegir{padding:6px 10px;border:1px solid #bbb;border-radius:4px;background:#f8f8f8}
+/* Con encuadre, la miniatura del selector enseña la imagen ya encuadrada. */
+.selector-imagen.con-encuadre .selector-imagen-vista img{object-fit:cover;object-position:center 20%}
+
+/* ---- El encuadre (imagenes.js): el marco donde se arrastra y cómo queda en cada sitio ----
+   Las medidas imitan las de mesa.css: la ficha de «Turnos» (.carta-retrato, 3:4) y su franja al abrirla (270 × 150),
+   .retrato (4:3), .avatar y .miniatura-objeto. */
+.encuadre-dialogo{max-width:min(760px,calc(100vw - 24px));padding:0;border:1px solid var(--line,#ccc);border-radius:var(--r-card,6px);
+  background:var(--surface,#fff);color:var(--text,#222)}
+.encuadre-dialogo::backdrop{background:rgba(20,26,12,.6)}
+.encuadre-form{display:flex;flex-direction:column;gap:12px;padding:18px}
+.encuadre-form h2{margin:0;font-size:22px}
+.encuadre-ayuda{margin:0;font-size:14px;color:var(--muted,#666)}
+.encuadre-cuerpo{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}
+.encuadre-marco,.encuadre-ficha,.encuadre-banda,.encuadre-tarjeta,.encuadre-avatar,.encuadre-miniatura{position:relative;overflow:hidden;background:#3E4A26}
+.encuadre-marco img,.encuadre-ficha img,.encuadre-banda img,.encuadre-tarjeta img,.encuadre-avatar img,.encuadre-miniatura img{
+  position:absolute;inset:0;width:100%;height:100%;object-fit:cover;max-width:none;pointer-events:none;user-select:none}
+.encuadre-marco{width:min(300px,100%);aspect-ratio:1;border-radius:var(--r-ctl,4px);cursor:grab;touch-action:none;
+  box-shadow:inset 0 0 0 2px var(--accent,#606C38)}
+.encuadre-marco.arrastrando{cursor:grabbing}
+.encuadre-dialogo[data-forma="objeto"] .encuadre-marco{width:min(260px,100%);aspect-ratio:1}
+.encuadre-dialogo[data-forma="objeto"] .solo-personaje,.encuadre-dialogo[data-forma="personaje"] .solo-objeto{display:none}
+.encuadre-vistas{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;flex:1 1 280px}
+.encuadre-vistas figure{margin:0;display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted,#666)}
+.encuadre-ficha{width:112px;aspect-ratio:3/4;border-top:4px solid #606C38;border-radius:10px}
+.encuadre-ficha span{position:absolute;left:0;right:0;bottom:0;display:flex;flex-direction:column;gap:4px;padding:18px 6px 6px;
+  background:linear-gradient(to bottom,rgba(0,0,0,0),rgba(0,0,0,.78))}
+.encuadre-ficha b{font-size:13px;line-height:1.15;color:#FFFFFF}
+.encuadre-ficha i{display:block;height:5px;border-radius:3px;background:linear-gradient(to right,#A3561C 70%,rgba(255,255,255,.3) 70%)}
+.encuadre-banda{width:270px;max-width:100%;height:150px;border-radius:var(--r-ctl,4px)}
+.encuadre-tarjeta{width:160px;aspect-ratio:4/3;border-radius:var(--r-card,6px)}
+.encuadre-tarjeta b{position:absolute;left:0;right:0;bottom:0;padding:18px 8px 6px;font-size:15px;color:#FFFFFF;
+  background:linear-gradient(to bottom,rgba(0,0,0,0),rgba(0,0,0,.72))}
+.encuadre-avatar{width:56px;height:56px;border-radius:50%}
+.encuadre-miniatura{width:80px;height:80px;border-radius:var(--r-ctl,4px);border:1px solid var(--line,#ccc)}
+.encuadre-zoom{display:flex;align-items:center;gap:10px;font-weight:700}
+.encuadre-zoom input{flex:1;accent-color:var(--accent,#606C38)}
+.encuadre-botones{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px}
+.encuadre-botones span{display:flex;gap:8px}

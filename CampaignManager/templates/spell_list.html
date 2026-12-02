@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load i18n %}
+{% load i18n almacen %}
 {% block title %}{% translate "Conjuros" %} · {% translate "Reglas" %}{% endblock %}
 {% block content %}
 <section class="pila" aria-labelledby="h-reglas">
@@ -9,7 +9,7 @@
         <table class="tabla">
             <thead><tr><th>{% translate "Nombre" %}</th><th>{% translate "Nivel" %}</th><th>{% translate "Tiempo de lanzamiento" %}</th><th>{% translate "Alcance" %}</th></tr></thead>
             <tbody>
-                {% for spell in spells %}<tr><td><a href="{% url 'spell_detail' spell.pk %}">{{ spell.name }}</a></td><td>{% if spell.level == 0 %}{% translate "Truco" %}{% else %}{{ spell.level }}{% endif %}</td><td>{{ spell.casting_time }}</td><td>{% if spell.range is None %}—{% else %}{{ spell.range }} m{% endif %}</td></tr>
+                {% for spell in spells %}<tr><td>{% if spell.image %}<span class="miniatura-objeto"><img src="{{ spell.image }}" alt="" loading="lazy" referrerpolicy="no-referrer" style="{{ spell.image|encuadre }}"></span>{% endif %}<a href="{% url 'spell_detail' spell.pk %}">{{ spell.name }}</a></td><td>{% if spell.level == 0 %}{% translate "Truco" %}{% else %}{{ spell.level }}{% endif %}</td><td>{{ spell.casting_time }}</td><td>{% if spell.range is None %}—{% else %}{{ spell.range }} m{% endif %}</td></tr>
                 {% empty %}<tr><td colspan="4" class="atenuado">{% translate "Todavía no hay conjuros." %}</td></tr>{% endfor %}
             </tbody>
         </table>

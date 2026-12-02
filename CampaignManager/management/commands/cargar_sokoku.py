@@ -1,5 +1,5 @@
-"""Load the NPCs of the master's «Bestiario de NPCs — Sokoku» and the sheets of Zarek, Leah, Thalion
-and Balasar into a campaign (by default «Infinity Blade»).
+"""Load the NPCs of the master's «Bestiario de NPCs — Sokoku» and the sheets of Zarek, Leah, Thalion,
+Balasar, Ironfist, Pol and Rengar into a campaign (by default «Infinity Blade»).
 
 The data is CampaignManager/data/sokoku.json, made from the bestiary and from the players'
 nivel20 sheets and «extra» files; the portraits are in data/sokoku_retratos and go to the image
@@ -21,11 +21,16 @@ are, unless --actualizar; catalog rows are reused. A sheet loaded before under a
   traits and reactions are abilities, with uses or cooldown when the bestiary gives them.
 - A pair of the bestiary that fights as one (Shayne and Aurox) acts with each other
   (`Character.acts_with`): in «Turnos» they take one turn and come into a fight together.
+- The NPCs with a name of their own (Ausar el Vil, Shayne...: `unique` in the data) are persons
+  (`Character.unique_person`): only they die; the rest (Bandido) are generic and come into every
+  fight whole.
 - The sheets are linked to their pages of the world: its own page if it has a name, and its side.
-- What the catalog lacks for the four characters is added: the Artífice and its Artillero, the
-  Acechador en la penumbra of the Arcane Warrior, the Círculo de la Luna (if the catalog does not
-  have it yet), six feats and seven spells from outside the SRD (one of them, a house spell). A
-  character is given to its player when that user plays the campaign.
+- What the catalog lacks for the party is added: the Artífice and its Artillero, the Acechador en
+  la penumbra of the Arcane Warrior, the Círculo de la Luna (if the catalog does not have it yet),
+  the guerrero's Maestro de combate, the Semielfo of Pol, and the feats and spells from outside the SRD (some of
+  them, house spells). A character is given to its player when that user plays the campaign.
+- A party weapon made from a house weapon carries its upgrades at the smith (game rule 26): the house weapon's
+  numbers, + its handling and damage upgrades.
 """
 import json
 from pathlib import Path
@@ -36,9 +41,12 @@ from django.db import transaction
 
 from almacen.servicios import guardar_archivo
 from CampaignManager import bespoke, rules
+from CampaignManager.catalog_images import fill_images
+from CampaignManager.equipment import normalize_weapons
+from CampaignManager.weapon_photos import give_weapon_photos
 from CampaignManager.models import (
     Ability, Armor, ArmorDamage, ArmorType, Attack, Campaign, Character, CharacterAbility, CharacterClass,
-    ClassAbility, Component, DiceRoll, Effect, Inventory, Item, ItemEffect, Page, Race, Spell, Subclass,
+    ClassAbility, Component, DiceRoll, Effect, Inventory, Item, ItemEffect, Page, Race, RaceAbility, Spell, Subclass,
     SubclassAbility, Subrace, UniqueSkill, Weapon,
 )
 
@@ -72,7 +80,8 @@ def new_attack(spec):
 
 
 class Command(BaseCommand):
-    help = "Carga los PNJ del bestiario de Sokoku y las fichas de Zarek, Leah, Thalion y Balasar en una campaña."
+    help = ("Carga los PNJ del bestiario de Sokoku y las fichas de Zarek, Leah, Thalion, Balasar, Ironfist, Pol y Rengar "
+            "en una campaña.")
 
     def add_arguments(self, parser):
         parser.add_argument("--campana", help="Id o nombre de la campaña (por defecto, «Infinity Blade»)")
@@ -95,6 +104,13 @@ class Command(BaseCommand):
             npcs = [self.npc(spec, campaign) for spec in data["npcs"]]
             self.pair(campaign, data["npcs"], npcs)
             pcs = [self.pc(spec, campaign) for spec in data["pcs"]]
+            # A weapon copy with numbers of its own becomes a variant: the template's numbers are every copy's
+            # (game rule 26, equipment.py).
+            normalize_weapons()
+            # The weapons, armor, items and spells it added get their pictures (catalog_images.py), and the weapons
+            # made from a house weapon its photo (weapon_photos.py).
+            fill_images(Item, Spell)
+            give_weapon_photos()
         self.report(campaign, npcs, pcs)
 
     # ---- Where ----
@@ -125,6 +141,14 @@ class Command(BaseCommand):
 
     # ---- What the catalog lacks ----
     def catalog(self, data):
+        # Species the SRD 5.2.1 does not have (the Semielfo of Pol), with their traits; one already there is kept.
+        for spec in data.get("races", []):
+            race, _ = Race.objects.get_or_create(name=spec["name"], bespoke=False, defaults={
+                "speed": spec["speed"], "description": spec["description"]})
+            for name, text in spec["abilities"]:
+                ability = (Ability.objects.filter(name=name, description=text).first()
+                           or Ability.objects.create(name=name, description=text))
+                RaceAbility.objects.get_or_create(race=race, ability=ability)
         for spec in data["classes"]:
             char_class, _ = CharacterClass.objects.get_or_create(name=spec["name"], defaults={
                 "primary_ability": spec["primary_ability"], "magic": spec["magic"], "bespoke": spec["bespoke"],
@@ -245,6 +269,8 @@ class Command(BaseCommand):
             "hp": spec["hp"], "temp_hp": spec["hp"], "ac": spec["ac"], "own_speed": spec["speed"],
             "temp_ap": armor["ap"] if armor else 0, "magic_points": 0, "magic_points_bonus": 0, "inspiration": 0,
             "background": spec["background"], "notes": spec["notes"], "portrait": portrait, "dead": False,
+            # A person of its own (Ausar el Vil) or a generic one (Bandido): game rule 25.
+            "unique_person": bool(spec.get("unique")),
             **self.scores(spec["scores"]),
         })
         if character is None:
@@ -280,20 +306,26 @@ class Command(BaseCommand):
             raise CommandError(f"Faltan la raza {spec['race']} o la clase {spec['char_class']} en el catálogo.")
         subrace = Subrace.objects.filter(name=spec["subrace"], race=race).first() if spec["subrace"] else None
         subclass = Subclass.objects.filter(name=spec["subclass"], char_class=char_class).first() if spec["subclass"] else None
-        armor = spec["armor"]
+        armor = spec["armor"]  # None: it wears none (Rengar)
         player = campaign.players.filter(username=spec["player"]).first() if spec.get("player") else None
         character = self.sheet(campaign, spec, False, {
             "race": race, "subrace": subrace, "char_class": char_class, "subclass": subclass, "player": player,
             "level": spec["level"], "xp": spec["xp"], "hp": spec["hp"], "temp_hp": spec["temp_hp"], "ac": spec["ac"],
-            "own_speed": spec.get("speed"), "temp_ap": armor.get("current_ap", armor["ap"]), "inspiration": spec["inspiration"],
+            "own_speed": spec.get("speed"), "temp_ap": armor.get("current_ap", armor["ap"]) if armor else 0,
+            "inspiration": spec["inspiration"],
+            # AP over its armor's (Pol's dragon scales), and how many magic points it has left (else all of them).
+            "ap_bonus": spec.get("ap_bonus", 0),
             "magic_points_bonus": 0, "background": spec["background"], "notes": spec["notes"],
-            "portrait": self.pc_portraits.get(spec["portrait"], ""), "dead": False, **self.scores(spec["scores"]),
+            "portrait": self.framed(self.pc_portraits.get(spec["portrait"], ""), spec.get("framing")), "dead": False,
+            **self.scores(spec["scores"]),
         })
         if character is None:
             return None
-        character.magic_points = character.magic_points_max  # rested: all of them
+        # Rested, all of them, unless its file says how many it has left.
+        character.magic_points = min(spec.get("magic_points", character.magic_points_max), character.magic_points_max)
         character.save(update_fields=["magic_points"])
-        self.give_armor(character, armor)
+        if armor:
+            self.give_armor(character, armor)
         for weapon in spec["weapons"]:
             self.give_weapon(character, weapon, spec["scores"])
         for row in spec["items"]:
@@ -327,6 +359,12 @@ class Command(BaseCommand):
                     max_uses=skill["uses"], uses_left=skill["uses"], recharge=skill.get("recharge", "largo"))
         self.link(character, campaign, spec["pages"])
         return character
+
+    @staticmethod
+    def framed(url, framing):
+        """The portrait with its framing («x,y,zoom», almacen/encuadre.py), when its data gives one (Rengar's, whose
+        picture is wide)."""
+        return f"{url}#encuadre={framing}" if url and framing else url
 
     # ---- What it carries and holds ----
     def own_ability(self, name, text):
@@ -373,7 +411,10 @@ class Command(BaseCommand):
         if formula:
             weapon.to_hit = formula
         weapon.equipped = spec["equipped"]
-        weapon.save(update_fields=["to_hit", "equipped"])
+        # Its upgrades at the smith (game rule 26): +1 to hit each handling one, + the weapon's step each damage one.
+        weapon.handling_upgrades = spec.get("handling_upgrades", 0)
+        weapon.damage_upgrades = spec.get("damage_upgrades", 0)
+        weapon.save(update_fields=["to_hit", "equipped", "handling_upgrades", "damage_upgrades"])
         if spec.get("attacks") is not None:
             weapon.attacks.set([new_attack(a) for a in spec["attacks"]])
         if spec.get("traits") is not None:
@@ -398,12 +439,19 @@ class Command(BaseCommand):
         Inventory.objects.create(character=character, item=item, quantity=row["quantity"])
 
     def link(self, character, campaign, titles):
+        factions = []
         for title in titles:
             page = Page.objects.filter(campaign=campaign, title=title).first()
             if page is None:
                 self.missing_pages.append(title)
             else:
                 page.sheets.add(character)
+                if page.category == Page.Category.FACCION:
+                    factions.append(page)
+        # Its faction in «Personajes» (game rule 29): the one faction page it is linked to, if it has no faction yet.
+        if len(factions) == 1 and character.faction_id is None:
+            character.faction = factions[0]
+            character.save(update_fields=["faction"])
 
     def report(self, campaign, npcs, pcs):
         made = [c for c in npcs + pcs if c is not None]

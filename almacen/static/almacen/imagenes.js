@@ -5,7 +5,10 @@
    La vista previa local (URL.createObjectURL) solo se ve aquí: esa URL «blob:» nunca va al servidor.
    Sin jQuery, para que sirva también en el admin. Los cambios se avisan con eventos que suben por el DOM:
      imagen:previa   {src}  lo que hay que enseñar ya (el archivo local mientras sube, o la imagen guardada)
-     imagen:cambiada {url}  la URL nueva del campo ("" si se ha quitado) */
+     imagen:cambiada {url}  la URL nueva del campo ("" si se ha quitado)
+   Con data-encuadre ("personaje" u "objeto"), al poner una imagen se abre el encuadre: qué parte se ve y con
+   qué zoom. Se guarda al final de la URL («#encuadre=x,y,zoom», almacen/encuadre.py) y lo aplica el CSS: el
+   archivo original no se recorta nunca. */
 (function () {
   "use strict";
 
@@ -52,6 +55,7 @@
           vista.appendChild(img);
         }
         img.src = src;
+        if (sel.hasAttribute("data-encuadre")) { aplicarEncuadre(img, leerEncuadre(src)); }
       }
     }
     avisar(sel, "imagen:previa", { src: src });
@@ -72,6 +76,8 @@
     mostrar(sel, url);
     var quitar = sel.querySelector("[data-selector-quitar]");
     if (quitar) { quitar.hidden = !url; }
+    var encuadrar = sel.querySelector("[data-selector-encuadrar]");
+    if (encuadrar) { encuadrar.hidden = !url; }
     var texto = sel.querySelector("[data-selector-texto]");
     if (texto && texto.getAttribute("data-elegir")) {
       texto.textContent = texto.getAttribute(url ? "data-cambiar" : "data-elegir");
@@ -79,6 +85,148 @@
     input.dispatchEvent(new Event("change", { bubbles: true })); // los formularios que vigilan cambios lo notan
     avisar(sel, "imagen:cambiada", { url: url });
     if (sel.hasAttribute("data-autoenviar")) { enviar(sel); }
+  }
+
+  // Una imagen nueva (subida o enlazada): con encuadre, primero se encuadra; luego queda en el campo.
+  function aceptar(sel, url) {
+    if (sel.hasAttribute("data-encuadre")) {
+      abrirEncuadre(sel, url, true, function (final) { fijar(sel, final); });
+    } else {
+      fijar(sel, url);
+    }
+  }
+
+  // ---- Encuadre: qué parte de la imagen se ve y con qué zoom (almacen/encuadre.py) ----
+  var PATRON_ENCUADRE = /#encuadre=(\d{1,3}(?:\.\d+)?),(\d{1,3}(?:\.\d+)?),(\d(?:\.\d+)?)$/;
+  function limitar(v, min, max) { return Math.min(max, Math.max(min, v)); }
+  function leerEncuadre(url) {
+    var m = PATRON_ENCUADRE.exec(url || "");
+    return m ? { x: limitar(+m[1], 0, 100), y: limitar(+m[2], 0, 100), z: limitar(+m[3], 1, 4) } : null;
+  }
+  function sinEncuadre(url) { return (url || "").replace(PATRON_ENCUADRE, ""); }
+  function conEncuadre(url, e) {
+    return sinEncuadre(url) + "#encuadre=" + Math.round(e.x * 10) / 10 + "," + Math.round(e.y * 10) / 10 + "," +
+      Math.round(e.z * 100) / 100;
+  }
+  // Lo mismo que el filtro |encuadre: la caja la recorta (object-fit: cover) por ese punto y con ese zoom.
+  function aplicarEncuadre(img, e) {
+    img.style.objectPosition = e ? e.x + "% " + e.y + "%" : "";
+    img.style.scale = e ? String(e.z) : "";
+    img.style.transformOrigin = e ? e.x + "% " + e.y + "%" : "";
+  }
+
+  var dialogo = null, abierto = null; // abierto: {sel, url, e, nueva, listo}
+
+  function crearDialogo() {
+    var d = document.createElement("dialog");
+    d.className = "encuadre-dialogo";
+    d.setAttribute("aria-labelledby", "encuadre-titulo");
+    d.innerHTML =
+      '<form method="dialog" class="encuadre-form">' +
+      '<h2 id="encuadre-titulo">Encuadra la imagen</h2>' +
+      '<p class="encuadre-ayuda">Arrastra la imagen (o usa las flechas) para elegir qué parte se ve, y acércala con el zoom. ' +
+      'El original no se recorta: se guarda entero y solo cambia cómo se enseña.</p>' +
+      '<div class="encuadre-cuerpo">' +
+      '<div class="encuadre-marco" tabindex="0" aria-label="Encuadre: arrastra la imagen o usa las flechas; + y − para el zoom" data-encuadre-marco>' +
+      '<img alt="" draggable="false" referrerpolicy="no-referrer"></div>' +
+      '<div class="encuadre-vistas">' +
+      '<figure class="solo-personaje"><div class="encuadre-ficha"><img alt="" referrerpolicy="no-referrer">' +
+      '<span><b data-encuadre-nombre></b><i></i></span></div><figcaption>Carta de «Turnos»</figcaption></figure>' +
+      '<figure class="solo-personaje"><div class="encuadre-banda"><img alt="" referrerpolicy="no-referrer"></div>' +
+      '<figcaption>Su carta abierta</figcaption></figure>' +
+      '<figure class="solo-personaje"><div class="encuadre-tarjeta"><img alt="" referrerpolicy="no-referrer"><b data-encuadre-nombre></b></div>' +
+      '<figcaption>Tarjeta de «Personajes»</figcaption></figure>' +
+      '<figure class="solo-personaje"><div class="encuadre-avatar"><img alt="" referrerpolicy="no-referrer"></div><figcaption>Avatar</figcaption></figure>' +
+      '<figure class="solo-objeto"><div class="encuadre-miniatura"><img alt="" referrerpolicy="no-referrer"></div>' +
+      '<figcaption>En la ficha y el catálogo</figcaption></figure>' +
+      '</div></div>' +
+      '<label class="encuadre-zoom">Zoom <input type="range" min="1" max="4" step="0.05" data-encuadre-zoom></label>' +
+      '<div class="encuadre-botones"><button type="button" class="btn" data-encuadre-centrar>Centrar</button>' +
+      '<span><button type="submit" value="cancelar" class="btn">Cancelar</button>' +
+      '<button type="submit" value="guardar" class="btn btn-principal">Guardar encuadre</button></span></div>' +
+      '</form>';
+    document.body.appendChild(d);
+
+    var marco = d.querySelector("[data-encuadre-marco]"), zoom = d.querySelector("[data-encuadre-zoom]");
+    var inicio = null;
+    marco.addEventListener("pointerdown", function (ev) {
+      if (!abierto) { return; }
+      inicio = { px: ev.clientX, py: ev.clientY, x: abierto.e.x, y: abierto.e.y };
+      marco.setPointerCapture(ev.pointerId);
+      marco.classList.add("arrastrando");
+    });
+    marco.addEventListener("pointermove", function (ev) {
+      if (!inicio || !abierto) { return; }
+      // Lo que sobra de la imagen (ya con el zoom) a cada lado del marco: arrastrar todo eso va de un borde al otro.
+      var img = marco.querySelector("img"), W = marco.clientWidth, H = marco.clientHeight;
+      var nw = img.naturalWidth || W, nh = img.naturalHeight || H, s = Math.max(W / nw, H / nh) * abierto.e.z;
+      var sobraX = nw * s - W, sobraY = nh * s - H;
+      if (sobraX > 0.5) { abierto.e.x = limitar(inicio.x - (ev.clientX - inicio.px) / sobraX * 100, 0, 100); }
+      if (sobraY > 0.5) { abierto.e.y = limitar(inicio.y - (ev.clientY - inicio.py) / sobraY * 100, 0, 100); }
+      pintar();
+    });
+    function soltar() { inicio = null; marco.classList.remove("arrastrando"); }
+    marco.addEventListener("pointerup", soltar);
+    marco.addEventListener("pointercancel", soltar);
+    marco.addEventListener("wheel", function (ev) {
+      if (!abierto) { return; }
+      ev.preventDefault();
+      abierto.e.z = limitar(abierto.e.z - Math.sign(ev.deltaY) * 0.1, 1, 4);
+      pintar();
+    }, { passive: false });
+    marco.addEventListener("keydown", function (ev) {
+      if (!abierto) { return; }
+      var e = abierto.e, paso = ev.shiftKey ? 10 : 2;
+      var teclas = {
+        ArrowLeft: function () { e.x = limitar(e.x - paso, 0, 100); },
+        ArrowRight: function () { e.x = limitar(e.x + paso, 0, 100); },
+        ArrowUp: function () { e.y = limitar(e.y - paso, 0, 100); },
+        ArrowDown: function () { e.y = limitar(e.y + paso, 0, 100); },
+        "+": function () { e.z = limitar(e.z + 0.1, 1, 4); },
+        "-": function () { e.z = limitar(e.z - 0.1, 1, 4); }
+      };
+      if (!teclas[ev.key]) { return; }
+      ev.preventDefault();
+      teclas[ev.key]();
+      pintar();
+    });
+    zoom.addEventListener("input", function () {
+      if (abierto) { abierto.e.z = +zoom.value; pintar(); }
+    });
+    d.querySelector("[data-encuadre-centrar]").addEventListener("click", function () {
+      if (abierto) { abierto.e = { x: 50, y: 50, z: 1 }; pintar(); }
+    });
+    d.addEventListener("close", function () {
+      var a = abierto;
+      abierto = null;
+      if (!a) { return; }
+      if (d.returnValue === "guardar") {
+        a.listo(conEncuadre(a.url, a.e));
+      } else if (a.nueva) {
+        a.listo(sinEncuadre(a.url)); // una imagen nueva se queda, sin encuadre
+      }
+    });
+    return d;
+  }
+
+  function pintar() {
+    Array.prototype.forEach.call(dialogo.querySelectorAll("img"), function (img) { aplicarEncuadre(img, abierto.e); });
+    dialogo.querySelector("[data-encuadre-zoom]").value = abierto.e.z;
+  }
+
+  function abrirEncuadre(sel, url, nueva, listo) {
+    dialogo = dialogo || crearDialogo();
+    if (!dialogo.showModal) { listo(url); return; } // un navegador sin <dialog>: se queda como está
+    var form = sel.closest("form"), nombreCampo = form && form.querySelector("[name=name]");
+    var nombre = sel.getAttribute("data-nombre") || (nombreCampo && nombreCampo.value) || "Tu personaje";
+    dialogo.setAttribute("data-forma", sel.getAttribute("data-encuadre"));
+    Array.prototype.forEach.call(dialogo.querySelectorAll("[data-encuadre-nombre]"), function (b) { b.textContent = nombre; });
+    Array.prototype.forEach.call(dialogo.querySelectorAll("img"), function (img) { img.src = sinEncuadre(url); });
+    abierto = { sel: sel, url: url, e: leerEncuadre(url) || { x: 50, y: 20, z: 1 }, nueva: nueva, listo: listo };
+    dialogo.returnValue = "";
+    pintar();
+    dialogo.showModal();
+    dialogo.querySelector("[data-encuadre-marco]").focus();
   }
 
   // Mientras sube, el formulario no se puede enviar (aún no tiene la URL).
@@ -145,7 +293,7 @@
       try { json = JSON.parse(xhr.responseText); } catch (e) { /* no es JSON */ }
       terminar();
       if (xhr.status === 201 && json.url) {
-        fijar(sel, json.url);
+        aceptar(sel, json.url);
       } else {
         mostrar(sel, anterior);
         error(sel, json.error || mensajeDeEstado(xhr.status));
@@ -174,7 +322,7 @@
     }
     var img = new Image();
     img.referrerPolicy = "no-referrer";
-    img.onload = function () { if (input.value.trim() === url) { fijar(sel, url); } };
+    img.onload = function () { if (input.value.trim() === url) { aceptar(sel, url); } };
     img.onerror = function () {
       if (input.value.trim() !== url) { return; }
       input.value = antes;
@@ -194,6 +342,14 @@
   });
 
   document.addEventListener("click", function (e) {
+    var encuadrar = e.target.closest && e.target.closest("[data-selector-encuadrar]");
+    if (encuadrar) {
+      var elegido = selectorDe(encuadrar);
+      if (elegido.getAttribute("data-estado") !== "subiendo" && campo(elegido).value) {
+        abrirEncuadre(elegido, campo(elegido).value, false, function (url) { fijar(elegido, url); });
+      }
+      return;
+    }
     var boton = e.target.closest && e.target.closest("[data-selector-quitar]");
     if (!boton) { return; }
     var sel = selectorDe(boton);

@@ -14,3 +14,5 @@ class AlmacenConfig(AppConfig):
     def ready(self):
         for carpeta in (settings.ALMACEN_DATA_DIR, settings.ALMACEN_OBJETOS_DIR, settings.ALMACEN_TMP_DIR):
             carpeta.mkdir(parents=True, exist_ok=True)
+        from . import signals
+        signals.conectar()  # una imagen que deja de usarse se borra del almacén

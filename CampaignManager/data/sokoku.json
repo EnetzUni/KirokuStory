@@ -1,5 +1,5 @@
 {
- "about": "Bestiario de NPCs — Sokoku (10 nov 2026) y fichas de Zarek, Leah, Thalion y Balasar. Lo carga «python manage.py cargar_sokoku».",
+ "about": "Bestiario de NPCs — Sokoku (10 nov 2026) y fichas de Zarek, Leah, Thalion, Balasar, Ironfist, Pol y Rengar. Lo carga «python manage.py cargar_sokoku».",
  "campaign": "Infinity Blade",
  "common_rules": [
   {
@@ -138,6 +138,43 @@
      "Visión en la umbra",
      3,
      "Visión en la oscuridad hasta 60 pies (20 m); si ya la tenía por su raza, aumenta en 30 pies (10 m). Mientras está en la oscuridad, es invisible para cualquiera que dependa de su visión en la oscuridad para verla."
+    ]
+   ]
+  },
+  {
+   "name": "Maestro de combate",
+   "char_class": "Guerrero",
+   "description": "Arquetipo de guerrero que domina maniobras de combate y las alimenta con dados de superioridad. No está en el SRD 5.2.1: se añade para Ironfist.",
+   "abilities": [
+    [
+     "Superioridad en combate",
+     3,
+     "Conoce maniobras de combate (tres a nivel 3, cinco a nivel 7, siete a nivel 10 y nueve a nivel 15) y tiene dados de superioridad d8 (cuatro; cinco a nivel 7 y seis a nivel 15). Cada maniobra gasta un dado, que se suma a lo que diga la maniobra. Los recupera todos con un descanso corto o largo. Si una maniobra pide una salvación, su CD es 8 + su bonificador de competencia + su modificador de Fuerza o de Destreza, a su elección."
+    ],
+    [
+     "Estudiante de la guerra",
+     3,
+     "Gana competencia con un tipo de herramientas de artesano y con una de las habilidades que puede elegir un guerrero."
+    ],
+    [
+     "Conoce a tu enemigo",
+     7,
+     "Como acción adicional, sabe qué inmunidades, resistencias y vulnerabilidades tiene una criatura que vea a 10 m o menos. Una vez por descanso largo, o gastando un dado de superioridad."
+    ],
+    [
+     "Superioridad en combate mejorada",
+     10,
+     "Sus dados de superioridad pasan a ser d10."
+    ],
+    [
+     "Implacable",
+     15,
+     "Una vez por turno, al usar una maniobra, puede tirar 1d8 y usarlo en vez de gastar un dado de superioridad."
+    ],
+    [
+     "Superioridad en combate definitiva",
+     18,
+     "Sus dados de superioridad pasan a ser d12."
     ]
    ]
   }
@@ -314,6 +351,27 @@
     "area": 7
    },
    "description": "Una explosión de piedra y tierra estalla en un cubo de 7 m; las criaturas de la zona hacen una salvación de Destreza y el terreno se vuelve difícil."
+  },
+  {
+   "name": "Crear espíritu",
+   "level": 1,
+   "casting_time": "1 acción",
+   "range": null,
+   "duration": "Según el elemento",
+   "components": [],
+   "classes": [
+    "Hechicero"
+   ],
+   "attack": {
+    "dice": [
+     [
+      2,
+      10
+     ]
+    ],
+    "area": 0
+   },
+   "description": "Conjuro de la casa (Pol). Invoca un espíritu elemental que golpea sin tirada de ataque: no va contra la CA. Daño 2d10 + 5 + 2 × Carisma (para Pol, 2d10 + 15). Según su elemento:\n· Fuego: arde 1d4 turnos, 2d4 + 4 de daño de fuego por turno.\n· Eléctrico: salvación de Constitución CD 15.\n· Agua: durante 1d4 turnos deja un charco de 3 × 3 m; salvación de Acrobacias CD 15.\n· Viento: empuja 5 m y derriba; salvación CD 15.\n· Tierra: cura en vez de dañar.\nNivel 1 según su hoja, alcance y duración por confirmar con el máster."
   }
  ],
  "feats": [
@@ -322,7 +380,9 @@
   "Duro",
   "Toque feérico",
   "Experto en habilidades",
-  "Resiliente"
+  "Resiliente",
+  "Adepto metamágico",
+  "Adepto sobrenatural"
  ],
  "npcs": [
   {
@@ -653,7 +713,8 @@
    "pages": [
     "Copito"
    ],
-   "portrait": null
+   "portrait": null,
+   "unique": true
   },
   {
    "name": "Lobo mutante",
@@ -804,7 +865,8 @@
    "pages": [
     "Copito"
    ],
-   "portrait": null
+   "portrait": null,
+   "unique": true
   },
   {
    "name": "Leviatán de Tierra",
@@ -941,7 +1003,8 @@
    "pages": [
     "Galath"
    ],
-   "portrait": null
+   "portrait": null,
+   "unique": true
   },
   {
    "name": "Ashigaru Takeda",
@@ -1482,6 +1545,209 @@
     "Shogunato Takeda"
    ],
    "portrait": null
+  },
+  {
+   "name": "Takeda Shingen, el Tigre de Kai",
+   "section": "Takeda",
+   "race": "Mortal",
+   "char_class": "Jefe",
+   "level": 16,
+   "hp": 240,
+   "ac": 15,
+   "speed": 10,
+   "scores": [
+    14,
+    16,
+    15,
+    20,
+    18,
+    18
+   ],
+   "armor": {
+    "name": "Ō-yoroi del shogun",
+    "type": "Pesada",
+    "ap": 8,
+    "magic_ap": 0
+   },
+   "background": "Jefe · nivel 16 · Clan Takeda · shogun de Sokoku. Tan peligroso como Tokiasa, pero no por la fuerza: Shingen gana las batallas antes de desenvainar. Manda desde detrás de su línea, con el gunbai de hierro en la mano y el estandarte Fūrinkazan a la espalda de su portaestandarte. Prohibió recurrir a los inmortales en Sokoku. Inspirado en el Shingen histórico: las cuatro palabras de su estandarte, la estrategia del pájaro carpintero de Kawanakajima y el abanico de hierro con el que paró la espada de Uesugi Kenshin.",
+   "notes": "PV 240 (2 fases de 120) · CA 15 · AP 8 (ō-yoroi del shogun) · Vel. 10 m · Competencia +5 · Escuelas: Estandarte\n\nHabilidades: Atletismo +2 · Acrobacias +3 (desv.) · Juego de manos +3 · Sigilo +3 (desv.) · Arcanos +5 · Historia +10 · Investigación +10 · Naturaleza +5 · Religión +5 · Medicina +4 · Percepción +9 · Perspicacia +9 · Supervivencia +4 · Trato con animales +9 · Engañar +9 · Interpretación +4 · Intimidar +9 · Persuasión +9\n\nAtaque adicional: 2 golpes por activación. Pelea poco a propósito: sus acciones valen más dando órdenes.\n\nEn su fase: nunca pelea en primera línea. Alza Bosque si el grupo tiene tiradores o magos, Viento para cazar al que se ha quedado atrás, Fuego cuando los PJs están juntos y Montaña cuando cargan contra su línea. Gasta sus acciones en órdenes y solo desenvaina si alguien llega hasta él. Va siempre con su portaestandarte, una escolta de samuráis y, en batalla, uno o dos generales Takeda.",
+   "weapons": [
+    {
+     "name": "Tachi del shogun",
+     "house": "Katana",
+     "hit": 10,
+     "stat": "dex",
+     "mult": 1,
+     "text": "Tachi del shogun (katana, obra maestra): +10. A dos manos 2d10+16 cortante, a una mano 2d8+15 cortante. Penetrante 1. Iaido, Sangrado 3, Esgrima.",
+     "traits": [
+      [
+       "IAIDO",
+       null
+      ],
+      [
+       "SANGRADO",
+       3
+      ],
+      [
+       "ESGRIMA",
+       null
+      ]
+     ],
+     "equipped": true,
+     "attacks": [
+      {
+       "range": 1,
+       "area": 0,
+       "cooldown": 0,
+       "stat_bonus": null,
+       "pierce": 1,
+       "shred": 0,
+       "name": "Tachi del shogun · cortante · 2 manos",
+       "dice": [
+        [
+         2,
+         10
+        ]
+       ],
+       "extra": 16
+      },
+      {
+       "range": 1,
+       "area": 0,
+       "cooldown": 0,
+       "stat_bonus": null,
+       "pierce": 1,
+       "shred": 0,
+       "name": "Tachi del shogun · cortante · 1 mano",
+       "dice": [
+        [
+         2,
+         8
+        ]
+       ],
+       "extra": 15
+      }
+     ]
+    },
+    {
+     "name": "Gunbai de hierro",
+     "house": null,
+     "hit": 9,
+     "stat": "str",
+     "mult": 1,
+     "text": "Gunbai de hierro: +9, 1d8+8 contundente. Desarme. Con él para los golpes (Parada del abanico) y da las órdenes.",
+     "traits": [
+      [
+       "DESARME",
+       null
+      ]
+     ],
+     "equipped": true,
+     "attacks": [
+      {
+       "range": 1,
+       "area": 0,
+       "cooldown": 0,
+       "stat_bonus": null,
+       "pierce": 0,
+       "shred": 0,
+       "name": "Gunbai de hierro · contundente",
+       "dice": [
+        [
+         1,
+         8
+        ]
+       ],
+       "extra": 8
+      }
+     ]
+    }
+   ],
+   "abilities": [
+    {
+     "name": "Fūrinkazan, el estandarte",
+     "text": "Al empezar cada ronda, antes de la primera fase, Shingen alza una de las cuatro palabras de su estandarte. Manda sobre todo su bando hasta la ronda siguiente y no puede repetir la misma dos rondas seguidas.\n· Viento («rápido como el viento»): esta ronda su bando juega su fase antes que los PJs, aunque no le toque. Si la ronda anterior acabó con su fase, juega dos seguidas. Sus tropas tienen +4 m de velocidad y moverse no les provoca reacciones.\n· Bosque («silencioso como el bosque»): su bando no juega su fase. En su lugar, después de cada activación de un PJ, una unidad Takeda hace 1 acción (mover, atacar o Guardia), así que la fase enemiga queda repartida dentro de la de los PJs. Mientras tanto, sus tropas tienen cobertura media (+2 CA) y los ataques a distancia contra ellas, desventaja.\n· Fuego («fiero como el fuego»): cada tropa Takeda gana 1 ataque extra y +2 al daño. Shingen activa a sus unidades de dos en dos: las dos intercalan sus acciones como si fueran una sola activación.\n· Montaña («inmóvil como la montaña»): nadie de su bando puede ser empujado, derribado ni desplazado, y todos tienen +2 a la CA. Sus tropas no se mueven, pero tienen Guardia gratis sin gastar acción.\nEl estandarte lo lleva un portaestandarte (ficha de Samurái Takeda). Si cae o pierde la bandera, Shingen se queda con la última palabra alzada y ya no puede cambiarla.",
+     "uses": null,
+     "recharge": "ninguno",
+     "cooldown": null
+    },
+    {
+     "name": "El plan del Tigre",
+     "text": "Antes del combate, el máster escribe en secreto tres predicciones del tipo «si [un PJ] hace [algo], entonces…». Cuando un PJ hace lo que dice una, el máster la revela y la respuesta ocurre en el acto, antes de que se resuelva la acción del PJ. Respuestas posibles: la acción da contra un señuelo o una posición vacía; una unidad Takeda reacciona con una acción completa; o el PJ cae en una trampa preparada (derribado o inmovilizado hasta el final de su siguiente activación, sin salvación). Si el grupo espió su campamento antes de la batalla, cada éxito de Investigación o Sigilo CD 18 descubre una predicción.",
+     "uses": null,
+     "recharge": "ninguno",
+     "cooldown": null
+    },
+    {
+     "name": "El pájaro carpintero",
+     "text": "1 por combate, desde la ronda 2. Un destacamento oculto de hasta 5 tropas Takeda aparece en cualquier punto fuera de la vista de los PJs y actúa en el acto, fuera de turno, para empujar al grupo contra la línea principal. Si un PJ supera Perspicacia CD 18 al empezar esa ronda, lo ve venir: el destacamento llega una ronda tarde.",
+     "uses": 1,
+     "recharge": "corto",
+     "cooldown": null
+    },
+    {
+     "name": "Órdenes del gunbai",
+     "text": "Estandarte del shogun, 1 acción cada una, sin límite por ronda, 20 m. Un aliado hace en el acto una acción de mover o de atacar, aunque ya se haya activado. Ningún aliado puede recibir más de una orden por fase.",
+     "uses": null,
+     "recharge": "ninguno",
+     "cooldown": null
+    },
+    {
+     "name": "Las personas son el castillo",
+     "text": "Cuando un ataque va a impactar a Shingen y hay un Takeda a 2 m o menos, ese aliado se pone delante y recibe el golpe. Cada aliado puede hacerlo una vez por fase enemiga.",
+     "uses": null,
+     "recharge": "ninguno",
+     "cooldown": null
+    },
+    {
+     "name": "Leer el campo",
+     "text": "Fase 2, desde 120 PV. Al empezar la fase de los PJs, Shingen señala a uno. Ese PJ tiene que activarse el último de su bando esta ronda.",
+     "uses": null,
+     "recharge": "ninguno",
+     "cooldown": null
+    },
+    {
+     "name": "Presencia del Tigre",
+     "text": "Presencia aterradora, SAB CD 17 o aterrado. Además, mientras Shingen siga en pie, sus tropas tienen ventaja contra quedar aterradas.",
+     "uses": null,
+     "recharge": "ninguno",
+     "cooldown": null
+    },
+    {
+     "name": "Sin ejército",
+     "text": "Si no queda ningún Takeda a 20 m o menos, pierde Fūrinkazan, las Órdenes del gunbai y Las personas son el castillo. Con 60 PV o menos se retira si puede: un shogun no muere en una escaramuza.",
+     "uses": null,
+     "recharge": "ninguno",
+     "cooldown": null
+    },
+    {
+     "name": "Resistencia legendaria",
+     "text": "3 por combate. Si falla una salvación, puede elegir superarla.",
+     "uses": 3,
+     "recharge": "corto",
+     "cooldown": null
+    },
+    {
+     "name": "Parada del abanico",
+     "text": "Reacción, 1 por ronda. Con el gunbai de hierro, anula un impacto cuerpo a cuerpo que no sea crítico. Si lo anula, da una Orden del gunbai gratis. Romper guardia funciona contra él.",
+     "uses": null,
+     "recharge": "ninguno",
+     "cooldown": null
+    },
+    {
+     "name": "Iaido",
+     "text": "Reacción, 1 por combate, al empezar, con ventaja. Desenvaina y ataca con ventaja, antes del primer turno de cualquier bando o en el momento de la emboscada (la haga o la sufra). No se recupera durante el combate.",
+     "uses": 1,
+     "recharge": "corto",
+     "cooldown": null
+    }
+   ],
+   "pages": [
+    "Takeda Shingen",
+    "Shogunato Takeda"
+   ],
+   "portrait": null,
+   "unique": true
   },
   {
    "name": "Samurái de Yarikawa",
@@ -2304,7 +2570,8 @@
     "Yarikawa",
     "El inmortal de armadura plateada"
    ],
-   "portrait": null
+   "portrait": null,
+   "unique": true
   },
   {
    "was_like": "Tokiasa Yarikawa (",
@@ -2543,7 +2810,8 @@
     "Tokiasa Yarikawa",
     "Yarikawa"
    ],
-   "portrait": null
+   "portrait": null,
+   "unique": true
   },
   {
    "name": "Shinobi de Iga",
@@ -4574,7 +4842,8 @@
     "Hopkins",
     "Lantared"
    ],
-   "portrait": null
+   "portrait": null,
+   "unique": true
   },
   {
    "name": "Vikingo de Nordhjem",
@@ -6073,7 +6342,8 @@
     "Gregor Kessel",
     "Los Roterdraque"
    ],
-   "portrait": null
+   "portrait": null,
+   "unique": true
   },
   {
    "name": "Scarlet",
@@ -6227,7 +6497,8 @@
     "Scarlet",
     "Resistencia de Ream"
    ],
-   "portrait": null
+   "portrait": null,
+   "unique": true
   },
   {
    "name": "Spark",
@@ -6497,7 +6768,8 @@
     "Spark",
     "Resistencia de Ream"
    ],
-   "portrait": null
+   "portrait": null,
+   "unique": true
   },
   {
    "name": "Matón",
@@ -7312,7 +7584,8 @@
     }
    ],
    "pages": [],
-   "portrait": null
+   "portrait": null,
+   "unique": true
   },
   {
    "name": "Aurox",
@@ -7504,7 +7777,8 @@
     "Aurox"
    ],
    "portrait": null,
-   "acts_with": "Shayne"
+   "acts_with": "Shayne",
+   "unique": true
   },
   {
    "name": "Shayne",
@@ -7709,7 +7983,8 @@
     "Shayne (nómada)"
    ],
    "portrait": null,
-   "acts_with": "Aurox"
+   "acts_with": "Aurox",
+   "unique": true
   },
   {
    "name": "Guerrero del culto de Ausar",
@@ -8337,7 +8612,8 @@
    "pages": [
     "Facción Reforjada"
    ],
-   "portrait": null
+   "portrait": null,
+   "unique": true
   },
   {
    "name": "Harbinger",
@@ -8441,7 +8717,8 @@
    "pages": [
     "Facción Reforjada"
    ],
-   "portrait": null
+   "portrait": null,
+   "unique": true
   },
   {
    "name": "Husk",
@@ -8552,7 +8829,8 @@
    "pages": [
     "Facción Reforjada"
    ],
-   "portrait": null
+   "portrait": null,
+   "unique": true
   },
   {
    "name": "Weaver",
@@ -8677,7 +8955,8 @@
    "pages": [
     "Facción Reforjada"
    ],
-   "portrait": null
+   "portrait": null,
+   "unique": true
   },
   {
    "name": "Grim",
@@ -8767,7 +9046,8 @@
    "pages": [
     "Facción Reforjada"
    ],
-   "portrait": null
+   "portrait": null,
+   "unique": true
   },
   {
    "name": "Guerrero de Raidriar",
@@ -9411,7 +9691,8 @@
    "pages": [
     "Pirela"
    ],
-   "portrait": null
+   "portrait": null,
+   "unique": true
   },
   {
    "name": "Guerrero inmortal",
@@ -9665,7 +9946,8 @@
    "pages": [
     "El Arquivista"
    ],
-   "portrait": null
+   "portrait": null,
+   "unique": true
   },
   {
    "name": "El Crow Mauler",
@@ -9835,7 +10117,8 @@
    "pages": [
     "El Crow Mauler"
    ],
-   "portrait": null
+   "portrait": null,
+   "unique": true
   },
   {
    "name": "Saydhi, la corredora de Lantimor",
@@ -10001,7 +10284,8 @@
     "Saydhi",
     "Lantimor"
    ],
-   "portrait": null
+   "portrait": null,
+   "unique": true
   },
   {
    "name": "Terrovax, Alto Señor de la Casa Burke",
@@ -10167,7 +10451,8 @@
     "Terrovax",
     "Casa Burke"
    ],
-   "portrait": null
+   "portrait": null,
+   "unique": true
   },
   {
    "name": "Minnoch",
@@ -10311,7 +10596,8 @@
    "pages": [
     "Minnoch"
    ],
-   "portrait": null
+   "portrait": null,
+   "unique": true
   },
   {
    "name": "Zuorsara, sumo sacerdote del Culto de Ausar",
@@ -10456,7 +10742,8 @@
     "Zuorsara",
     "Culto de Ausar"
    ],
-   "portrait": null
+   "portrait": null,
+   "unique": true
   },
   {
    "name": "Ealoseum, el Inquisidor de la magia",
@@ -10621,7 +10908,8 @@
    "pages": [
     "Ealoseum"
    ],
-   "portrait": null
+   "portrait": null,
+   "unique": true
   },
   {
    "name": "Thane, señor de la Casa Ix",
@@ -10803,7 +11091,8 @@
     "Thane",
     "Casa Ix"
    ],
-   "portrait": null
+   "portrait": null,
+   "unique": true
   },
   {
    "name": "Ashimar, rey de Hespern",
@@ -10955,7 +11244,8 @@
     "Ashimar",
     "Hespern"
    ],
-   "portrait": null
+   "portrait": null,
+   "unique": true
   },
   {
    "name": "Melek, señor de la guerra",
@@ -11159,7 +11449,8 @@
     "Melek",
     "Consejo de Nordjem"
    ],
-   "portrait": null
+   "portrait": null,
+   "unique": true
   },
   {
    "name": "Lelindre, la Señora del Fin",
@@ -11308,7 +11599,8 @@
     "Lelindre",
     "Templo de Akai"
    ],
-   "portrait": null
+   "portrait": null,
+   "unique": true
   },
   {
    "name": "Raidriar, el Rey Dios",
@@ -11474,7 +11766,8 @@
    "pages": [
     "Raidriar"
    ],
-   "portrait": "retratos/images_1.jpg"
+   "portrait": "retratos/images_1.jpg",
+   "unique": true
   },
   {
    "name": "Galath, el Desvelador de Secretos",
@@ -11627,7 +11920,8 @@
    "pages": [
     "Galath"
    ],
-   "portrait": null
+   "portrait": null,
+   "unique": true
   },
   {
    "name": "Ausar el Vil",
@@ -11782,7 +12076,8 @@
    "pages": [
     "Ausar el Vil"
    ],
-   "portrait": null
+   "portrait": null,
+   "unique": true
   }
  ],
  "pcs": [
@@ -12582,6 +12877,419 @@
    },
    "pages": [
     "Koroth"
+   ]
+  },
+  {
+   "name": "Ironfist",
+   "portrait": "ironfist.jpg",
+   "race": "Humano",
+   "subrace": null,
+   "char_class": "Guerrero",
+   "subclass": "Maestro de combate",
+   "level": 9,
+   "xp": 48000,
+   "hp": 75,
+   "temp_hp": 75,
+   "ac": 16,
+   "inspiration": 2,
+   "scores": [
+    10,
+    10,
+    10,
+    10,
+    10,
+    10
+   ],
+   "background": "Humano, guerrero maestro de combate. Lo juega Arra.\n\nPendiente: su historia, su apariencia, sus características, salvaciones, competencias e idiomas llegan con su ficha de nivel20, que todavía no se ha enviado.",
+   "notes": "Afinidad con PNJ: Isa 8 (cree que debería ser más).\n\nCaracterísticas provisionales, todas a 10, hasta que llegue su ficha de nivel20.",
+   "armor": {
+    "name": "Armadura pesada",
+    "type": "Pesada",
+    "ap": 9,
+    "magic_ap": 0,
+    "current_ap": 8,
+    "text": "Armadura pesada mejorada tres veces (+3)."
+   },
+   "weapons": [
+    {
+     "name": "Espadón",
+     "house": "Espadón",
+     "formula": "3 + str",
+     "equipped": true,
+     "text": "El espadón de la casa, mejorado: +3 al golpe y +2 al daño, ya sumados. Lleva incrustada su gema roja.",
+     "traits": null,
+     "attacks": [
+      {
+       "range": 1,
+       "area": 0,
+       "cooldown": 0,
+       "stat_bonus": null,
+       "pierce": 0,
+       "shred": 1,
+       "name": "Espadón · slash · 2 manos",
+       "dice": [
+        [
+         2,
+         10
+        ]
+       ],
+       "extra": 12
+      },
+      {
+       "range": 1,
+       "area": 0,
+       "cooldown": 0,
+       "stat_bonus": null,
+       "pierce": 0,
+       "shred": 1,
+       "name": "Espadón · pierce · 2 manos",
+       "dice": [
+        [
+         2,
+         10
+        ]
+       ],
+       "extra": 14
+      },
+      {
+       "range": 1,
+       "area": 0,
+       "cooldown": 0,
+       "stat_bonus": "str",
+       "pierce": 0,
+       "shred": 1,
+       "name": "Espadón · blunt · 2 manos",
+       "dice": [
+        [
+         2,
+         10
+        ]
+       ],
+       "extra": 8
+      }
+     ]
+    },
+    {
+     "name": "Arco Largo",
+     "house": "Arco Largo",
+     "formula": null,
+     "equipped": true,
+     "text": "",
+     "traits": null,
+     "attacks": null
+    }
+   ],
+   "items": [
+    {
+     "catalog": "Poción de curación",
+     "quantity": 8
+    },
+    {
+     "name": "Pendiente mágico",
+     "quantity": 1,
+     "consumable": false,
+     "text": "Se activa con una reacción: +2 a la CA durante 2 turnos. Después necesita 5 turnos para volver a usarse."
+    },
+    {
+     "name": "Gema roja de la espada",
+     "quantity": 1,
+     "consumable": false,
+     "text": "Incrustada en el espadón. Se activa gratis: añade 1d8 al daño del golpe y después el objetivo recibe 6 de daño por turno, como un sangrado. Una vez por descanso corto."
+    }
+   ],
+   "gold": 3130,
+   "spells": [],
+   "feats": [],
+   "abilities": [],
+   "granted_uses": [
+    {
+     "name": "Tomar aliento",
+     "uses": 1,
+     "recharge": "corto"
+    },
+    {
+     "name": "Acción súbita",
+     "uses": 1,
+     "recharge": "corto"
+    },
+    {
+     "name": "Indómito",
+     "uses": 1,
+     "recharge": "corto"
+    },
+    {
+     "name": "Superioridad en combate",
+     "uses": 5,
+     "recharge": "corto"
+    }
+   ],
+   "unique_skill": {
+    "name": "Alumno prodigioso",
+    "text": "Suma su bonificador de competencia a sus tiradas de golpe y de daño.",
+    "uses": null
+   },
+   "pages": []
+  },
+  {
+   "name": "Pol",
+   "player": "_adriann.l",
+   "portrait": "pol.png",
+   "race": "Semielfo",
+   "subrace": null,
+   "char_class": "Hechicero",
+   "subclass": "Hechicería dracónica",
+   "level": 9,
+   "xp": 48500,
+   "hp": 50,
+   "temp_hp": 33,
+   "ac": 15,
+   "inspiration": 0,
+   "scores": [
+    9,
+    14,
+    18,
+    10,
+    10,
+    20
+   ],
+   "magic_points": 34,
+   "ap_bonus": 2,
+   "background": "Pol Luna. Semielfo, hechicero de linaje dracónico (dragón azul); legal bueno. Trasfondo personalizado. Lo juega _adriann.l.\n\nApariencia: mide 1,72 m, es rubio, bastante delgado y viste muy pijo para la época. Tiene los ojos gris brillante, que son lo que más destaca de él.\n\nHistoria: desde pequeño ha tenido una buena familia y una buena casa. Ha crecido de una manera normal, pero al llegar a los 18 años decidió salir a la aventura porque se aburría y quería conocer mundo.\n\nPersonalidad: es muy amable con todo el mundo y le encanta la fiesta. Siempre busca una excusa para conocer a gente nueva. No calla ni debajo del agua.\nDefectos: muchas veces no sabe decir que no a algunas locuras, por miedo a perderse algo.",
+   "notes": "Afinidades:\n· Iretrone: donde nació y se crió. Le guarda mucho cariño, pero no se siente identificado con la gente de allí.\n· Pirella: el pueblo donde veraneaba de niño; le trae recuerdos agridulces.\nAfinidad con PNJ:\n· Sus padres: aún por determinar, pero tiene pinta de que no están de acuerdo con su modo de vida.\n· Erya: ella también está marginada, como Pol, y le salvó de morir ahogado. Siente algo muy fuerte por ella y le agobia; aún no sabe qué siente porque le da miedo (enamorado al 80 %).\nAfinidad con el grupo: Thalion 10, Balasar 5, Leah −2, Hellel 10, Iron 5, Isa (sin número), Zarek 0.\n\nCrear espíritu: ver el conjuro (de la casa). Mano de Bigby es la Mano arcana del SRD; a su manera:\n· La mano: CA 20, 60 PV, Fuerza 26 (+8). Dura 1 minuto, se mueve 18 m, golpea a 1,5 m y se invoca a 30 m.\n· Puño: si impacta (d20 + competencia + Carisma), 4d8.\n· Empujón: Fuerza de la mano contra Atletismo o Acrobacias; lo empuja 1,5 m + 1,5 m × Carisma.\n· Agarrar: salvación de Fuerza (con ventaja si es mediano o pequeño). Si lo agarra, lo puede aplastar: 2d6 + Carisma.\n· Ponerse en medio: +2 a la CA y +2 a las salvaciones de Destreza de quien protege. Quien intente pasar con menos de 26 de Fuerza no puede; con más, es terreno difícil.\n\nCompetente en las salvaciones de Constitución y Carisma, y en Arcanos, Intimidar, Juego de manos, Naturaleza, Percepción y Persuasión. Armas: ballesta ligera, bastón, daga, dardo y honda. Idiomas: pangeano, élfico, euskera y dracónico. CD de salvación de conjuros 17, ataque de conjuro +9. Percepción pasiva 14.",
+   "armor": {
+    "name": "Capa",
+    "type": "Ligera",
+    "ap": 6,
+    "magic_ap": 0,
+    "current_ap": 8,
+    "text": "La capa de Pol, mejorada (cree que al máximo). Sus escamas de dragón le dan +2 AP más (ajuste del máster): 8 en total."
+   },
+   "weapons": [
+    {
+     "name": "Daga",
+     "house": "Daga",
+     "formula": null,
+     "equipped": true,
+     "text": "",
+     "traits": null,
+     "attacks": null
+    }
+   ],
+   "items": [
+    {
+     "name": "Bastón",
+     "quantity": 1,
+     "consumable": false,
+     "text": "Arma sencilla con la que es competente. Sin ataques en la ficha hasta saber sus números."
+    },
+    {
+     "name": "Anillo de Hellel",
+     "quantity": 1,
+     "consumable": false,
+     "text": "Recibe la mitad del daño de fuego, y sus conjuros le cuestan la mitad de puntos de magia."
+    },
+    {
+     "name": "Piedra de comunicación",
+     "quantity": 1,
+     "consumable": false,
+     "text": "Para comunicarse a distancia."
+    }
+   ],
+   "gold": 1900,
+   "spells": [
+    "Agarre electrizante",
+    "Descarga de fuego",
+    "Prestidigitación",
+    "Rayo de escarcha",
+    "Escudo",
+    "Proyectil mágico",
+    "Alterar el propio aspecto",
+    "Contorno borroso",
+    "Hacer añicos",
+    "Bola de fuego",
+    "Contrahechizo",
+    "Volar",
+    "Invisibilidad mejorada",
+    "Muro de fuego",
+    "Cono de frío",
+    "Mano arcana",
+    "Crear espíritu"
+   ],
+   "feats": [],
+   "abilities": [
+    {
+     "name": "Afinidad espiritual",
+     "text": "Habilidad de la casa (nivel 3), de su conexión con los espíritus: cede una acción a los espíritus, lo que le permite moverse y atacar con ellos."
+    },
+    {
+     "name": "Linaje de dragón azul",
+     "text": "Su antepasado era un dragón azul: su afinidad es el daño de relámpago. Con Afinidad elemental suma su modificador de Carisma a una tirada de daño de relámpago de un conjuro, y puede gastar 1 punto de hechicería para tener resistencia al relámpago durante 1 hora."
+    },
+    {
+     "name": "Ancestro dragón",
+     "text": "Habla, lee y escribe dracónico. En las pruebas de Carisma para tratar con dragones, su bonificador de competencia se duplica si se aplica."
+    },
+    {
+     "name": "Metamagia de Pol",
+     "text": "Sus opciones de metamagia, con puntos de hechicería (Fuente de magia):\n· Conjuro duplicado: un conjuro de un solo objetivo y sin alcance personal alcanza a una segunda criatura; cuesta tantos puntos como el nivel del conjuro (1 si es un truco).\n· Conjuro sutil: 1 punto; lo lanza sin componentes verbales ni somáticos.\n· Conjuro doble: nivel del conjuro + 2 puntos; lanza el conjuro dos veces.\n· Conjuro rápido: 2 puntos; el conjuro pasa a acción adicional.\n· Conjuro elevado: 3 puntos; un objetivo tiene desventaja en su tirada de salvación.\n· Conjuro cuidadoso: 1 punto; los aliados elegidos superan la tirada de salvación."
+    }
+   ],
+   "granted_uses": [
+    {
+     "name": "Fuente de magia",
+     "uses": 9,
+     "recharge": "largo"
+    }
+   ],
+   "unique_skill": null,
+   "pages": [
+    "Iretrone"
+   ]
+  },
+  {
+   "name": "Rengar",
+   "player": "Guillipro",
+   "portrait": "rengar.png",
+   "framing": "61,20,1.8",
+   "race": "Humano",
+   "subrace": null,
+   "char_class": "Brujo",
+   "subclass": "Patrón infernal",
+   "level": 9,
+   "xp": 48000,
+   "hp": 45,
+   "temp_hp": 45,
+   "ac": 13,
+   "inspiration": 0,
+   "scores": [
+    10,
+    12,
+    10,
+    10,
+    10,
+    20
+   ],
+   "background": "Rengar. Humano (alternativo), brujo del Patrón infernal con el Pacto del tomo. Lo juega Guillipro.\n\nPendiente: su historia, su apariencia, sus características, salvaciones, competencias e idiomas llegan con su ficha de nivel20, que todavía no se ha enviado.",
+   "notes": "Velocidad 10 m (30 pies). Visión del diablo: ve en la oscuridad, también en la mágica, hasta 40 m.\nCon la ballesta impacta a +2; con la Descarga sobrenatural, a +9.\n\nSu Descarga sobrenatural (invocaciones Lanza sobrenatural, Descarga agónica y Descarga ahuyentadora): alcance 100 m, +5 al daño de cada rayo y, al impactar, puede empujar al objetivo 3 m en línea recta.\n\nSin armadura: es competente con armadura ligera. CA 13 = 12 + DES según las normas de la casa (nivel20 pone 11 porque usa la regla del manual).\n\nCaracterísticas provisionales hasta que llegue su ficha de nivel20: DES 12 (+1) y CAR 20 (+5), sacadas de sus tiradas de ataque; el resto, a 10.",
+   "armor": null,
+   "weapons": [
+    {
+     "name": "Ballesta",
+     "house": "Ballesta",
+     "formula": null,
+     "equipped": true,
+     "traits": null,
+     "attacks": null,
+     "handling_upgrades": 1,
+     "damage_upgrades": 1,
+     "text": "La ballesta de la casa, mejorada: 1 mejora de impacto (+1) y 1 de daño (+3, la Mejora de la ballesta). Tambor 1: recarga después de cada disparo (1 acción, o la acción o el ataque extra)."
+    }
+   ],
+   "items": [
+    {
+     "name": "Virote",
+     "quantity": 20,
+     "consumable": true,
+     "text": "Munición de ballesta."
+    },
+    {
+     "catalog": "Tinta",
+     "quantity": 1,
+     "text": ""
+    },
+    {
+     "catalog": "Pluma",
+     "quantity": 1,
+     "text": ""
+    },
+    {
+     "name": "Cuchillo pequeño",
+     "quantity": 1,
+     "consumable": false,
+     "text": "Un cuchillo pequeño; no es un arma de la ficha."
+    },
+    {
+     "name": "Carta de un colega muerto",
+     "quantity": 1,
+     "consumable": false,
+     "text": "Le plantea una pregunta que todavía no sabe responder."
+    },
+    {
+     "name": "Muda de ropas comunes",
+     "quantity": 1,
+     "consumable": false,
+     "text": "Ropa de recambio, sencilla."
+    },
+    {
+     "name": "Libro de las sombras",
+     "quantity": 1,
+     "consumable": false,
+     "text": "El grimorio que le dio su patrón (Pacto del tomo): mientras lo lleve encima, puede lanzar a voluntad los tres trucos que eligió con el pacto, que no cuentan como trucos conocidos."
+    }
+   ],
+   "gold": 10,
+   "spells": [
+    "Descarga sobrenatural"
+   ],
+   "feats": [
+    {
+     "name": "Adepto metamágico",
+     "text": "Aprendes dos opciones de Metamagia a tu elección de la clase de hechicero. Ganas 2 puntos de hechicería, que solo puedes gastar en Metamagia, y los recuperas al terminar un descanso largo.",
+     "uses": 2,
+     "recharge": "largo"
+    },
+    {
+     "name": "Adepto sobrenatural",
+     "text": "Requisito: Lanzamiento de conjuros o Magia del pacto. Aprendes una invocación sobrenatural a tu elección de la clase de brujo; si tiene requisitos, solo puedes elegirla si eres brujo y los cumples. Al subir de nivel puedes cambiarla por otra."
+    }
+   ],
+   "abilities": [
+    {
+     "name": "Pacto del tomo",
+     "text": "Invocación: su patrón le dio un grimorio, el Libro de las sombras. Mientras lo lleve encima, puede lanzar a voluntad los tres trucos que eligió con el pacto, que no cuentan como trucos conocidos."
+    },
+    {
+     "name": "Lanza sobrenatural",
+     "text": "Invocación: el alcance de su Descarga sobrenatural es de 100 m (300 pies)."
+    },
+    {
+     "name": "Descarga agónica",
+     "text": "Invocación: suma su modificador de Carisma (+5) al daño de cada rayo de su Descarga sobrenatural."
+    },
+    {
+     "name": "Descarga ahuyentadora",
+     "text": "Invocación: cuando un rayo de su Descarga sobrenatural impacta a una criatura, puede empujarla hasta 3 m en línea recta, alejándola de él."
+    },
+    {
+     "name": "Visión del diablo",
+     "text": "Invocación: ve con normalidad en la oscuridad, mágica o no, hasta 40 m."
+    }
+   ],
+   "granted_uses": [
+    {
+     "name": "La suerte del oscuro",
+     "uses": 1,
+     "recharge": "corto"
+    }
+   ],
+   "unique_skill": null,
+   "pages": []
+  }
+ ],
+ "races": [
+  {
+   "name": "Semielfo",
+   "speed": 9,
+   "description": "Especie de la casa (no está en el SRD 5.2.1): hijos de elfos y humanos, entre los dos mundos. La juega Pol.",
+   "abilities": [
+    [
+     "Visión en la oscuridad (18 m)",
+     "Gracias a tu sangre élfica ves en la penumbra a 18 m como si fuera luz brillante, y en la oscuridad como si fuera penumbra. En la oscuridad no distingues colores, solo tonos de gris."
+    ],
+    [
+     "Ancestro feérico",
+     "Tienes ventaja en las tiradas de salvación para no quedar hechizado, y ningún efecto mágico puede dormirte."
+    ]
    ]
   }
  ]

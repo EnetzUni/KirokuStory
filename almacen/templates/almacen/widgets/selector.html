@@ -1,14 +1,15 @@
-{% load i18n %}{% comment %}almacen.widgets.SelectorImagen: la imagen (si «vista»), el botón para elegir un archivo (que se
-sube tal cual al almacén, imagenes.js), «Quitar» y el campo de la URL, que es lo único que viaja con el formulario.
-Sin «enlace», ese campo solo se ve sin JavaScript (para pegar un enlace a mano).{% endcomment %}
-<div class="selector-imagen{% if not widget.vista %} sin-vista{% endif %}{% if not widget.enlace %} sin-enlace{% endif %}" data-selector-imagen data-subir="{{ widget.subir }}" data-max-bytes="{{ widget.max_bytes }}" data-valor="{{ widget.value|default_if_none:'' }}"{% if widget.autoenviar %} data-autoenviar{% endif %}>
-    {% if widget.vista %}<div class="selector-imagen-vista" data-selector-vista>{% if widget.value %}<img src="{{ widget.value }}" alt="" referrerpolicy="no-referrer">{% endif %}</div>{% endif %}
+{% load i18n almacen %}{% comment %}almacen.widgets.SelectorImagen: la imagen (si «vista»), el botón para elegir un archivo (que se
+sube tal cual al almacén, imagenes.js), «Encuadrar» (con «encuadre»), «Quitar» y el campo de la URL, que es lo único que viaja
+con el formulario. Sin «enlace», ese campo solo se ve sin JavaScript (para pegar un enlace a mano).{% endcomment %}
+<div class="selector-imagen{% if not widget.vista %} sin-vista{% endif %}{% if not widget.enlace %} sin-enlace{% endif %}{% if widget.encuadre %} con-encuadre{% endif %}" data-selector-imagen data-subir="{{ widget.subir }}" data-max-bytes="{{ widget.max_bytes }}" data-valor="{{ widget.value|default_if_none:'' }}"{% if widget.autoenviar %} data-autoenviar{% endif %}{% if widget.encuadre %} data-encuadre="{{ widget.encuadre }}"{% endif %}{% if widget.nombre %} data-nombre="{{ widget.nombre }}"{% endif %}>
+    {% if widget.vista %}<div class="selector-imagen-vista" data-selector-vista>{% if widget.value %}<img src="{{ widget.value }}" alt="" referrerpolicy="no-referrer" style="{{ widget.value|encuadre }}">{% endif %}</div>{% endif %}
     <div class="selector-imagen-cuerpo">
         <div class="selector-imagen-botones">
             <label class="btn btn-pequeno selector-imagen-elegir">
                 <input type="file" accept="{{ widget.accept }}" data-selector-archivo{% if widget.attrs.disabled %} disabled{% endif %}>
                 <span data-selector-texto{% if not widget.etiqueta %} data-elegir="{% translate 'Elegir imagen' %}" data-cambiar="{% translate 'Cambiar imagen' %}"{% endif %}>{% if widget.etiqueta %}{{ widget.etiqueta }}{% elif widget.value %}{% translate "Cambiar imagen" %}{% else %}{% translate "Elegir imagen" %}{% endif %}</span>
             </label>
+            {% if widget.encuadre %}<button type="button" class="btn btn-pequeno selector-imagen-encuadrar" data-selector-encuadrar{% if not widget.value %} hidden{% endif %}>{% translate "Encuadrar" %}</button>{% endif %}
             {% if widget.quitar %}<button type="button" class="btn btn-pequeno btn-texto" data-selector-quitar{% if not widget.value %} hidden{% endif %}>{% translate "Quitar" %}</button>{% endif %}
             <span class="selector-imagen-ayuda">{% translate "o arrástrala aquí" %}</span>
         </div>

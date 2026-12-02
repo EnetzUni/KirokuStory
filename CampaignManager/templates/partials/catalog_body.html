@@ -1,0 +1,23 @@
+{% load i18n %}{% comment %}What a card of «Catálogo» unfolds (`c`, from views_catalog): its text, its numbers, its attacks, its traits
+explained, and who has it. The same for an item, a weapon, an armor, a spell (loaded on demand), a trait or a state.{% endcomment %}
+{% if c.description %}<div class="lectura-p ficha-catalogo-texto">{{ c.description|linebreaks }}</div>{% endif %}
+{% if c.facts %}<dl class="datos-catalogo">{% for label, value in c.facts %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}</dl>{% endif %}
+{% if c.attacks %}
+<ul class="lista-limpia ataques-catalogo" aria-label="{% translate 'Ataques' %}">
+    {% for a in c.attacks %}<li>
+        <span class="ataque-nombre"><b>{{ a.name }}</b><span class="pequeno atenuado">{{ a.meta }}{% if a.scaling %} · {% blocktranslate with dice=a.scaling %}+{{ dice }} por nivel extra{% endblocktranslate %}{% endif %}</span>{% if a.armor %}<span class="fila-s" style="gap:4px">{% for d in a.armor %}<span class="pastilla p-coral">{{ d }}</span>{% endfor %}</span>{% endif %}</span>
+        <span class="ataque-dano" title="{% translate 'Daño' %}">{{ a.damage }}</span>
+    </li>{% endfor %}
+</ul>
+{% endif %}
+{% if c.trait_rows %}
+<ul class="lista-limpia rasgos-catalogo" aria-label="{% translate 'Rasgos' %}">
+    {% for t in c.trait_rows %}<li><span class="rasgo">{{ t.label }}</span> <span class="pequeno">{{ t.description|default:"—" }}</span></li>{% endfor %}
+</ul>
+{% endif %}
+{% if c.links %}<p class="pequeno"><b>{{ c.links_label }}:</b> {{ c.links|join:", " }}</p>{% endif %}
+{% if c.carriers %}<p class="pequeno"><b>{% translate "Lo lleva el grupo" %}:</b> {{ c.carriers|join:", " }}</p>{% endif %}
+{# A master changes or deletes the piece, if it is the general catalog's or this campaign's (game rule 27), and publishes or hides it (rule 28). #}
+{% if c.manage %}<div class="fila-s" style="gap:6px">
+{% if c.manage.visibility %}<form method="post" action="{{ c.manage.visibility }}">{% csrf_token %}{% if c.manage.hidden %}<input type="hidden" name="oculta" value="0"><button class="btn btn-principal btn-pequeno" title="{% translate 'Los jugadores la verán en el catálogo' %}">{% translate "Publicar" %}</button>{% else %}<input type="hidden" name="oculta" value="1"><button class="btn btn-pequeno" title="{% translate 'Solo la veréis los másteres' %}">{% translate "Ocultar a los jugadores" %}</button>{% endif %}</form>{% endif %}
+<a class="btn btn-pequeno" href="{{ c.manage.edit }}">{% translate "Editar" %}</a><a class="btn btn-pequeno btn-texto" style="color:var(--danger-text)" href="{{ c.manage.delete }}">{% translate "Borrar" %}</a></div>{% endif %}

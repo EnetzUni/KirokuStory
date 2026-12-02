@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% comment %}Deleting a sheet or a piece of the catalog, for a master (game rule 27): what goes with it, what stays, and,
+when it is used in a campaign they do not direct, why it cannot be deleted. It cannot be undone.{% endcomment %}
+{% block title %}{{ title }} · {{ campaign.name }}{% endblock %}
+{% block content %}
+<section class="pila lectura" aria-labelledby="h-borrar">
+    <nav class="migas" aria-label="{% translate 'Ruta' %}"><a href="{{ back }}">{% translate "Volver" %}</a></nav>
+    <h1 id="h-borrar">{{ title }}</h1>
+    {% if blockers %}
+    <div class="aviso" role="alert">
+        <p><b>{% translate "No puedes borrarlo." %}</b> {% translate "Se usa en campañas que no diriges:" %} {% for c in blockers %}{{ c.name }}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>
+        <p class="pequeno">{% translate "Solo sus másteres pueden quitarlo de allí." %}</p>
+    </div>
+    <a class="btn" href="{{ back }}">{% translate "Volver" %}</a>
+    {% else %}
+    <div class="aviso">
+        <p><b>{% translate "No se puede deshacer." %}</b> {% translate "Se borra:" %}</p>
+        <ul>{% for line in going %}<li>{{ line }}</li>{% endfor %}</ul>
+        {% if kept %}<p class="pequeno">{{ kept }}</p>{% endif %}
+    </div>
+    <form method="post" class="fila-s">{% csrf_token %}
+        <button type="submit" class="btn btn-peligro">{{ button }}</button>
+        <a class="btn" href="{{ back }}">{% translate "No, volver" %}</a>
+    </form>
+    {% endif %}
+</section>
+{% endblock %}

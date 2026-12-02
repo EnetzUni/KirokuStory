@@ -144,6 +144,23 @@ def subir_rutas(carpeta, *, simular=False):
     return hechas, fallidas
 
 
+def en_uso(objeto_id) -> bool:
+    """¿Alguna URL guardada apunta a este objeto? (en cualquier ImagenURLField, con o sin encuadre)."""
+    texto = str(objeto_id)
+    return any(modelo._default_manager.filter(**{f"{campo}__contains": texto}).exists()
+               for modelo, campo in campos_de_imagen())
+
+
+def liberar(ids):
+    """Borra del almacén (archivo y fila) los objetos de `ids` que ya no usa nada de la web."""
+    borrados = 0
+    for obj in Objeto.objects.filter(pk__in=list(ids)):
+        if not en_uso(obj.id):
+            obj.borrar()
+            borrados += 1
+    return borrados
+
+
 def ids_en_uso() -> set:
     """Los ids de los objetos a los que apunta alguna URL guardada en la base de datos."""
     usados = set()

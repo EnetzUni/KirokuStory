@@ -393,3 +393,114 @@ class AdminTests(AlmacenTestCase):
         pagina = self.client.get(reverse("admin:CampaignManager_item_add")).content.decode()
         self.assertIn("data-selector-imagen", pagina)
         self.assertIn("almacen/imagenes.js", pagina)
+
+
+class BorradoAutomaticoTests(AlmacenTestCase):
+    """Una imagen que deja de usarse en toda la web se borra del almacén en el momento (signals.py)."""
+
+    def setUp(self):
+        super().setUp()
+        self.a, self.b = self.subido(), self.subido(png_bytes(color="#123456"))
+
+    def guardar(self, obj, **cambios):
+        with self.captureOnCommitCallbacks(execute=True):
+            for campo, valor in cambios.items():
+                setattr(obj, campo, valor)
+            obj.save()
+
+    def sigue(self, objeto):
+        return Objeto.objects.filter(pk=objeto.pk).exists() and objeto.ruta_absoluta.exists()
+
+    def test_cambiar_o_quitar_la_imagen(self):
+        espada = Item.objects.create(name="Espada", image=self.a.url)
+        self.guardar(espada, image=self.b.url)
+        self.assertFalse(self.sigue(self.a))  # fila y archivo
+        self.assertTrue(self.sigue(self.b))
+        self.guardar(espada, image="")
+        self.assertFalse(self.sigue(self.b))
+
+    def test_una_imagen_que_usa_otro_campo_se_queda(self):
+        espada = Item.objects.create(name="Espada", image=self.a.url)
+        copia = Item.objects.create(name="Espada (copia)", image=self.a.url + "#encuadre=50,30,1.5", template=espada)
+        Campaign.objects.create(name="Alforge", start_date="2026-01-01", cover=self.b.url)
+        self.guardar(espada, image="")
+        self.assertTrue(self.sigue(self.a))  # la copia la usa (con otro encuadre)
+        with self.captureOnCommitCallbacks(execute=True):
+            copia.delete()
+        self.assertFalse(self.sigue(self.a))
+        self.assertTrue(self.sigue(self.b))
+
+    def test_cambiar_solo_el_encuadre_o_otro_campo_no_borra(self):
+        espada = Item.objects.create(name="Espada", image=self.a.url)
+        self.guardar(espada, image=self.a.url + "#encuadre=40,10,2")
+        self.guardar(espada, name="Espada larga")
+        with self.captureOnCommitCallbacks(execute=True):
+            espada.save(update_fields=["name"])
+        self.assertTrue(self.sigue(self.a))
+
+    def test_borrar_lo_que_la_tenia(self):
+        campana = Campaign.objects.create(name="Alforge", start_date="2026-01-01", cover=self.a.url)
+        campana.maps.create(name="Mapa", image=self.b.url)
+        with self.captureOnCommitCallbacks(execute=True):
+            campana.delete()  # el mapa se va en cascada
+        self.assertFalse(self.sigue(self.a))
+        self.assertFalse(self.sigue(self.b))
+
+    def test_si_el_cambio_se_deshace_la_imagen_sigue(self):
+        from django.db import transaction
+        espada = Item.objects.create(name="Espada", image=self.a.url)
+        with self.captureOnCommitCallbacks(execute=True):
+            try:
+                with transaction.atomic():
+                    espada.image = ""
+                    espada.save()
+                    raise RuntimeError
+            except RuntimeError:
+                pass
+        self.assertTrue(self.sigue(self.a))
+
+    def test_enlaces_externos(self):
+        escudo = Item.objects.create(name="Escudo", image="https://ejemplo.org/escudo.png")
+        self.guardar(escudo, image=self.a.url)
+        self.guardar(escudo, image="https://ejemplo.org/otro.png")
+        self.assertFalse(self.sigue(self.a))
+        self.assertTrue(self.sigue(self.b))  # lo que nadie ha quitado de un campo no se toca aquí
+
+
+class EncuadreTests(AlmacenTestCase):
+    """El encuadre va en la URL (#encuadre=x,y,zoom) y lo aplica el CSS: el archivo no se toca."""
+
+    def test_estilo(self):
+        from .encuadre import estilo
+        url = "http://testserver/almacen/o/3f2a0000-0000-4000-8000-000000000000.jpg"
+        self.assertEqual(estilo(url), "")
+        self.assertEqual(estilo(url + "#encuadre=40,12.5,1.75"),
+                         "object-position:40% 12.5%;scale:1.75;transform-origin:40% 12.5%")
+        self.assertEqual(estilo(url + "#encuadre=300,50,9"), "object-position:100% 50%;scale:4;transform-origin:100% 50%")
+        for malo in ["#encuadre=a,b,c", "#encuadre=50,50", "#encuadre=50,50,1;color:red", "#otra"]:
+            self.assertEqual(estilo(url + malo), "", malo)
+
+    def test_la_url_con_encuadre_vale_y_sigue_siendo_la_misma_imagen(self):
+        obj = self.subido()
+        url = obj.url + "#encuadre=50,30,1.4"
+        self.assertEqual(ImagenURLFormField().clean(url), url)
+        self.assertEqual(id_de_url(url), obj.id)
+        self.assertEqual(self.client.get(url).status_code, 200)
+
+    def test_el_selector_con_encuadre(self):
+        html = SelectorImagen(encuadre="personaje", nombre="Aria").render(
+            "portrait", "https://ejemplo.org/a.png#encuadre=50,30,1.4", attrs={"id": "id_portrait"})
+        self.assertIn('data-encuadre="personaje"', html)
+        self.assertIn('data-nombre="Aria"', html)
+        self.assertIn("data-selector-encuadrar", html)
+        self.assertIn('style="object-position:50% 30%;scale:1.4;transform-origin:50% 30%"', html)
+        self.assertNotIn("data-encuadre", SelectorImagen().render("image", "", attrs={"id": "id_image"}))
+
+    def test_los_campos_de_personajes_y_objetos_se_encuadran(self):
+        from CampaignManager.models import Character
+        self.assertEqual(Character._meta.get_field("portrait").formfield().widget.encuadre, "personaje")
+        self.assertEqual(Item._meta.get_field("image").formfield().widget.encuadre, "objeto")
+        self.assertEqual(Campaign._meta.get_field("cover").formfield().widget.encuadre, "")
+        admin = get_user_model().objects.create_superuser("jefa", password="x")
+        self.client.force_login(admin)
+        self.assertContains(self.client.get(reverse("admin:CampaignManager_item_add")), 'data-encuadre="objeto"')

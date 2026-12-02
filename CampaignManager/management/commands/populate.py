@@ -27,6 +27,8 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from CampaignManager import rules
+from CampaignManager.catalog_images import fill_images
+from CampaignManager.equipment import normalize_weapons
 from CampaignManager.models import (
     Ability,
     Attack,
@@ -244,7 +246,9 @@ class Command(BaseCommand):
         # His dart: a copy of the "Dardo" template, equipped, with the to hit on his
         # sheet. His other items are generic and carried directly.
         # It goes in his inventory before it is equipped (game rule 5).
-        dart = balasar.items.filter(template=dart_template).first() or dart_template.make_copy()
+        # (Its own to hit makes it a variant of the Dardo, «Dardo · Balasar»: game rule 26.)
+        dart = (balasar.items.filter(weapon__isnull=False, name=dart_template.name, template__isnull=False).first()
+                or dart_template.make_copy())
         Inventory.objects.update_or_create(character=balasar, item=dart, defaults={"quantity": 1})
         Weapon.objects.update_or_create(
             item=dart, defaults={"to_hit": BALASAR_DART_TO_HIT, "equipped": True}
@@ -253,6 +257,10 @@ class Command(BaseCommand):
         for name in OWN_ITEMS:
             item = upsert(Item, {"name": name, "template": None}, price=None)
             Inventory.objects.update_or_create(character=balasar, item=item, defaults={"quantity": 1})
+        # A weapon copy with numbers of its own becomes a variant (game rule 26, equipment.py).
+        normalize_weapons()
+        # The catalog's pictures (catalog_images.py), for what the fixtures and this command brought.
+        fill_images(Item, Spell)
 
         self.stdout.write(self.style.SUCCESS(
             f"Done: campaign '{campaign.name}' and character '{balasar.name}' "

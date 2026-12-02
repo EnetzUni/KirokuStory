@@ -1,7 +1,10 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path
 
-from . import views, views_characters, views_diary, views_home, views_map, views_rumours, views_setup, views_turns, views_world
+from . import (
+    views, views_catalog, views_characters, views_diary, views_home, views_map, views_rumours, views_setup, views_turns,
+    views_world,
+)
 
 campaign = "c/<int:campaign_id>/"
 
@@ -49,6 +52,19 @@ urlpatterns = [
     path(campaign + "mundo/<slug:slug>/borrar/", views_world.page_delete, name="world_delete"),
     path(campaign + "mundo/<slug:slug>/resumen/", views_world.page_preview, name="world_preview"),
 
+    # Catálogo: weapons, armor, items, spells, traits and states, for everyone in the campaign
+    path(campaign + "catalogo/", views_catalog.CatalogView.as_view(), name="catalog"),
+    path(campaign + "catalogo/conjuro/<int:pk>/", views_catalog.catalog_spell, name="catalog_spell"),
+    # The master's catalog: new pieces (of the campaign), changes and deletions (game rule 27)
+    path(campaign + "catalogo/nuevo/<slug:kind>/", views_catalog.catalog_new, name="catalog_new"),
+    path(campaign + "catalogo/pieza/<int:pk>/editar/", views_catalog.catalog_piece, name="catalog_pieza_edit"),
+    path(campaign + "catalogo/pieza/<int:pk>/borrar/", views_catalog.catalog_piece_delete, name="catalog_pieza_delete"),
+    # «Publicar» / «Ocultar»: whether the players see a piece (game rule 28)
+    path(campaign + "catalogo/pieza/<int:pk>/visibilidad/", views_catalog.catalog_piece_visibility,
+         name="catalog_pieza_visibility"),
+    path(campaign + "catalogo/conjuro/<int:pk>/editar/", views_catalog.catalog_spell_piece, name="catalog_conjuro_edit"),
+    path(campaign + "catalogo/conjuro/<int:pk>/borrar/", views_catalog.catalog_spell_delete, name="catalog_conjuro_delete"),
+
     # Rumores
     path(campaign + "rumores/", views_rumours.RumourListView.as_view(), name="rumours"),
     path(campaign + "rumores/nuevo/", views_rumours.RumourCreateView.as_view(), name="rumours_new"),
@@ -83,6 +99,10 @@ urlpatterns = [
     path(campaign + "personajes/<int:pk>/editar/", views_characters.character_edit, name="character_edit"),
     path(campaign + "personajes/<int:pk>/revision/", views_characters.character_review, name="character_review"),
     path(campaign + "personajes/<int:pk>/copiar/", views_characters.character_copy, name="character_copy"),
+    path(campaign + "personajes/<int:pk>/ajustes/", views_characters.character_settings, name="character_settings"),
+    # A new faction (game rule 29): a world page of the category «Facción»
+    path(campaign + "personajes/faccion/nueva/", views_characters.faction_new, name="faction_new"),
+    path(campaign + "personajes/<int:pk>/borrar/", views_characters.character_delete, name="character_delete"),
 
     # Turnos
     path(campaign + "turnos/", views_turns.TurnsView.as_view(), name="turns"),

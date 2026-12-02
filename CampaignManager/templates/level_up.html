@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% load i18n mesa %}
+{% load i18n mesa almacen %}
 {% block title %}{% translate "Subir de nivel" %} · {{ character.name }}{% endblock %}
 {% block content %}
 <section class="pila" aria-labelledby="h-nivel">
     <nav class="migas" aria-label="{% translate 'Ruta' %}"><a href="{% url 'characters' campaign.pk %}">{% translate "Personajes" %}</a> <span aria-hidden="true">›</span> <a href="{% url 'sheet' campaign.pk character.pk %}">{{ character.name }}</a> <span aria-hidden="true">›</span> <span>{% translate "Subir de nivel" %}</span></nav>
     <div class="fila-s">
-        <span class="avatar" style="background:{{ character|avatar_color }}">{% if character.portrait %}<img src="{{ character.portrait }}" referrerpolicy="no-referrer" alt="">{% else %}{{ character.name|initial }}{% endif %}</span>
+        <span class="avatar" style="background:{{ character|avatar_color }}">{% if character.portrait %}<img src="{{ character.portrait }}" referrerpolicy="no-referrer" style="{{ character.portrait|encuadre }}" alt="">{% else %}{{ character.name|initial }}{% endif %}</span>
         <div class="pila-s" style="gap:2px">
             <h1 id="h-nivel">{% blocktranslate with name=character.name n=plan.level %}{{ name }} sube al nivel {{ n }}{% endblocktranslate %}</h1>
             <span class="atenuado">{{ character.race.name }} · {{ character.char_class.name }}{% if character.subclass %} ({{ character.subclass.name }}){% endif %} · {% translate "nivel" %} {{ character.level }} → {{ plan.level }} · {{ character.xp }} XP</span>

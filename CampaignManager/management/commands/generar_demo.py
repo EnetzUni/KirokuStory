@@ -108,9 +108,9 @@ CHARACTERS = {
                  bg="Monja del templo del río. Busca al ladrón que se llevó las linternas sagradas.",
                  acts=[cooldown("Golpe aturdidor", 1, 0)], inv=[it("Lanza", "weapon", equipped=True), it(GOLD, "item", 30)]),
     "orco": dict(name="Saqueador orco", npc=True, **ORC),
-    "oswin": dict(name="Oswin, el mercader", npc=True, race="Mediano", cls="Bardo", xp=0, hp=9, thp=9, ac=10, tap=0,
+    "oswin": dict(name="Oswin, el mercader", npc=True, person=True, race="Mediano", cls="Bardo", xp=0, hp=9, thp=9, ac=10, tap=0,
                   st=[9, 11, 10, 14, 13, 15], mp=2, inv=[it(GOLD, "item", 900), it("Poción de curación", "item", 6)]),
-    "morwen": dict(name="Lady Morwen", npc=True, race="Tiefling", sub="abisal", cls="Brujo", scl="Patrón infernal", xp=14000,
+    "morwen": dict(name="Lady Morwen", npc=True, person=True, race="Tiefling", sub="abisal", cls="Brujo", scl="Patrón infernal", xp=14000,
                    hp=44, thp=44, ac=15, tap=3, st=[10, 14, 14, 12, 13, 18], mp=6,
                    acts=[uses("Pacto de la Ceniza", 1, "largo", 1)],
                    inv=[it("Revolver", "weapon", equipped=True), it("Brigantina", "armor", equipped=True)]),
@@ -399,6 +399,7 @@ class Command(BaseCommand):
             xp=data["xp"], level=rules.level_for_xp(data["xp"]), hp=data["hp"], temp_hp=data["thp"], ac=data["ac"], temp_ap=0, inspiration=data.get("insp", 0),
             strength=st[0], dexterity=st[1], constitution=st[2], intelligence=st[3], wisdom=st[4], charisma=st[5],
             background=data.get("bg", ""), notes=data.get("notes", ""),
+            unique_person=data.get("person", False),  # a named NPC is a person (game rule 25); the orc, generic
         )
         for act in data.get("acts", []):
             row = CharacterAbility(character=character, ability=Ability.objects.get(name=act["name"]))

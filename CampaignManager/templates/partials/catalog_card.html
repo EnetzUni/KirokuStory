@@ -1,0 +1,16 @@
+{% load i18n almacen %}{% comment %}One card of «Catálogo» (`c`, from views_catalog): a <details> with its picture, name and main
+numbers; pressed, the rest. A spell's card loads its text when it opens (data-ficha, mesa.js); without JavaScript it
+leads to the spell's page.{% endcomment %}{% spaceless %}
+<details id="cat-{{ c.id }}" class="ficha-catalogo" data-buscar="{{ c.search }}"{% if c.body_url %} data-ficha="{{ c.body_url }}"{% endif %}>
+<summary>
+<span class="ficha-catalogo-icono{% if not c.image %} sin-imagen{% endif %}">{% if c.image %}<img src="{{ c.image }}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" style="{{ c.image|encuadre }}">{% else %}<span aria-hidden="true">{{ c.name|slice:":1" }}</span>{% endif %}</span>
+<span class="ficha-catalogo-cabeza">
+<span class="ficha-catalogo-nombre">{{ c.name }}{% for m in c.marks %} <span class="pastilla {{ m.cls }}">{% translate m.label %}</span>{% endfor %}</span>
+{% if c.line %}<span class="pequeno atenuado">{{ c.line }}</span>{% endif %}
+{% if c.traits %}<span class="fila-s" style="gap:4px">{% for t in c.traits %}<span class="rasgo" title="{{ t.description|truncatechars:220 }}">{{ t.label }}</span>{% endfor %}</span>{% endif %}
+</span>
+{% if c.badge %}<span class="pastilla p-morado ficha-catalogo-dato" title="{% translate 'Daño' %}">{{ c.badge }}</span>{% endif %}
+</summary>
+<div class="ficha-catalogo-cuerpo"{% if c.body_url %} data-cuerpo{% endif %}>{% if c.body_url %}<a href="{{ c.fallback_url }}">{% translate "Ver el conjuro entero" %}</a>{% else %}{% include "partials/catalog_body.html" %}{% endif %}</div>
+</details>
+{% endspaceless %}

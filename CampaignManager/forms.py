@@ -11,9 +11,9 @@ from .campaign_models import COLOR_PALETTE
 from .mapping import parse_path
 from .permissions import npc_templates_for
 from .models import (
-    BoardCard, Campaign, Character, CharacterClass, Item, Map, MapLocation, Page, Post, Quest, QuestObjective, Race,
-    Rumour, RumourCategory, Scene, Session, Spell, Stat, Subclass, Subrace, TimelineEvent, User,
-    time_zone_choices,
+    BoardCard, Campaign, Character, CharacterClass, Effect, Item, Map, MapLocation, Page, Post, Quest, QuestObjective, Race,
+    Rumour, RumourCategory, Scene, Session, Spell, Stat, Subclass, Subrace, TimelineEvent, User, Weapon,
+    time_zone_choices, validate_to_hit,
 )
 
 
@@ -378,7 +378,7 @@ class ScoresStepForm(forms.Form):
 
 class IdentityStepForm(forms.Form):
     name = forms.CharField(label="Nombre", max_length=100)
-    portrait = ImagenURLFormField(label="Retrato", required=False)
+    portrait = ImagenURLFormField(label="Retrato", required=False, widget=SelectorImagen(encuadre="personaje"))
     background = forms.CharField(label="Trasfondo", required=False, max_length=10000, widget=forms.Textarea(attrs={"rows": 6}))
     player = forms.ModelChoiceField(User.objects.none(), label="Jugador", required=False)
     # NPCs only: level, hit points and armor class need not follow the rules (a bestiary entry, a boss...).
@@ -418,7 +418,7 @@ class BespokeWeaponFields(forms.Form):
                                        help_text="AP que ignora. 0 o vacío: nada.")
     weapon_shred = forms.IntegerField(label="Triturante", required=False, min_value=0, max_value=50,
                                       help_text="AP que quita después del golpe.")
-    weapon_image = ImagenURLFormField(label="Imagen del arma", required=False)
+    weapon_image = ImagenURLFormField(label="Imagen del arma", required=False, widget=SelectorImagen(encuadre="objeto"))
 
     def clean_weapon_damage(self):
         text = self.cleaned_data.get("weapon_damage", "")
@@ -447,7 +447,7 @@ class BespokeArmorFields(forms.Form):
     armor_type = forms.ChoiceField(label="Tipo", required=False, choices=[])
     armor_ap = forms.IntegerField(label="AP en total", required=False, min_value=0, max_value=200, initial=0)
     armor_magic_ap = forms.IntegerField(label="AP mágico en total", required=False, min_value=0, max_value=200, initial=0)
-    armor_image = ImagenURLFormField(label="Imagen de la armadura", required=False)
+    armor_image = ImagenURLFormField(label="Imagen de la armadura", required=False, widget=SelectorImagen(encuadre="objeto"))
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -465,18 +465,21 @@ class BespokeArmorFields(forms.Form):
 
 class EquipmentStepForm(BespokeWeaponFields, BespokeArmorFields):
     weapons = forms.ModelMultipleChoiceField(
-        Item.objects.filter(weapon__isnull=False, template__isnull=True, bespoke=False).order_by("name"),
+        Item.objects.filter(weapon__isnull=False, template__isnull=True, bespoke=False, hidden=False).order_by("name"),
         label="Armas", required=False, widget=forms.CheckboxSelectMultiple)
     armor = forms.ModelChoiceField(
-        Item.objects.filter(armor__isnull=False, template__isnull=True, bespoke=False).order_by("name"),
+        Item.objects.filter(armor__isnull=False, template__isnull=True, bespoke=False, hidden=False).order_by("name"),
         label="Armadura", required=False, empty_label="Sin armadura", widget=forms.RadioSelect)
 
-    def __init__(self, *args, npc=False, **kwargs):
+    def __init__(self, *args, npc=False, campaign=None, **kwargs):
         super().__init__(*args, **kwargs)
         if npc:  # the master's own pieces made before can be chosen again
             self.fields["weapons"].queryset = Item.objects.filter(weapon__isnull=False, template__isnull=True).order_by("name")
             self.fields["armor"].queryset = Item.objects.filter(armor__isnull=False, template__isnull=True).order_by("name")
-        else:
+        if campaign is not None:  # the general catalog and this campaign's own pieces (game rule 27)
+            for name in ("weapons", "armor"):
+                self.fields[name].queryset = self.fields[name].queryset.for_campaign(campaign)
+        if not npc:
             for name in list(self.fields):
                 if name.startswith(("weapon_", "armor_")):
                     del self.fields[name]
@@ -495,21 +498,34 @@ class CharacterMasterForm(forms.ModelForm):
     class Meta:
         model = Character
         fields = ["name", "player", "status", "portrait", "background", "race", "subrace", "char_class", "subclass",
-                  "level", "xp", "hp", "temp_hp", "ac", "own_speed", "temp_ap", "inspiration", "magic_points", "magic_points_bonus",
-                  *rules.ABILITY_KEYS, "dead", "acts_with"]
+                  "level", "xp", "hp", "temp_hp", "ac", "own_speed", "temp_ap", "ap_bonus", "magic_ap_bonus", "inspiration",
+                  "magic_points", "magic_points_bonus", *rules.ABILITY_KEYS, "dead", "acts_with", "in_party", "hidden",
+                  "unique_person"]
         labels = {"name": "Nombre", "player": "Jugador", "status": "Estado", "portrait": "Retrato", "background": "Trasfondo",
                   "race": "Raza", "subrace": "Linaje", "char_class": "Clase", "subclass": "Subclase", "level": "Nivel",
                   "xp": "XP", "hp": "Vida máxima", "temp_hp": "Vida actual", "ac": "Clase de armadura",
-                  "own_speed": "Velocidad propia (m)", "temp_ap": "AP actuales",
+                  "own_speed": "Velocidad propia (m)", "temp_ap": "AP actuales", "ap_bonus": "AP máximo extra",
+                  "magic_ap_bonus": "AP mágico máximo extra",
                   "inspiration": "Inspiración", "magic_points": "Puntos de magia actuales",
                   "magic_points_bonus": "Ajuste de puntos de magia", "dead": "Muerto", "acts_with": "Actúa a la vez con",
+                  "in_party": "En el grupo", "hidden": "Oculto a los jugadores", "unique_person": "Persona única",
                   **{key: rules.ABILITY_NAMES[key] for key in rules.ABILITY_KEYS}}
         help_texts = {"magic_points_bonus": "Se suma a lo que da la clase a su nivel (puede ser negativo).",
                       "own_speed": "Vacía: la de su raza. Para quien corre, vuela o se arrastra a otro paso.",
-                      "temp_ap": "El máximo sale de la armadura equipada: cámbialo abajo, en «Armadura equipada».",
+                      "temp_ap": "Puede pasar del máximo si tú lo quieres. El máximo sale de la armadura equipada (cámbiala "
+                                 "abajo) más el AP máximo extra.",
+                      "ap_bonus": "Se suma al máximo de AP de su armadura, o lo da sin armadura. Puede ser negativo.",
+                      "magic_ap_bonus": "Se suma al AP mágico máximo de su armadura. Puede ser negativo.",
                       "level": "Cambiarlo aquí no aplica lo que da el nivel (subclase, mejoras): es tu decisión.",
                       "acts_with": "Una pareja que pelea como una sola (Shayne y Aurox): en los turnos, si van seguidos, "
-                                   "tienen un único turno y entran juntos al combate. Vale para los dos."}
+                                   "tienen un único turno y entran juntos al combate. Vale para los dos.",
+                      "in_party": "Un PNJ que acompaña al grupo por un tiempo o para siempre: sale en «El grupo», entra en "
+                                  "los combates con él y los jugadores ven su ficha (no sus notas).",
+                      "hidden": "Fuera de las listas que ven los jugadores, por si es un spoiler. Su jugador y los másteres "
+                                "lo siguen viendo.",
+                      "unique_person": "Una persona con nombre propio (Ausar el Vil): puede morir y guarda sus heridas de un "
+                                       "combate a otro. Sin marcar, un PNJ genérico (Bandido): no muere y entra en cada "
+                                       "combate a tope."}
         widgets = {"background": forms.Textarea(attrs={"rows": 4})}
 
     def __init__(self, *args, campaign=None, **kwargs):
@@ -535,7 +551,7 @@ class CharacterMasterForm(forms.ModelForm):
                                                  if campaign else Character.objects.none())
             self.fields["acts_with"].empty_label = "Nadie: actúa solo"
         else:
-            del self.fields["acts_with"]
+            del self.fields["acts_with"], self.fields["in_party"], self.fields["unique_person"]
 
     def save(self, commit=True):
         """A pair goes both ways: its new partner acts with it too, and an old one stops."""
@@ -551,6 +567,8 @@ class CharacterMasterForm(forms.ModelForm):
 
     def clean(self):
         cleaned = super().clean()
+        if "unique_person" in self.fields and cleaned.get("dead") and not cleaned.get("unique_person"):
+            self.add_error("dead", "Un PNJ genérico no muere: márcalo como persona única o quita «Muerto».")
         if (cleaned.get("new_race") or "").strip():
             cleaned["race"] = bespoke.race(cleaned["new_race"], cleaned.get("new_race_speed"))
             cleaned["subrace"] = None
@@ -966,4 +984,130 @@ class WeatherRegionForm(forms.Form):
             return cleaned
         cleaned.update(place_name=found[0]["name"], latitude=found[0]["latitude"], longitude=found[0]["longitude"])
         return cleaned
+
+
+# ---------------------------------------------------------------------------
+# El catálogo del máster (game rule 27): weapons, armor, items and spells, made, changed and deleted by the masters.
+# A piece made in a campaign is that campaign's. Changing a weapon template changes every copy (game rule 26).
+# ---------------------------------------------------------------------------
+
+class PieceForm(forms.ModelForm):
+    """What every piece has: name, text, price, whether it is used up, whether the players see it (game rule 28), and
+    its picture."""
+
+    class Meta:
+        model = Item
+        fields = ["name", "description", "price", "consumable", "hidden", "image"]
+        labels = {"name": "Nombre", "description": "Descripción", "price": "Precio (po)", "consumable": "Se gasta al usarlo",
+                  "hidden": "Oculta a los jugadores", "image": "Imagen"}
+        help_texts = {"consumable": "Un consumible sale en «Objetos» › «Consumibles».",
+                      "hidden": "Solo la ven los másteres hasta que la publiques."}
+        widgets = {"description": forms.Textarea(attrs={"rows": 4}), "image": SelectorImagen(encuadre="objeto")}
+
+
+class WeaponPieceForm(forms.Form):
+    """A weapon's own numbers: its category, its to hit and what each damage upgrade adds (game rules 14 and 26)."""
+    category = forms.ChoiceField(label="Categoría", choices=Weapon.Category.choices,
+                                 help_text="Dónde sale en el catálogo: a distancia, o cuerpo a cuerpo por su peso.")
+    to_hit = forms.CharField(label="Golpe", max_length=50, validators=[validate_to_hit],
+                             help_text="Un entero opcional, «str» o «dex» y un multiplicador opcional: «dex», «2 + str», "
+                                       "«-3 + dex x2».")
+    damage_per_upgrade = forms.IntegerField(
+        label="Daño por mejora (▲)", min_value=0, max_value=20,
+        help_text="Lo que suma cada mejora de daño a todos sus ataques: 2 las ligeras, 3 las medias, 4 las pesadas, 5 la "
+                  "más grande. 0: su daño no se mejora.")
+
+
+class ArmorPieceForm(forms.Form):
+    """An armor's type and the AP it gives in total (its own and its type's)."""
+    armor_type = forms.ChoiceField(label="Tipo", choices=[])
+    ap = forms.IntegerField(label="AP en total", min_value=0, max_value=200)
+    magic_ap = forms.IntegerField(label="AP mágico en total", min_value=0, max_value=200)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["armor_type"].choices = [(name, name) for name in bespoke.armor_type_names()]
+
+
+class AttackForm(forms.Form):
+    """One attack of a weapon or a spell. `attack` is the row it changes (empty: a new attack)."""
+    attack = forms.IntegerField(required=False, widget=forms.HiddenInput)
+    name = forms.CharField(label="Ataque", max_length=100, required=False)
+    dice = forms.CharField(label="Dados", max_length=60, required=False, help_text="«2d8» o «1d10 + 1d4»")
+    scaling = forms.CharField(label="Dados por nivel extra", max_length=60, required=False,
+                              help_text="Solo conjuros: los que suma cada nivel de espacio por encima del suyo")
+    extra = forms.IntegerField(label="Daño fijo", required=False, min_value=-50, max_value=500, initial=0)
+    stat_bonus = forms.ChoiceField(label="Suma al daño", required=False, choices=[("", "Nada"), *Stat.choices])
+    range = forms.IntegerField(label="Alcance (m)", required=False, min_value=0, max_value=5000)
+    area = forms.IntegerField(label="Área (m)", required=False, min_value=0, max_value=1000, initial=0)
+    cooldown = forms.IntegerField(label="Enfriamiento (rondas)", required=False, min_value=0, max_value=99, initial=0)
+    pierce = forms.IntegerField(label="Penetrante", required=False, min_value=0, max_value=50)
+    shred = forms.IntegerField(label="Triturante", required=False, min_value=0, max_value=50)
+
+    def _dice(self, field):
+        text = self.cleaned_data.get(field, "")
+        try:
+            bespoke.parse_dice(text)
+        except ValueError as error:
+            raise forms.ValidationError(f"«{error}» no son dados: escribe por ejemplo 2d6 o 1d10 + 1d4.")
+        return text
+
+    def clean_dice(self):
+        return self._dice("dice")
+
+    def clean_scaling(self):
+        return self._dice("scaling")
+
+    def attack_data(self):
+        """None for an empty row (or one marked to delete); else what bespoke.save_attack() needs."""
+        data = self.cleaned_data
+        name = (data.get("name") or "").strip()
+        if not name or data.get("DELETE"):
+            return None
+        return {"pk": data.get("attack"), "name": name, "dice": bespoke.parse_dice(data.get("dice")),
+                "scaling": bespoke.parse_dice(data.get("scaling")), "extra": data.get("extra") or 0,
+                "stat_bonus": data.get("stat_bonus") or None, "range": data.get("range"), "area": data.get("area") or 0,
+                "cooldown": data.get("cooldown") or 0, "pierce": data.get("pierce") or 0, "shred": data.get("shred") or 0}
+
+
+AttackFormSet = forms.formset_factory(AttackForm, extra=1, can_delete=True)
+
+
+class TraitForm(forms.Form):
+    """A trait of a weapon or armor (SANGRADO 3, BARRIDO...): an Effect written in capitals, with its value."""
+    effect = forms.ModelChoiceField(Effect.objects.none(), label="Rasgo", required=False, empty_label="—")
+    value = forms.IntegerField(label="Valor", required=False, min_value=-99, max_value=999,
+                               help_text="La X del rasgo (SANGRADO 3). Vacío si no tiene")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["effect"].queryset = Effect.objects.traits()
+
+
+TraitFormSet = forms.formset_factory(TraitForm, extra=2, can_delete=True)
+
+
+class SpellPieceForm(forms.ModelForm):
+    """A spell: its numbers, its components and the classes that cast it."""
+    classes = forms.ModelMultipleChoiceField(CharacterClass.objects.none(), required=False, label="Clases que lo lanzan",
+                                             widget=forms.CheckboxSelectMultiple)
+
+    class Meta:
+        model = Spell
+        fields = ["name", "level", "casting_time", "range", "duration", "description", "image", "components"]
+        labels = {"name": "Nombre", "level": "Nivel", "casting_time": "Tiempo de lanzamiento", "range": "Alcance (m)",
+                  "duration": "Duración", "description": "Descripción", "image": "Imagen", "components": "Componentes"}
+        help_texts = {"range": "0: lanzador o toque. Vacío: Vista, Ilimitado o Especial."}
+        widgets = {"description": forms.Textarea(attrs={"rows": 6}), "image": SelectorImagen(encuadre="objeto"),
+                   "components": forms.CheckboxSelectMultiple}
+
+    def __init__(self, *args, campaign=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["level"] = forms.IntegerField(label="Nivel", min_value=0, max_value=9, help_text="0 es un truco.")
+        classes = CharacterClass.objects.order_by("name")
+        if campaign is not None and not campaign.is_aegis:
+            classes = classes.filter(aegis_only=False)
+        self.fields["classes"].queryset = classes
+        if self.instance.pk:
+            self.fields["classes"].initial = list(self.instance.characterclass_set.values_list("pk", flat=True))
 

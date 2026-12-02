@@ -1,51 +1,23 @@
-{% load i18n mesa %}{% url 'rumours' campaign.pk as here %}
-<div id="rumores" class="fila">
-    <div class="ancho pila-s" style="gap:12px">
-        {% if total or is_master %}
-        <nav class="fila-s" aria-label="{% translate 'Categorías de rumores' %}">
-            <a class="chip{% if not current_category %} on{% endif %}" href="{{ here }}" data-ajax-link{% if not current_category %} aria-current="true"{% endif %}>{% translate "Todos" %} <span class="pequeno atenuado">&nbsp;{{ total }}</span></a>
-            {% for f in filters %}
-            <a class="chip chip-rumor{% if current_category == f.category.pk|stringformat:'s' %} on{% endif %}" href="{{ here }}?cat={{ f.category.pk }}" data-ajax-link style="--cat:{{ f.category.color }}"{% if current_category == f.category.pk|stringformat:'s' %} aria-current="true"{% endif %}><i aria-hidden="true"></i>{{ f.category.name }} <span class="pequeno atenuado">&nbsp;{{ f.count }}</span></a>
-            {% endfor %}
-            {% if uncategorized %}<a class="chip{% if current_category == 'sin' %} on{% endif %}" href="{{ here }}?cat=sin" data-ajax-link>{% translate "Sin categoría" %} <span class="pequeno atenuado">&nbsp;{{ uncategorized }}</span></a>{% endif %}
-        </nav>
-        {% endif %}
-
-        {% for it in items %}{% with r=it.rumour %}
-        <article id="rumor-{{ r.pk }}" class="tarjeta compacta rumor{% if not r.published %} oculto{% endif %}" style="--cat:{{ it.category.color|default:'var(--line)' }}">
-            <div class="fila-s" style="justify-content:space-between">
-                <span class="fila-s" style="gap:6px">
-                    {% if it.category %}<span class="pastilla" style="background:{{ it.category.color }};color:{{ it.category.text_color }}">{{ it.category.name }}</span>{% endif %}
-                    {% if is_master and not r.published %}<span class="pastilla p-morado">{% translate "Oculto" %}</span>{% endif %}
-                </span>
-                {% if is_master %}<span class="pastilla {{ it.truth_pill }}" title="{% translate 'Solo lo ves tú' %}">{{ r.get_truth_display }}</span>{% endif %}
-            </div>
-            <div class="rumor-texto">{% wiki r.text %}</div>
-            {% if r.source or it.source_page or it.place or it.session %}
-            <p class="pequeno atenuado">
-                {% if it.source_page %}— <a href="{% url 'world_page' campaign.pk it.source_page.slug %}">{{ it.source_page.title }}</a>{% elif r.source %}— {{ r.source }}{% endif %}
-                {% if it.place %}· {% translate "en" %} <a href="{% url 'world_page' campaign.pk it.place.slug %}">{{ it.place.title }}</a>{% endif %}
-                {% if it.session %}· {% translate "Sesión" %} {{ it.session.number }}{% endif %}
-            </p>
-            {% endif %}
-            {% if is_master %}
-            <form method="post" action="{% url 'rumours_action' campaign.pk r.pk %}" data-ajax data-target="#rumores" class="fila-s">{% csrf_token %}
-                <input type="hidden" name="cat" value="{{ current_category }}">
-                <button class="btn btn-pequeno{% if not r.published %} btn-principal{% endif %}" name="accion" value="publicar">{% if r.published %}{% translate "Ocultar" %}{% else %}{% translate "Publicar" %}{% endif %}</button>
-                <a class="btn btn-pequeno" href="{% url 'rumours_edit' campaign.pk r.pk %}">{% translate "Editar" %}</a>
-                <button class="btn btn-pequeno btn-texto" style="color:var(--danger-text)" name="accion" value="borrar" data-confirmar="{% translate '¿Borrar este rumor?' %}">{% translate "Borrar" %}</button>
-            </form>
-            {% endif %}
-        </article>
-        {% endwith %}{% empty %}
-        <p class="atenuado">{% if is_master %}{% translate "No hay rumores aquí. Añade uno con «Nuevo rumor»." %}{% else %}{% translate "Todavía no ha llegado ningún rumor." %}{% endif %}</p>
+{% load i18n mesa %}{% url 'rumours' campaign.pk as here %}{% comment %}
+The part of «Rumores» that AJAX replaces: the categories to filter by, the master's categories (folded), and a forum:
+the rumours on the left, each with its first words as its title, the rest and who said it, its category's colour and
+the picture of who said it or where; the one chosen, whole on the right, with «Publicar», «Editar» and «Borrar».
+{% endcomment %}
+<div id="rumores" class="pila-s" style="gap:12px">
+    {% if total or is_master %}
+    <nav class="fila-s" aria-label="{% translate 'Categorías de rumores' %}">
+        <a class="chip{% if not current_category %} on{% endif %}" href="{{ here }}" data-ajax-link{% if not current_category %} aria-current="true"{% endif %}>{% translate "Todos" %} <span class="pequeno atenuado">&nbsp;{{ total }}</span></a>
+        {% for f in filters %}
+        <a class="chip chip-rumor{% if current_category == f.category.pk|stringformat:'s' %} on{% endif %}" href="{{ here }}?cat={{ f.category.pk }}" data-ajax-link style="--cat:{{ f.category.color }}"{% if current_category == f.category.pk|stringformat:'s' %} aria-current="true"{% endif %}><i aria-hidden="true"></i>{{ f.category.name }} <span class="pequeno atenuado">&nbsp;{{ f.count }}</span></a>
         {% endfor %}
-    </div>
+        {% if uncategorized %}<a class="chip{% if current_category == 'sin' %} on{% endif %}" href="{{ here }}?cat=sin" data-ajax-link>{% translate "Sin categoría" %} <span class="pequeno atenuado">&nbsp;{{ uncategorized }}</span></a>{% endif %}
+    </nav>
+    {% endif %}
 
     {% if is_master %}
-    <aside class="lateral pila">
-        <div class="tarjeta compacta">
-            <h2 class="rotulo">{% translate "Categorías" %}</h2>
+    <details id="categorias-rumores" class="tarjeta compacta">
+        <summary class="rotulo" style="cursor:pointer">{% translate "Categorías" %}</summary>
+        <div class="pila-s" style="margin-top:8px">
             <p class="ayuda">{% translate "Cada rumor lleva el color de su categoría: un comunicado oficial, una leyenda... Los jugadores ven el nombre y el color, no la verdad." %}</p>
             {% for c, form in category_forms %}
             <form method="post" action="{% url 'rumours_category' campaign.pk %}" data-ajax data-target="#rumores" class="fila-s categoria-rumor">{% csrf_token %}
@@ -65,6 +37,63 @@
                 <button class="btn btn-pequeno btn-principal" name="accion" value="crear">{% translate "Añadir" %}</button>
             </form>
         </div>
-    </aside>
+    </details>
+    {% endif %}
+
+    {% if items %}
+    <div id="foro-rumores" class="foro" data-foro>
+        <nav class="foro-lista" aria-label="{% translate 'Rumores' %}">
+            {% for it in items %}{% with r=it.rumour %}
+            <div class="foro-entrada">
+            <a class="foro-item{% if not r.published %} oculta{% endif %}" href="#rumor-{{ r.pk }}" data-foro-abre="rumor-{{ r.pk }}" style="--borde-item:{{ it.category.color|default:'var(--line)' }}">
+                <span class="foro-texto">
+                    <b class="foro-titulo">{{ r.text|plain|truncatewords:9 }}</b>
+                    <span class="foro-desc">{% if it.source_page %}<b>{{ it.source_page.title }}:</b> {% elif r.source %}<b>{{ r.source }}:</b> {% endif %}{{ r.text|plain }}</span>
+                    <span class="foro-meta">
+                        {% if it.category %}<span class="pastilla" style="background:{{ it.category.color }};color:{{ it.category.text_color }}">{{ it.category.name }}</span>{% endif %}
+                        {% if is_master and not r.published %}<span class="pastilla p-morado">{% translate "Oculto" %}</span>{% endif %}
+                        {% if it.place %}<span>{% translate "en" %} {{ it.place.title }}</span>{% endif %}
+                        {% if it.session %}<span>{% translate "Sesión" %} {{ it.session.number }}</span>{% endif %}
+                    </span>
+                </span>
+                {% if it.source_page.image %}<img class="foro-miniatura" src="{{ it.source_page.image }}" referrerpolicy="no-referrer" alt="" loading="lazy" decoding="async">{% elif it.place.image %}<img class="foro-miniatura" src="{{ it.place.image }}" referrerpolicy="no-referrer" alt="" loading="lazy" decoding="async">{% else %}<span class="foro-miniatura" aria-hidden="true" style="color:{{ it.category.color|default:'var(--muted)' }}">❝</span>{% endif %}
+            </a>
+            {% if is_master %}<a class="accion-tarjeta" href="{% url 'rumours_edit' campaign.pk r.pk %}" title="{% translate 'Editar' %}" aria-label="{% translate 'Editar este rumor' %}"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg></a>{% endif %}
+            </div>
+            {% endwith %}{% endfor %}
+        </nav>
+        <div class="foro-panel">
+            <button type="button" class="btn btn-texto foro-volver" data-foro-volver>← {% translate "Volver a la lista" %}</button>
+            {% for it in items %}{% with r=it.rumour %}
+            <article id="rumor-{{ r.pk }}" class="foro-detalle tarjeta rumor{% if not r.published %} oculto{% endif %}" style="--cat:{{ it.category.color|default:'var(--line)' }}">
+                <div class="fila-s" style="justify-content:space-between">
+                    <span class="fila-s" style="gap:6px">
+                        {% if it.category %}<span class="pastilla" style="background:{{ it.category.color }};color:{{ it.category.text_color }}">{{ it.category.name }}</span>{% endif %}
+                        {% if is_master and not r.published %}<span class="pastilla p-morado">{% translate "Oculto" %}</span>{% endif %}
+                    </span>
+                    {% if is_master %}<span class="pastilla {{ it.truth_pill }}" title="{% translate 'Solo lo ves tú' %}">{{ r.get_truth_display }}</span>{% endif %}
+                </div>
+                <div class="rumor-texto lectura-p">{% wiki r.text %}</div>
+                {% if r.source or it.source_page or it.place or it.session %}
+                <p class="pequeno atenuado">
+                    {% if it.source_page %}— <a href="{% url 'world_page' campaign.pk it.source_page.slug %}">{{ it.source_page.title }}</a>{% elif r.source %}— {{ r.source }}{% endif %}
+                    {% if it.place %}· {% translate "en" %} <a href="{% url 'world_page' campaign.pk it.place.slug %}">{{ it.place.title }}</a>{% endif %}
+                    {% if it.session %}· {% translate "Sesión" %} {{ it.session.number }}{% endif %}
+                </p>
+                {% endif %}
+                {% if is_master %}
+                <form method="post" action="{% url 'rumours_action' campaign.pk r.pk %}" data-ajax data-target="#rumores" class="fila-s">{% csrf_token %}
+                    <input type="hidden" name="cat" value="{{ current_category }}">
+                    <button class="btn btn-pequeno{% if not r.published %} btn-principal{% endif %}" name="accion" value="publicar">{% if r.published %}{% translate "Ocultar" %}{% else %}{% translate "Publicar" %}{% endif %}</button>
+                    <a class="btn btn-pequeno" href="{% url 'rumours_edit' campaign.pk r.pk %}">{% translate "Editar" %}</a>
+                    <button class="btn btn-pequeno btn-texto" style="color:var(--danger-text)" name="accion" value="borrar" data-confirmar="{% translate '¿Borrar este rumor?' %}">{% translate "Borrar" %}</button>
+                </form>
+                {% endif %}
+            </article>
+            {% endwith %}{% endfor %}
+        </div>
+    </div>
+    {% else %}
+    <p class="atenuado">{% if is_master %}{% translate "No hay rumores aquí. Añade uno con «Nuevo rumor»." %}{% else %}{% translate "Todavía no ha llegado ningún rumor." %}{% endif %}</p>
     {% endif %}
 </div>

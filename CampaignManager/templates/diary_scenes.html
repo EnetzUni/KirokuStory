@@ -5,21 +5,36 @@
 <p class="atenuado">{% translate "Esta campaña todavía no tiene escenas." %}</p>
 {% if is_master %}<a class="btn btn-principal" style="align-self:flex-start" href="{% url 'diary_scene_new' campaign.pk %}">+ {% translate "Nueva escena" %}</a>{% endif %}
 {% else %}
-<div class="fila">
-    <div class="pila-s" style="flex:1 1 260px;min-width:0">
-        <div class="fila-s" role="group" aria-label="{% translate 'Filtrar por personaje' %}">
-            <a class="chip{% if not pc_filter %} on{% endif %}" href="{% url 'diary_scenes' campaign.pk %}">{% translate "Todas" %}</a>
-            {% for pc in party %}<a class="chip{% if pc_filter == pc.pk|stringformat:'s' %} on{% endif %}" href="{% url 'diary_scenes' campaign.pk %}?pj={{ pc.pk }}">{{ pc.name }}</a>{% endfor %}
-        </div>
+<div class="fila-s" style="justify-content:space-between">
+    <div class="fila-s" role="group" aria-label="{% translate 'Filtrar por personaje' %}">
+        <a class="chip{% if not pc_filter %} on{% endif %}" href="{% url 'diary_scenes' campaign.pk %}">{% translate "Todas" %}</a>
+        {% for pc in party %}<a class="chip{% if pc_filter == pc.pk|stringformat:'s' %} on{% endif %}" href="{% url 'diary_scenes' campaign.pk %}?pj={{ pc.pk }}">{{ pc.name }}</a>{% endfor %}
+    </div>
+    {% if is_master %}<a class="btn btn-principal" href="{% url 'diary_scene_new' campaign.pk %}">+ {% translate "Nueva escena" %}</a>{% endif %}
+</div>
+{# A forum: the scenes on the left, each with its title, where and who, its messages and the picture of its place; the #}
+{# one open, its thread on the right, in a panel that stays in view and scrolls inside. Each entry opens its scene. #}
+<div id="foro-escenas" class="foro foro-js{% if scene_chosen %} foro-viendo{% endif %}">
+    <nav class="foro-lista" aria-label="{% translate 'Escenas' %}">
         {% for item in scenes %}
-        <a class="escena-item" href="{% url 'diary_scene' campaign.pk item.scene.pk %}{% if pc_filter %}?pj={{ pc_filter }}{% endif %}" {% if item.scene == scene %}aria-current="page"{% endif %}>
-            <span class="fila-s" style="justify-content:space-between"><b>{{ item.scene.title }}</b>{% if item.turn %}<span class="pastilla p-acento">{% translate "TE TOCA" %}</span>{% endif %}</span>
-            <span class="pequeno atenuado">{% if item.scene.is_open %}{% translate "Abierta" %}{% else %}{% translate "Cerrada" %}{% endif %} · {% if item.scene.location %}{{ item.scene.location.title }}{% else %}{% translate "Sin lugar" %}{% endif %} · {{ item.count }} {% translate "mensajes" %}</span>
+        <a class="foro-item" href="{% url 'diary_scene' campaign.pk item.scene.pk %}{% if pc_filter %}?pj={{ pc_filter }}{% endif %}"{% if item.scene == scene %} aria-current="page"{% endif %}>
+            <span class="foro-texto">
+                <b class="foro-titulo">{{ item.scene.title }}</b>
+                <span class="foro-desc">{% if item.scene.location %}<b>{{ item.scene.location.title }}:</b> {% endif %}{% for c in item.scene.participants.all %}{{ c.name }}{% if not forloop.last %}, {% endif %}{% empty %}{% translate "Sin participantes" %}{% endfor %}</span>
+                <span class="foro-meta">
+                    {% if item.turn %}<span class="pastilla p-acento">{% translate "TE TOCA" %}</span>{% endif %}
+                    <span class="pastilla{% if item.scene.is_open %} p-verde{% endif %}">{% if item.scene.is_open %}{% translate "Abierta" %}{% else %}{% translate "Cerrada" %}{% endif %}</span>
+                    <span>{% blocktranslate count n=item.count %}{{ n }} mensaje{% plural %}{{ n }} mensajes{% endblocktranslate %}</span>
+                </span>
+            </span>
+            {% if item.scene.location.image %}<img class="foro-miniatura" src="{{ item.scene.location.image }}" referrerpolicy="no-referrer" alt="" loading="lazy" decoding="async">{% else %}<span class="foro-miniatura" aria-hidden="true">{{ item.scene.title|initial }}</span>{% endif %}
         </a>
         {% empty %}<p class="atenuado">{% translate "Ninguna escena con ese personaje." %}</p>{% endfor %}
-        {% if is_master %}<a class="btn btn-discreto" href="{% url 'diary_scene_new' campaign.pk %}">+ {% translate "Nueva escena" %}</a>{% endif %}
+    </nav>
+    <div class="foro-panel">
+        <a class="btn btn-texto foro-volver" href="{% url 'diary_scenes' campaign.pk %}{% if pc_filter %}?pj={{ pc_filter }}{% endif %}" data-foro-volver>← {% translate "Volver a la lista" %}</a>
+        {% if scene %}<div class="tarjeta">{% include "partials/scene_thread.html" %}</div>{% else %}<p class="atenuado">{% translate "Elige una escena de la lista." %}</p>{% endif %}
     </div>
-    <div class="ancho">{% if scene %}{% include "partials/scene_thread.html" %}{% endif %}</div>
 </div>
 {% endif %}
 {% endblock %}

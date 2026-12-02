@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load i18n mesa %}
+{% load i18n mesa almacen %}
 {% block content %}
 <section class="pila" aria-labelledby="h-home">
     <div class="portada">
@@ -88,7 +88,7 @@
                 <h2 class="rotulo">{% translate "El grupo" %}</h2>
                 {% for member in party %}
                 <a class="miembro" href="{% url 'sheet' campaign.pk member.pk %}">
-                    <span class="avatar" style="background:{{ member|avatar_color }}">{% if member.portrait %}<img src="{{ member.portrait }}" referrerpolicy="no-referrer" alt="">{% else %}{{ member.name|initial }}{% endif %}</span>
+                    <span class="avatar" style="background:{{ member|avatar_color }}">{% if member.portrait %}<img src="{{ member.portrait }}" referrerpolicy="no-referrer" style="{{ member.portrait|encuadre }}" alt="">{% else %}{{ member.name|initial }}{% endif %}</span>
                     <span class="miembro-datos">
                         <span class="fila-s" style="justify-content:space-between;font-size:14px"><b>{{ member.name }}</b><span class="atenuado pequeno">{{ member.temp_hp }}/{{ member.hp }}</span></span>
                         <span class="barra vida"><span style="width:{% pct member.temp_hp member.hp %}%"></span></span>

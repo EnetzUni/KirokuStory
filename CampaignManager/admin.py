@@ -116,7 +116,7 @@ class AbilityLinkAdmin(admin.ModelAdmin):
 
 
 @admin.register(Spell)
-class SpellAdmin(admin.ModelAdmin):
+class SpellAdmin(ImagenesAdminMixin, admin.ModelAdmin):
     list_display = ("name", "level", "casting_time", "range", "duration")
     list_filter = ("level", "components")
     search_fields = ["name", "description"]
@@ -205,13 +205,25 @@ class ArmorInline(admin.StackedInline):
 
 @admin.register(Item)
 class ItemAdmin(ImagenesAdminMixin, admin.ModelAdmin):
-    list_display = ("name", "template", "price", "consumable")
-    list_filter = (IsTemplateFilter, "consumable")
+    list_display = ("name", "template", "campaign", "price", "consumable", "hidden")
+    list_filter = (IsTemplateFilter, "consumable", "hidden", "campaign")
     search_fields = ["name", "description"]
-    list_select_related = ["template"]
+    list_select_related = ["template", "campaign"]
     autocomplete_fields = ["template"]
     inlines = [ItemEffectInline, WeaponInline, ArmorInline]
     actions = ["make_item_copy"]
+
+    def save_related(self, request, form, formsets, change):
+        """A template changed here reaches its copies too, as from «Catálogo» (game rule 26)."""
+        before = None
+        if change and form.instance.is_template:
+            old = Item.objects.select_related("armor").get(pk=form.instance.pk)
+            before = {field: form.initial.get(field, getattr(old, field)) for field in Item.FOLLOWED}
+            if hasattr(old, "armor"):
+                before["armor"] = (old.armor.ap, old.armor.magic_ap)
+        super().save_related(request, form, formsets, change)
+        if before is not None:
+            Item.objects.select_related("weapon", "armor").get(pk=form.instance.pk).sync_copies(before)
 
     @admin.action(description="Make a copy of the selected items")
     def make_item_copy(self, request, queryset):
@@ -232,8 +244,8 @@ class ItemEffectAdmin(admin.ModelAdmin):
 
 @admin.register(Weapon)
 class WeaponAdmin(admin.ModelAdmin):
-    list_display = ("item", "to_hit", "equipped")
-    list_filter = ("equipped",)
+    list_display = ("item", "category", "to_hit", "equipped")
+    list_filter = ("category", "equipped")
     search_fields = ["item__name"]
     list_select_related = ["item"]
     filter_horizontal = ["attacks"]
@@ -323,8 +335,9 @@ class ActiveEffectInline(admin.TabularInline):
 class CharacterAdmin(ImagenesAdminMixin, admin.ModelAdmin):
     form = CharacterAdminForm
     inlines = [CharacterAbilityInline, InventoryInline, ActiveEffectInline, UniqueSkillInline]
-    list_display = ("name", "is_npc", "status", "template", "player", "race", "char_class", "level", "xp")
-    list_filter = ("is_npc", "status", "campaigns", "char_class")
+    list_display = ("name", "is_npc", "unique_person", "in_party", "hidden", "status", "template", "player", "race",
+                    "char_class", "level", "xp")
+    list_filter = ("is_npc", "unique_person", "in_party", "hidden", "status", "campaigns", "char_class")
     search_fields = ["name", "background"]
     list_select_related = ["template", "player", "race", "char_class"]
     filter_horizontal = ["campaigns", "spells"]
@@ -532,7 +545,7 @@ class CombatantInline(admin.TabularInline):
 
 @admin.register(Encounter)
 class EncounterAdmin(admin.ModelAdmin):
-    list_display = ("campaign", "active", "round", "turn_index")
-    list_filter = ("campaign", "active")
+    list_display = ("campaign", "active", "round", "turn_index", "by_sides", "first_side")
+    list_filter = ("campaign", "active", "by_sides")
     list_select_related = ["campaign"]
     inlines = [CombatantInline]

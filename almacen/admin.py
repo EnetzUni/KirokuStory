@@ -5,13 +5,16 @@ from django.utils.html import format_html
 from .fields import ImagenURLField
 from .models import Objeto
 from .servicios import ids_en_uso
-from .widgets import SelectorImagen
 
 
 class ImagenesAdminMixin:
     """Para los ModelAdmin con un ImagenURLField: el admin pondría su caja de URL de siempre
-    (AdminURLFieldWidget, por ser un URLField); así sale el selector que sube al almacén."""
-    formfield_overrides = {ImagenURLField: {"widget": SelectorImagen}}
+    (AdminURLFieldWidget, por ser un URLField); así sale el selector que sube al almacén, con su encuadre."""
+
+    def formfield_for_dbfield(self, db_field, request, **kwargs):
+        if isinstance(db_field, ImagenURLField):
+            return db_field.formfield()
+        return super().formfield_for_dbfield(db_field, request, **kwargs)
 
 
 class EnUsoFilter(admin.SimpleListFilter):

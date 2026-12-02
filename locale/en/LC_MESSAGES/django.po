@@ -4638,8 +4638,8 @@ msgid "Las fichas sin jugador que solo están en esta campaña"
 msgstr "The sheets without a player that are only in this campaign"
 
 #: CampaignManager/templates/campaign_delete.html
-msgid "Sus imágenes (portada, mapas, retratos...), que se borran del almacén en su siguiente limpieza."
-msgstr "Its images (cover, maps, portraits...), deleted from the image store at its next cleaning."
+msgid "Sus imágenes (portada, mapas, retratos...), que se borran también del almacén, salvo las que use otra parte de la web."
+msgstr "Its images (cover, maps, portraits...), deleted from the image store too, unless another part of the site uses them."
 
 #: CampaignManager/templates/campaign_delete.html
 msgid "Lo que se queda"
@@ -4688,3 +4688,506 @@ msgstr "Non-player characters (templates and copies)"
 #: CampaignManager/views_setup.py
 msgid "El nombre no coincide: escríbelo tal cual para borrar la campaña."
 msgstr "The name does not match: write it as it is to delete the campaign."
+
+#: almacen/templates/almacen/widgets/selector.html
+msgid "Encuadrar"
+msgstr "Frame"
+
+#: CampaignManager/templates/partials/turns_list.html
+msgid "Columnas por bando"
+msgstr "Columns per side"
+
+#: CampaignManager/templates/partials/turns_list.html
+msgid "Auto"
+msgstr "Auto"
+
+#: CampaignManager/views_turns.py
+msgid "Turno del grupo"
+msgstr "The party's turn"
+
+#: CampaignManager/views_turns.py
+msgid "Turno de los enemigos"
+msgstr "The enemies' turn"
+
+#: CampaignManager/views_turns.py CampaignManager/templates/partials/turns_list.html
+msgid "Los enemigos"
+msgstr "The enemies"
+
+#: CampaignManager/views_turns.py
+msgid "el grupo"
+msgstr "the party"
+
+#: CampaignManager/views_turns.py
+msgid "los enemigos"
+msgstr "the enemies"
+
+#: CampaignManager/templates/partials/turns_list.html
+msgid "actúa"
+msgstr "acting now"
+
+#: CampaignManager/templates/partials/turns_list.html
+msgid "Faltan"
+msgstr "Still to act"
+
+#: CampaignManager/templates/partials/turns_list.html
+msgid "Después: nueva ronda"
+msgstr "Then: a new round"
+
+#: CampaignManager/templates/partials/turns_list.html
+msgid "Le toca a tu bando"
+msgstr "Your side's turn"
+
+#: CampaignManager/templates/partials/turns_list.html
+msgid "Ataca primero"
+msgstr "Attacks first"
+
+#: CampaignManager/templates/partials/turns_list.html
+msgid "por la iniciativa más alta"
+msgstr "by the highest initiative"
+
+#: CampaignManager/templates/partials/turns_list.html
+msgid "Según la iniciativa"
+msgstr "By initiative"
+
+#: CampaignManager/templates/partials/turns_list.html
+#: CampaignManager/templates/partials/combat_card.html
+msgid "Acciones gratis"
+msgstr "Free actions"
+
+#: CampaignManager/templates/partials/turns_list.html
+#, python-format
+msgid "Iniciativa %(ini)s: %(n)s acción gratis cada ronda"
+msgid_plural "Iniciativa %(ini)s: %(n)s acciones gratis cada ronda"
+msgstr[0] "Initiative %(ini)s: %(n)s free action every round"
+msgstr[1] "Initiative %(ini)s: %(n)s free actions every round"
+
+#: CampaignManager/templates/partials/turns_list.html
+msgid "Apunta la iniciativa: la más alta tiene 2 acciones gratis cada ronda y la segunda, 1."
+msgstr "Write down the initiatives: the highest gets 2 free actions every round and the second highest, 1."
+
+#: CampaignManager/templates/partials/turns_list.html
+#: CampaignManager/templates/partials/combat_card.html
+msgid "Ya actuó"
+msgstr "Has acted"
+
+#: CampaignManager/templates/partials/turns_list.html
+msgid "Cada bando juega su fase entera; primero, el de la iniciativa más alta"
+msgstr "Each side plays its whole phase; first, the side of the highest initiative"
+
+#: CampaignManager/templates/partials/turns_list.html
+msgid "Por bandos"
+msgstr "By sides"
+
+#: CampaignManager/templates/partials/turns_list.html
+msgid "Cada combatiente en el orden del combate"
+msgstr "Each fighter in the order of the fight"
+
+#: CampaignManager/templates/partials/turns_list.html
+msgid "Uno a uno"
+msgstr "One by one"
+
+#: CampaignManager/templates/partials/combat_card.html
+#, python-format
+msgid "%(n)s acción gratis cada ronda; le quedan %(left)s"
+msgid_plural "%(n)s acciones gratis cada ronda; le quedan %(left)s"
+msgstr[0] "%(n)s free action every round; %(left)s left"
+msgstr[1] "%(n)s free actions every round; %(left)s left"
+
+#: CampaignManager/templates/partials/combat_card.html
+msgid "Usar una"
+msgstr "Use one"
+
+#: CampaignManager/templates/partials/combat_card.html
+msgid "Devolver una acción gratis"
+msgstr "Give back a free action"
+
+#: CampaignManager/templates/partials/combat_card.html
+#, python-format
+msgid "Devolver una acción gratis a %(name)s"
+msgstr "Give a free action back to %(name)s"
+
+#: CampaignManager/context_processors.py
+#: CampaignManager/templates/catalog.html
+msgid "Catálogo"
+msgstr "Catalog"
+
+#: CampaignManager/views_catalog.py
+msgid "Armaduras"
+msgstr "Armor"
+
+#: CampaignManager/views_catalog.py
+msgid "Rasgos y estados"
+msgstr "Traits and states"
+
+#: CampaignManager/views_catalog.py
+#, python-format
+msgid "mod. de %(ability)s"
+msgstr "%(ability)s mod."
+
+#: CampaignManager/views_catalog.py
+msgid "alcance sin definir"
+msgstr "no set range"
+
+#: CampaignManager/views_catalog.py
+#, python-format
+msgid "alcance %(n)s m"
+msgstr "range %(n)s m"
+
+#: CampaignManager/views_catalog.py
+#, python-format
+msgid "área %(n)s m"
+msgstr "area %(n)s m"
+
+#: CampaignManager/views_catalog.py
+#, python-format
+msgid "enfriamiento %(n)s rondas"
+msgstr "cooldown %(n)s rounds"
+
+#: CampaignManager/views_catalog.py
+msgid "Del grupo"
+msgstr "The party's"
+
+#: CampaignManager/views_catalog.py
+msgid "Pieza propia"
+msgstr "Own piece"
+
+#: CampaignManager/views_catalog.py
+#, python-format
+msgid "Golpe %(formula)s"
+msgstr "To hit %(formula)s"
+
+#: CampaignManager/views_catalog.py
+#, python-format
+msgid "AP mágico %(n)s"
+msgstr "Magic AP %(n)s"
+
+#: CampaignManager/views_catalog.py
+#, python-format
+msgid "Nivel %(n)s"
+msgstr "Level %(n)s"
+
+#: CampaignManager/views_catalog.py
+msgid "Especial"
+msgstr "Special"
+
+#: CampaignManager/views_catalog.py
+msgid "Personal o toque"
+msgstr "Self or touch"
+
+#: CampaignManager/views_catalog.py
+msgid "Lo conocen en el grupo"
+msgstr "Known in the party by"
+
+#: CampaignManager/views_catalog.py
+msgid "Lo tienen"
+msgstr "Found on"
+
+#: CampaignManager/templates/catalog.html
+msgid "Las armas, armaduras, objetos y conjuros del juego, con sus números, y lo que significa cada rasgo y cada estado. Pulsa una ficha para verla entera."
+msgstr "The game's weapons, armor, items and spells, with their numbers, and what each trait and each state means. Press a card to see all of it."
+
+#: CampaignManager/templates/catalog.html
+msgid "Buscar en el catálogo"
+msgstr "Search the catalog"
+
+#: CampaignManager/templates/catalog.html
+msgid "Buscar por nombre…"
+msgstr "Search by name…"
+
+#: CampaignManager/templates/partials/catalog_section.html
+msgid "Partes del catálogo"
+msgstr "Parts of the catalog"
+
+#: CampaignManager/templates/partials/catalog_section.html
+msgid "Solo tú las ves: los jugadores no"
+msgstr "Only you see them: the players do not"
+
+#: CampaignManager/templates/partials/catalog_section.html
+msgid "Piezas de los PNJ"
+msgstr "NPCs' pieces"
+
+#: CampaignManager/templates/partials/catalog_section.html
+msgid "Nivel de los conjuros"
+msgstr "Spell level"
+
+#: CampaignManager/templates/partials/catalog_section.html
+msgid "Filtrar"
+msgstr "Filter"
+
+#: CampaignManager/templates/partials/catalog_section.html
+#, python-format
+msgid "con «%(q)s»"
+msgstr "with “%(q)s”"
+
+#: CampaignManager/templates/partials/catalog_section.html
+msgid "Rasgos de armas y armaduras"
+msgstr "Weapon and armor traits"
+
+#: CampaignManager/templates/partials/catalog_section.html
+msgid "Ver el conjuro entero"
+msgstr "See the whole spell"
+
+#: CampaignManager/templates/partials/catalog_section.html
+msgid "No hay nada con ese nombre en esta parte del catálogo."
+msgstr "Nothing with that name in this part of the catalog."
+
+#: CampaignManager/templates/partials/catalog_section.html
+msgid "Esta parte del catálogo está vacía."
+msgstr "This part of the catalog is empty."
+
+#: CampaignManager/templates/partials/catalog_body.html
+#, python-format
+msgid "+%(dice)s por nivel extra"
+msgstr "+%(dice)s per extra level"
+
+#: CampaignManager/templates/partials/catalog_body.html
+msgid "Lo lleva el grupo"
+msgstr "Carried by the party"
+
+#: CampaignManager/views_catalog.py
+#, python-format
+msgid "%(n)s ataque"
+msgid_plural "%(n)s ataques"
+msgstr[0] "%(n)s attack"
+msgstr[1] "%(n)s attacks"
+
+#: CampaignManager/templates/partials/catalog_section.html
+#, python-format
+msgid "%(n)s entrada"
+msgid_plural "%(n)s entradas"
+msgstr[0] "%(n)s entry"
+msgstr[1] "%(n)s entries"
+
+#: CampaignManager/templates/characters.html
+msgid "Buscar personajes"
+msgstr "Search characters"
+
+#: CampaignManager/templates/characters.html
+msgid "Buscar por nombre, raza, clase o jugador…"
+msgstr "Search by name, race, class or player…"
+
+#: CampaignManager/templates/characters.html
+msgid "Buscar en el grupo…"
+msgstr "Search the party…"
+
+#: CampaignManager/templates/characters.html
+msgid "Nadie del grupo con ese nombre."
+msgstr "Nobody in the party with that name."
+
+#: CampaignManager/templates/characters.html
+msgid "Ningún PNJ de la campaña con ese nombre."
+msgstr "No NPC of the campaign with that name."
+
+#: CampaignManager/templates/characters.html
+msgid "Ninguna plantilla con ese nombre."
+msgstr "No template with that name."
+
+#: CampaignManager/templates/partials/catalog_section.html
+msgid "Categorías de las armas"
+msgstr "Weapon categories"
+
+#: CampaignManager/templates/partials/catalog_section.html
+msgid "Tipos de objeto"
+msgstr "Kinds of item"
+
+#: CampaignManager/templates/partials/catalog_body.html
+msgid "Los jugadores la verán en el catálogo"
+msgstr "The players will see it in the catalog"
+
+#: CampaignManager/templates/partials/catalog_body.html
+msgid "Solo la veréis los másteres"
+msgstr "Only the masters will see it"
+
+#: CampaignManager/templates/partials/catalog_body.html
+msgid "Ocultar a los jugadores"
+msgstr "Hide from the players"
+
+#: CampaignManager/views_catalog.py
+msgid "A distancia"
+msgstr "Ranged"
+
+#: CampaignManager/views_catalog.py
+msgid "Ligeras"
+msgstr "Light"
+
+#: CampaignManager/views_catalog.py
+msgid "Medias"
+msgstr "Medium"
+
+#: CampaignManager/views_catalog.py
+msgid "Pesadas"
+msgstr "Heavy"
+
+#: CampaignManager/views_catalog.py
+msgid "Consumibles"
+msgstr "Consumables"
+
+#: CampaignManager/views_catalog.py
+msgid "Permanentes"
+msgstr "Permanent"
+
+#: CampaignManager/models.py
+msgid "Ligera"
+msgstr "Light"
+
+#: CampaignManager/models.py
+msgid "Media"
+msgstr "Medium"
+
+#: CampaignManager/models.py
+msgid "Pesada"
+msgstr "Heavy"
+
+#: CampaignManager/templates/partials/combat_card.html
+msgid "+ Estado…"
+msgstr "+ State…"
+
+#: CampaignManager/templates/partials/combat_card.html
+msgid "Sacar del combate"
+msgstr "Take out of the fight"
+
+#: CampaignManager/templates/partials/combat_card.html
+msgid "Pen./Trit."
+msgstr "Pen./Shr."
+
+#: CampaignManager/templates/partials/sheet_panel.html
+msgid "Armas equipadas"
+msgstr "Equipped weapons"
+
+#: CampaignManager/templates/characters.html
+msgid "Facción de %(name)s"
+msgstr "Faction of %(name)s"
+
+#: CampaignManager/templates/characters.html
+msgid "Su facción"
+msgstr "Its faction"
+
+#: CampaignManager/templates/characters.html
+msgid "Sin facción"
+msgstr "No faction"
+
+#: CampaignManager/templates/characters.html
+msgid "Amistoso con el grupo: sin facción, una persona amistosa sale en «Conocidos»"
+msgstr "Friendly to the party: without a faction, a friendly person goes to «Acquaintances»"
+
+#: CampaignManager/templates/characters.html
+msgid "Amistoso"
+msgstr "Friendly"
+
+#: CampaignManager/templates/characters.html
+msgid "Nueva facción"
+msgstr "New faction"
+
+#: CampaignManager/templates/characters.html
+msgid "Nueva facción…"
+msgstr "New faction…"
+
+#: CampaignManager/templates/characters.html
+msgid "Crear facción"
+msgstr "Create faction"
+
+#: CampaignManager/templates/characters.html
+msgid "Su página"
+msgstr "Its page"
+
+#: CampaignManager/factions.py
+msgid "Conocidos"
+msgstr "Acquaintances"
+
+#: CampaignManager/templates/partials/turns_list.html
+msgid "Buscar a quién añadir"
+msgstr "Search whom to add"
+
+#: CampaignManager/templates/partials/turns_list.html
+msgid "Buscar por nombre o facción…"
+msgstr "Search by name or faction…"
+
+#: CampaignManager/templates/partials/turns_list.html
+msgid "Nadie con ese nombre."
+msgstr "Nobody with that name."
+
+#: CampaignManager/templates/partials/turns_list.html
+msgid "Nombre del bando"
+msgstr "Name of the side"
+
+#: CampaignManager/templates/partials/turns_list.html
+msgid "Quitar bando"
+msgstr "Remove side"
+
+#: CampaignManager/templates/partials/turns_list.html
+msgid "¿Quitar el bando «%(name)s»? Sus combatientes vuelven al grupo o a los enemigos."
+msgstr "Remove the side «%(name)s»? Its fighters go back to the party or to its enemies."
+
+#: CampaignManager/templates/partials/turns_list.html
+msgid "Nadie en este bando: añade combatientes a él abajo o pásale alguno desde su carta."
+msgstr "Nobody on this side: add fighters to it below or move one here from its card."
+
+#: CampaignManager/templates/partials/turns_list.html
+msgid "Nadie en este bando todavía."
+msgstr "Nobody on this side yet."
+
+#: CampaignManager/templates/partials/turns_list.html
+msgid "Nombre del nuevo bando"
+msgstr "Name of the new side"
+
+#: CampaignManager/templates/partials/turns_list.html
+msgid "Bando %(n)s"
+msgstr "Side %(n)s"
+
+#: CampaignManager/templates/partials/turns_list.html
+msgid "Añadir bando"
+msgstr "Add side"
+
+#: CampaignManager/templates/partials/turns_list.html
+msgid "Hasta %(n)s bandos; los nuevos van debajo, de dos en dos."
+msgstr "Up to %(n)s sides; new ones go below, two by two."
+
+#: CampaignManager/templates/partials/turns_list.html
+msgid "Bando"
+msgstr "Side"
+
+#: CampaignManager/templates/partials/turns_list.html
+msgid "A qué bando entra"
+msgstr "Which side it joins"
+
+#: CampaignManager/templates/partials/turns_list.html
+msgid "Su bando de siempre"
+msgstr "Its usual side"
+
+#: CampaignManager/templates/diary_adventures.html
+msgid "Sin descripción."
+msgstr "No description."
+
+#: CampaignManager/templates/diary_adventures.html
+msgid "objetivos"
+msgstr "objectives"
+
+#: CampaignManager/templates/diary_adventures.html
+msgid "Volver a la lista"
+msgstr "Back to the list"
+
+#: CampaignManager/templates/diary_scenes.html
+msgid "Escenas"
+msgstr "Scenes"
+
+#: CampaignManager/templates/diary_scenes.html
+msgid "Sin participantes"
+msgstr "No participants"
+
+#: CampaignManager/templates/diary_scenes.html
+msgid "Elige una escena de la lista."
+msgstr "Choose a scene from the list."
+
+#: CampaignManager/templates/partials/rumours_section.html
+msgid "Editar este rumor"
+msgstr "Edit this rumour"
+
+#: CampaignManager/templates/world_index.html
+msgid "Elige una página de la lista."
+msgstr "Choose a page from the list."
+
+#: CampaignManager/templates/diary_scenes.html
+msgid "%(n)s mensaje"
+msgid_plural "%(n)s mensajes"
+msgstr[0] "%(n)s message"
+msgstr[1] "%(n)s messages"

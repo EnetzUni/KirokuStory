@@ -6,7 +6,7 @@
     <nav class="migas" aria-label="{% translate 'Ruta' %}"><a href="{% url 'characters' campaign.pk %}">{% translate "Personajes" %}</a> <span aria-hidden="true">›</span>
         <a href="{% url 'sheet' campaign.pk character.pk %}">{{ character.name }}</a> <span aria-hidden="true">›</span> <span>{% translate "Editar ficha" %}</span></nav>
     <h1 id="h-editar">{% blocktranslate with name=character.name %}Editar la ficha de {{ name }}{% endblocktranslate %}</h1>
-    <p class="ayuda">{% translate "Como máster puedes cambiar cualquier dato, siga o no las reglas: nivel, vida, AP, características de 1 a 30, una raza o clase nueva... Solo se comprueba que los datos encajen entre sí (un linaje de su raza, una subclase de su clase)." %}</p>
+    <p class="ayuda">{% translate "Como máster puedes cambiar cualquier dato, siga o no las reglas: subir o bajar el nivel, la vida máxima y la actual, el AP máximo (con o sin armadura) y el actual, características de 1 a 99, una raza o clase nueva... Solo se comprueba que los datos encajen entre sí (un linaje de su raza, una subclase de su clase)." %}</p>
 
     <form method="post" class="pila" novalidate>{% csrf_token %}
         {% if form.non_field_errors %}<div class="aviso">{{ form.non_field_errors }}</div>{% endif %}
@@ -45,6 +45,7 @@
         <div class="fila-s">
             <button type="submit" class="btn btn-principal">{% translate "Guardar" %}</button>
             <a class="btn" href="{% url 'sheet' campaign.pk character.pk %}">{% translate "Cancelar" %}</a>
+            <a class="btn btn-texto" style="margin-left:auto;color:var(--danger-text)" href="{% url 'character_delete' campaign.pk character.pk %}">{% translate "Borrar la ficha" %}</a>
         </div>
     </form>
 </section>

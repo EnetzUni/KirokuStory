@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Catálogo" %} · {{ campaign.name }}{% endblock %}
+{% block content %}
+<section class="pila" aria-labelledby="h-catalogo">
+    <div class="cabeza-seccion">
+        <div class="pila-s" style="gap:4px">
+            <h1 id="h-catalogo">{% translate "Catálogo" %}</h1>
+            <p class="atenuado">{% translate "Las armas, armaduras, objetos y conjuros del juego, con sus números, y lo que significa cada rasgo y cada estado. Pulsa una ficha para verla entera." %}</p>
+        </div>
+        {# The search filters the open list as you type (mesa.js); without JavaScript it reloads the page. #}
+        <form method="get" role="search" class="catalogo-buscar" data-filtrar="#catalogo">
+            <input type="hidden" name="tipo" value="{{ kind }}">{% if group %}<input type="hidden" name="cat" value="{{ group }}">{% endif %}
+            <label class="sr-only" for="buscar-catalogo">{% translate "Buscar en el catálogo" %}</label>
+            <input id="buscar-catalogo" class="entrada" type="search" name="q" value="{{ q }}" placeholder="{% translate 'Buscar por nombre…' %}" autocomplete="off">
+        </form>
+    </div>
+    {% include "partials/catalog_section.html" %}
+</section>
+{% endblock %}

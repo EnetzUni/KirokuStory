@@ -14,7 +14,7 @@ and its name written to confirm. It cannot be undone.{% endcomment %}
         <ul>
             {% for label, n in content %}<li>{% translate label %}: {{ n }}</li>{% endfor %}
             {% if loose_sheets %}<li>{% translate "Las fichas sin jugador que solo están en esta campaña" %}: {% for c in loose_sheets %}{{ c.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</li>{% endif %}
-            <li>{% translate "Sus imágenes (portada, mapas, retratos...), que se borran del almacén en su siguiente limpieza." %}</li>
+            <li>{% translate "Sus imágenes (portada, mapas, retratos...), que se borran también del almacén, salvo las que use otra parte de la web." %}</li>
         </ul>
     </div>
 

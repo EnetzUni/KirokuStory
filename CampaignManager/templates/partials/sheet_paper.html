@@ -12,7 +12,7 @@ The affinities are empty boxes; skills and saves show the ability modifier.
         <p class="hoja-campana">{{ campaign.name }}</p>
         <div class="hoja-identidad">
         {# The portrait, as in the web view (the paper sheet did not show it). #}
-        <span class="avatar grande hoja-retrato" style="background:{{ character|avatar_color }}">{% if character.portrait %}<img src="{{ character.portrait }}" referrerpolicy="no-referrer" alt="{% blocktranslate with name=character.name %}Retrato de {{ name }}{% endblocktranslate %}">{% else %}{{ character.name|initial }}{% endif %}</span>
+        <span class="avatar grande hoja-retrato" style="background:{{ character|avatar_color }}">{% if character.portrait %}<img src="{{ character.portrait }}" referrerpolicy="no-referrer" style="{{ character.portrait|encuadre }}" alt="{% blocktranslate with name=character.name %}Retrato de {{ name }}{% endblocktranslate %}">{% else %}{{ character.name|initial }}{% endif %}</span>
         <div class="hoja-campos">
             <div class="hoja-campo"><b>{{ character.name }}</b><span class="hoja-rotulo">{% translate "Nombre" %}</span></div>
             <div class="hoja-campo"><b>{{ character.char_class.name }}{% if character.subclass %} ({{ character.subclass.name }}){% endif %} · {{ character.race.name }}{% if character.subrace %} ({{ character.subrace.name }}){% endif %}</b><span class="hoja-rotulo">{% translate "Clase y especie" %}</span></div>
@@ -25,7 +25,7 @@ The affinities are empty boxes; skills and saves show the ability modifier.
         <form method="post" action="{{ act }}" class="hoja-retrato-form">{% include "partials/sheet_hidden.html" %}
             <label class="hoja-rotulo" for="retrato">{% translate "Retrato" %}</label>
             {% if character.portrait %}{% translate "Cambiar retrato" as portrait_label %}{% else %}{% translate "Subir retrato" as portrait_label %}{% endif %}
-            {% selector_imagen "retrato" character.portrait id="retrato" vista=False enlace=False quitar=False autoenviar=True etiqueta=portrait_label %}
+            {% selector_imagen "retrato" character.portrait id="retrato" vista=False enlace=False quitar=False autoenviar=True etiqueta=portrait_label encuadre="personaje" nombre=character.name %}
             <button class="btn sin-js" name="accion" value="retrato">{% translate "Guardar" %}</button>
         </form>
         {% endif %}
@@ -146,7 +146,7 @@ The affinities are empty boxes; skills and saves show the ability modifier.
                     <button class="btn" name="accion" value="recibir">{% translate "Recibir" %}</button>
                 </fieldset>
             </form>
-            <ul class="hoja-objetos">
+            <ul id="hoja-caja-inv" class="hoja-objetos caja-scroll">
                 {% for r in inventory %}
                 <li>
                     <span class="hoja-objeto-nombre">{{ r.item.name }}{% if r.equipped %} <span class="hoja-equipado">{% translate "Equipado" %}</span>{% endif %}</span>
@@ -170,7 +170,7 @@ The affinities are empty boxes; skills and saves show the ability modifier.
         {# ---- Ataques ---- #}
         <div class="hoja-caja hoja-ataques sin-relleno-x">
             <h2 class="hoja-titulo-caja">{% translate "Ataques" %}</h2>
-            <div class="hoja-tabla-marco">
+            <div id="hoja-caja-ataques" class="hoja-tabla-marco caja-scroll">
                 <table class="hoja-tabla">
                     <thead><tr><th scope="col">{% translate "Nombre" %}</th><th scope="col">{% translate "Golpe" %}</th><th scope="col">{% translate "Daño" %}</th><th scope="col">{% translate "Extra" %}</th><th scope="col">{% translate "Armadura" %}</th><th scope="col">{% translate "Alcance" %}</th><th scope="col">{% translate "Área" %}</th><th scope="col">{% translate "Cool" %}</th></tr></thead>
                     <tbody>
@@ -204,7 +204,8 @@ The affinities are empty boxes; skills and saves show the ability modifier.
         <form method="post" action="{{ act }}" data-ajax data-target="#ficha" class="hoja-caja hoja-apun">{% include "partials/sheet_hidden.html" %}
             <h2 class="hoja-titulo-caja"><label for="hoja-apuntes">{% translate "Apuntes" %}</label></h2>
             <fieldset class="hoja-fs hoja-columna"{% if not can_edit %} disabled{% endif %}>
-                <textarea id="hoja-apuntes" class="hoja-rayado" name="notas" rows="10" maxlength="5000">{{ character.notes }}</textarea>
+                {# An NPC's notes are the master's (its tactics): a player reading an NPC of the party does not get them. #}
+                <textarea id="hoja-apuntes" class="hoja-rayado" name="notas" rows="10" maxlength="5000">{% if can_edit or not character.is_npc %}{{ character.notes }}{% endif %}</textarea>
                 <button class="btn" name="accion" value="notas" style="align-self:flex-end">{% translate "Guardar apuntes" %}</button>
             </fieldset>
         </form>
@@ -212,7 +213,7 @@ The affinities are empty boxes; skills and saves show the ability modifier.
 
         <div class="hoja-caja hoja-hab sin-relleno-x">
             <h2 class="hoja-titulo-caja">{% translate "Habilidades" %}</h2>
-            <div class="hoja-tabla-marco">
+            <div id="hoja-caja-hab" class="hoja-tabla-marco caja-scroll">
                 <table class="hoja-tabla">
                     <thead><tr><th scope="col">{% translate "Nombre" %}</th><th scope="col">{% translate "Usos" %}</th><th scope="col">{% translate "Cool" %}</th><th scope="col"><span class="sr-only">{% translate "Usar" %}</span></th></tr></thead>
                     <tbody>
@@ -238,7 +239,7 @@ The affinities are empty boxes; skills and saves show the ability modifier.
                 <span class="hoja-rotulo"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="#BC6C25" d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7.1L12 17.3 5.8 21l1.6-7.1L2 9.2l7.1-.6z"></path></svg> {% translate "Habilidad única" %}</span>
                 {% if unique_skill.status == "aprobada" %}
                 <b>{{ unique_skill.ability.name }}</b>
-                <p class="pequeno" style="white-space:pre-line">{{ unique_skill.ability.description }}</p>
+                <p class="pequeno texto-scroll" style="white-space:pre-line">{{ unique_skill.ability.description }}</p>
                 {% elif unique_skill %}
                 <p class="pequeno atenuado"><b>{{ unique_skill.name }}</b> · {% if unique_skill.status == "pendiente" %}{% translate "Pendiente del máster" %}{% else %}{% translate "Rechazada" %}{% endif %}</p>
                 {% endif %}
@@ -271,7 +272,7 @@ The affinities are empty boxes; skills and saves show the ability modifier.
     <div class="hoja-caja hoja-anadidos sin-relleno-x">
         <h2 class="hoja-titulo-caja">{% translate "Añadidos de la clase" %}</h2>
         <div class="pequeno">{% include "partials/addon_rules.html" with dc=addon_dc %}</div>
-        <div class="hoja-tabla-marco">
+        <div id="hoja-caja-anadidos" class="hoja-tabla-marco caja-scroll">
             <table class="hoja-tabla">
                 <thead><tr><th scope="col">{% translate "Coste" %}</th><th scope="col">{% translate "Nombre" %}</th><th scope="col">{% translate "Efecto" %}</th><th scope="col"><span class="sr-only">{% translate "Usar" %}</span></th></tr></thead>
                 {% for group in addon_groups %}
@@ -304,7 +305,7 @@ The affinities are empty boxes; skills and saves show the ability modifier.
     {% if paper_spells or not addon_groups %}
     <div class="hoja-caja hoja-magia sin-relleno-x">
         <h2 class="hoja-titulo-caja">{% translate "Magia" %}</h2>
-        <div class="hoja-tabla-marco">
+        <div id="hoja-caja-magia" class="hoja-tabla-marco caja-scroll">
             <table class="hoja-tabla">
                 <thead><tr><th scope="col">{% translate "Nivel" %}</th><th scope="col">{% translate "Nombre" %}</th><th scope="col">{% translate "Tiempo" %}</th><th scope="col">{% translate "Duración" %}</th><th scope="col">{% translate "Comp." %}</th><th scope="col">{% translate "Daño" %}</th><th scope="col">{% translate "Alcance" %}</th><th scope="col">{% translate "Área" %}</th><th scope="col"><span class="sr-only">{% translate "Lanzar" %}</span></th></tr></thead>
                 <tbody>

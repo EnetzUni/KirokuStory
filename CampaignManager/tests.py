@@ -14,6 +14,7 @@ from unittest import mock
 
 from django.apps import apps as django_apps
 from django.core.cache import cache
+from django.db.models import F
 from django.utils import timezone
 
 from django.core.exceptions import ValidationError
@@ -25,14 +26,15 @@ from almacen.models import Objeto
 from almacen.servicios import id_de_url, ids_en_uso
 from almacen.tests import almacen_temporal
 
-from . import rules, weather
+from . import bespoke, rules, weapon_photos, weather
 from .models import (
     Rumour, RumourCategory, WeatherRegion,
-    Ability, ActiveEffect, Armor, ArmorDamage, ArmorType, BoardCard, Campaign, Character, CharacterAbility, CharacterClass,
+    Ability, ActiveEffect, Armor, ArmorDamage, ArmorType, Attack, BoardCard, Campaign, Character, CharacterAbility, CharacterClass,
     ClassAbility, ClassAddon, Combatant, Effect, Encounter, Inventory, Item, Map, MapLocation, Page, PartyMove, Post, Quest, QuestObjective,
     Race, Session, Spell, Subclass, SubclassAbility, Subrace, TimelineEvent, UniqueSkill, User, Weapon,
 )
-from .permissions import npc_templates_for
+from .permissions import npc_templates_for, visible_characters
+from .services import add_condition
 from .views_characters import hit_die, level_up_plan
 
 AJAX = {"HTTP_X_REQUESTED_WITH": "XMLHttpRequest"}
@@ -659,6 +661,7 @@ class HiddenContentTests(DemoData):
         corona = self.corona
         urls = [self.url(name) for name in ("home", "diary", "diary_timeline", "diary_board", "diary_scenes",
                                             "world", "rumours", "map", "characters", "turns")]
+        urls += [self.url("catalog") + f"?tipo={kind}&pnj=1" for kind in ("armas", "armaduras", "objetos", "conjuros", "rasgos")]
         urls += [self.url("diary_timeline") + f"?aventura={quest.pk}" for quest in corona.quests.all()]
         urls += [self.url("world") + f"?cat={category}" for category in ("lugar", "pnj", "faccion", "objeto", "historia")]
         urls += [self.url("diary_scene", scene.pk) for scene in corona.scenes.all()]
@@ -812,6 +815,7 @@ class SheetTests(DemoData):
 class TurnsTests(DemoData):
     def test_closing_a_round_ticks_cooldowns_and_effects(self):
         from .models import ActiveEffect, Effect
+        Encounter.objects.filter(campaign=self.corona, active=True).update(by_sides=False)  # one by one (SRD)
         encounter = Encounter.objects.get(campaign=self.corona, active=True)
         brom = Character.objects.get(name="Brom")
         effect = ActiveEffect.objects.create(character=brom, effect=Effect.objects.first(), remaining_turns=1)
@@ -1502,13 +1506,14 @@ class RouteBetweenSessionsTests(DemoData):
 class FoldingTests(DemoData):
     """Adventures that are over are folded two by two; the world menu folds by category."""
 
-    def test_finished_adventures_are_folded(self):
+    def test_the_adventures_are_a_forum(self):
+        # Every adventure: an entry of the list (in course, then the ones over) and its whole text in the panel.
         page = self.player().get(self.url("diary")).content.decode()
-        for quest in Quest.objects.filter(campaign=self.corona).exclude(status=Quest.Status.ACTIVA):
-            self.assertRegex(page, rf'<details id="aventura-{quest.pk}" class="aventura-plegada[^"]*"')
-        for quest in Quest.objects.filter(campaign=self.corona, status=Quest.Status.ACTIVA):
-            self.assertIn(f'<section id="aventura-{quest.pk}"', page)
-        self.assertIn('class="rejilla-aventuras"', page)
+        self.assertIn('<div id="foro-aventuras" class="foro" data-foro>', page)
+        for quest in Quest.objects.filter(campaign=self.corona, parent__isnull=True, hidden=False):
+            self.assertIn(f'data-foro-abre="aventura-{quest.pk}"', page)
+            self.assertRegex(page, rf'<section id="aventura-{quest.pk}" class="foro-detalle')
+        self.assertLess(page.index("En curso"), page.index('class="foro-panel"'))
 
     def test_the_world_menu_opens_the_section_being_read(self):
         page = self.player().get(self.url("world") + "?cat=pnj").content.decode()
@@ -1560,7 +1565,7 @@ class FreeNpcTests(DemoData):
         self.assertEqual(Armor.objects.get(item__inventory__character=npc).item.image, "https://ejemplo.org/coraza.png")
         self.client.force_login(self.carlos)
         sheet = self.client.get(self.url("sheet", npc.pk) + "?tab=act").content.decode()
-        self.assertIn('class="miniatura-objeto" src="https://ejemplo.org/martillo.png"', sheet)
+        self.assertIn('<span class="miniatura-objeto"><img src="https://ejemplo.org/martillo.png"', sheet)
         # Players do not see the master's pieces in their creator.
         page = self.player().get(self.url("creator") + "?paso=4").content.decode()
         self.assertNotIn("Martillo del Inquisidor", page)
@@ -2503,9 +2508,11 @@ class AdventureLookTests(DemoData):
 
 class BattleTableTests(DemoData):
     """«Turnos» as a table of cards: the party on one side, those who fight it on the other,
-    with whose turn it is and who comes next; the master can move a card to the other side."""
+    with whose turn it is and who comes next; the master can move a card to the other side.
+    The turns here go one by one (SRD); by sides (Aegis), see SideTurnsTests."""
 
     def setUp(self):
+        Encounter.objects.filter(campaign=self.corona, active=True).update(by_sides=False)
         self.encounter = Encounter.objects.get(campaign=self.corona, active=True)
         self.orc = Combatant.objects.filter(encounter=self.encounter, character__is_npc=True).first()
 
@@ -2526,6 +2533,26 @@ class BattleTableTests(DemoData):
         # Writing a number and pressing Enter deals damage: «Daño» is the form's first button.
         card = page[page.index(f'id="combatiente-{actor.pk}"'):]
         self.assertLess(card.index('value="dano"'), card.index('value="vida_menos"'))
+
+    def test_the_cards_are_a_grid_of_tiles_that_unfold(self):
+        """Each fighter is a tile (its picture and name) that unfolds into its card; how many tiles a row
+        each side shows is chosen on the page, and the list carries the versions of our CSS and JS."""
+        self.client.force_login(self.carlos)
+        page = self.client.get(self.url("turns")).content.decode()
+        card = page[page.index(f'<details id="combatiente-{self.orc.pk}" class="carta'):]
+        card = card[:card.index("</details>\n")]
+        self.assertIn('<summary class="carta-retrato', card)
+        self.assertIn(f'<span class="carta-ficha-nombre">{self.orc.display_name}</span>', card)
+        self.assertLess(card.index("</summary>"), card.index('value="dano"'))  # the actions, inside the card
+        self.assertIn('data-tamano-cartas hidden', page)  # shown by mesa.js
+        for n in ("auto", "2", "3", "4", "5", "6"):
+            self.assertIn(f'data-columnas="{n}"', page)
+        self.assertRegex(page, r'data-recursos="/static/css/mesa\.css\?v=\d+ /static/js/mesa\.js\?v=\d+"')
+        # Players see the tiles of the enemies without their hit point bar.
+        html = self.player().get(self.url("turns"), **AJAX).json()["html"]
+        tile = html[html.index(f'<details id="combatiente-{self.orc.pk}"'):]
+        tile = tile[:tile.index("</summary>")]
+        self.assertNotIn('class="barra vida"', tile)
 
     def test_the_master_moves_a_card_to_the_other_side(self):
         self.client.force_login(self.carlos)
@@ -2569,14 +2596,20 @@ class BattleTableTests(DemoData):
                                                 **AJAX).status_code, 403)
 
     def test_a_red_veil_tells_how_wounded_a_fighter_looks(self):
-        from .views_turns import wound_level
-        self.assertEqual([wound_level(hp, 100) for hp in (100, 90, 75, 60, 30, 10, 0, -5)], [0, 1, 1, 2, 3, 4, 4, 4])
+        from .views_turns import wound_label, wound_level
+        # A step per tenth lost, rounded up: the first point lost is step 1 (barely a tint), not a quarter's red.
+        self.assertEqual([wound_level(hp, 100) for hp in (100, 99, 90, 89, 75, 60, 30, 10, 1, 0, -5)],
+                         [0, 1, 1, 2, 3, 4, 7, 9, 10, 10, 10])
+        self.assertEqual([wound_level(hp, 56) for hp in (56, 55, 50, 28)], [0, 1, 2, 5])
         self.assertEqual(wound_level(None, None), 0)
+        self.assertEqual([wound_label(n) for n in (0, 1, 2, 3, 5, 6, 7, 8, 10)],
+                         ["", "Rasguños", "Rasguños", "Herido", "Herido", "Malherido", "Malherido", "Al límite", "Al límite"])
         character = self.orc.character
-        Character.objects.filter(pk=character.pk).update(temp_hp=max(1, character.hp // 3))
+        hp = max(1, character.hp // 3)
+        Character.objects.filter(pk=character.pk).update(temp_hp=hp)
         html = self.player().get(self.url("turns"), **AJAX).json()["html"]
         card = html[html.index(f'id="combatiente-{self.orc.pk}"'):]
-        self.assertIn('class="carta-retrato herida-3"', card)  # the player sees how it looks...
+        self.assertIn(f'class="carta-retrato herida-{wound_level(hp, character.hp)}"', card)  # the player sees how it looks...
         self.assertNotIn(f'data-valor="vida-{self.orc.pk}"', html)  # ...not its hit points
 
     def template(self, name):
@@ -2687,6 +2720,156 @@ class BattleTableTests(DemoData):
         self.assertIn(f'data-valor="vida-{other.pk}"', self.client.get(self.url("turns"), **AJAX).json()["html"])
 
 
+class SideTurnsTests(DemoData):
+    """Aegis fights go by sides (game rule 22): the side of the highest initiative plays its whole phase first,
+    its fighters in the order the table decides as it goes, then the other side. The highest initiative has 2 free
+    actions every round and the second 1. The demo fight: Kaida 19, Saqueador orco 1 15, Brom 12, Aria 10 and
+    Saqueador orco 2 6, Kaida's turn."""
+
+    def setUp(self):
+        self.encounter = Encounter.objects.get(campaign=self.corona, active=True)
+        fighters = {c.display_name: c for c in self.encounter.combatants.select_related("character")}
+        self.kaida, self.brom, self.aria = fighters["Kaida"], fighters["Brom"], fighters["Aria"]
+        self.orc1, self.orc2 = fighters["Saqueador orco 1"], fighters["Saqueador orco 2"]
+        self.client.force_login(self.carlos)
+
+    def act(self, client=None, **data):
+        return (client or self.client).post(self.url("turns_action"), data, **AJAX)
+
+    def actor(self):
+        self.encounter.refresh_from_db()
+        return list(self.encounter.combatants.all())[self.encounter.turn_index]
+
+    def test_an_aegis_fight_goes_by_sides_and_an_srd_one_one_by_one(self):
+        self.assertTrue(self.encounter.by_sides)  # the demo plays with Aegis
+        self.act(accion="terminar")
+        self.act(accion="empezar")
+        self.assertTrue(Encounter.objects.get(campaign=self.corona, active=True).by_sides)
+        self.act(accion="terminar")
+        Campaign.objects.filter(pk=self.corona.pk).update(ruleset=rules.SRD)
+        self.act(accion="empezar")
+        fight = Encounter.objects.get(campaign=self.corona, active=True)
+        self.assertFalse(fight.by_sides)
+        # The master changes it during the fight; players cannot.
+        self.assertEqual(self.act(self.player(), accion="modo", modo="bandos").status_code, 403)
+        self.client.force_login(self.carlos)
+        self.assertIn("por bandos", self.act(accion="modo", modo="bandos").json()["msg"])
+        fight.refresh_from_db()
+        self.assertTrue(fight.by_sides)
+
+    def test_the_side_of_the_highest_initiative_attacks_first(self):
+        context = self.client.get(self.url("turns")).context
+        self.assertEqual((context["first_side"], context["first_auto"]), ("grupo", True))
+        # Played by sides: the party in the order of the fight, then the enemies.
+        self.assertEqual([r["c"] for r in context["rows"]], [self.kaida, self.brom, self.aria, self.orc1, self.orc2])
+        self.assertEqual([r["c"] for r in context["actor_rows"]], [self.kaida])
+        self.assertEqual(context["waiting_names"], "Brom, Aria")
+        self.assertEqual(context["after_label"], "los enemigos")
+        page = self.client.get(self.url("turns")).content.decode()
+        self.assertIn('<b data-valor="fase">Turno del grupo</b>', page)
+        self.assertIn('class="pista-cambio"', page)  # a line between the two sides in the order strip
+        # An orc gets the best initiative while nobody has acted yet: the enemies start, and the first of them acts.
+        self.act(accion="iniciativa", combatiente=self.orc2.pk, valor=25)
+        context = self.client.get(self.url("turns")).context
+        self.assertEqual(context["first_side"], "enemigos")
+        self.assertEqual([r["c"] for r in context["rows"]], [self.orc1, self.orc2, self.kaida, self.brom, self.aria])
+        self.assertEqual(self.actor(), self.orc1)
+        self.assertEqual(context["after_label"], "el grupo")
+
+    def test_the_master_chooses_which_side_attacks_first(self):
+        response = self.act(accion="primero", bando="enemigos")
+        self.assertEqual(response.json()["msg"], "Atacan primero los enemigos.")
+        self.encounter.refresh_from_db()
+        self.assertEqual(self.encounter.first_side, "enemigos")
+        self.assertEqual(self.actor(), self.orc1)  # nobody had acted: the turn goes to the side that starts
+        context = self.client.get(self.url("turns")).context
+        self.assertEqual((context["first_side"], context["first_auto"]), ("enemigos", False))
+        # Back to the initiative.
+        self.assertEqual(self.act(accion="primero", bando="").json()["msg"], "Ataca primero el grupo, por la iniciativa más alta.")
+        self.assertEqual(self.actor(), self.kaida)
+        self.assertEqual(self.act(self.player(), accion="primero", bando="enemigos").status_code, 403)
+
+    def test_a_side_plays_its_whole_phase_in_the_order_the_table_decides(self):
+        # Aria goes first, on the fly; then «Siguiente» goes on with whoever of the party has not acted.
+        self.assertEqual(self.act(accion="turno", combatiente=self.aria.pk).json()["msg"], "Turno de Aria.")
+        self.assertEqual(self.act(accion="siguiente").json()["msg"], "Turno de Kaida.")
+        html = self.client.get(self.url("turns"), **AJAX).json()["html"]
+        card = html[html.index(f'id="combatiente-{self.aria.pk}"'):]
+        self.assertIn('class="carta hecha"', card[:80])
+        self.assertIn("Ya actuó", card[:card.index("</summary>")])
+        self.assertEqual(self.act(accion="siguiente").json()["msg"], "Turno de Brom.")
+        # The party has played its phase: the enemies'.
+        self.assertEqual(self.act(accion="siguiente").json()["msg"], "Turno de los enemigos: Saqueador orco 1.")
+        self.assertEqual(self.act(accion="siguiente").json()["msg"], "Turno de Saqueador orco 2.")
+        self.assertEqual(set(Combatant.objects.filter(encounter=self.encounter, acted=True)),
+                         {self.kaida, self.brom, self.aria, self.orc1})
+        # Everyone has acted: a new round, and the party starts again.
+        self.assertEqual(self.act(accion="siguiente").json()["msg"], "Ronda 3. Turno del grupo: Kaida.")
+        self.assertFalse(Combatant.objects.filter(encounter=self.encounter, acted=True).exists())
+        self.encounter.refresh_from_db()
+        self.assertEqual(self.encounter.round, 3)
+
+    def test_siguiente_passes_by_who_is_out_of_the_fight(self):
+        Character.objects.filter(pk=self.orc2.character_id).update(dead=True, temp_hp=0)
+        for name in ("Brom", "Aria", "Saqueador orco 1"):
+            self.assertIn(name, self.act(accion="siguiente").json()["msg"])
+        self.assertEqual(self.act(accion="siguiente").json()["msg"], "Ronda 3. Turno del grupo: Kaida.")
+        # The master can still give it the turn.
+        self.assertEqual(self.act(accion="turno", combatiente=self.orc2.pk).json()["msg"], "Turno de Saqueador orco 2.")
+
+    def test_cards_move_within_their_side(self):
+        self.act(accion="antes", combatiente=self.orc1.pk)  # the first enemy cannot go before the party
+        self.act(accion="despues", combatiente=self.aria.pk)  # nor the last of the party after the enemies
+        self.assertEqual(list(self.encounter.combatants.all()), [self.kaida, self.brom, self.aria, self.orc1, self.orc2])
+        self.act(accion="antes", combatiente=self.aria.pk)
+        self.assertEqual(list(self.encounter.combatants.all()), [self.kaida, self.aria, self.brom, self.orc1, self.orc2])
+        self.assertEqual(self.actor(), self.kaida)  # whoever has the turn keeps it
+        context = self.client.get(self.url("turns")).context
+        rows = {r["c"]: r for r in context["rows"]}
+        self.assertTrue(rows[self.orc1]["first"] and rows[self.brom]["last"])
+
+    def test_the_two_highest_initiatives_have_free_actions(self):
+        context = self.client.get(self.url("turns")).context
+        self.assertEqual({r["c"]: r["free"] for r in context["rows"] if r["free"]}, {self.kaida: 2, self.orc1: 1})
+        self.assertEqual([(f["name"], f["free"]) for f in context["free_leaders"]], [("Kaida", 2), ("Saqueador orco 1", 1)])
+        # Kaida's player spends them from her card; she has 2 a round.
+        ane = self.client_class()
+        ane.force_login(User.objects.get(username="ane"))
+        self.assertEqual(self.act(ane, accion="gratis_usar", combatiente=self.kaida.pk).json()["msg"],
+                         "Kaida usa una acción gratis. Le queda 1.")
+        self.assertEqual(self.act(ane, accion="gratis_usar", combatiente=self.kaida.pk).json()["msg"],
+                         "Kaida usa una acción gratis. No le quedan más esta ronda.")
+        response = self.act(ane, accion="gratis_usar", combatiente=self.kaida.pk).json()
+        self.assertTrue(response["error"])
+        self.assertIn("ya ha gastado", response["msg"])
+        self.act(ane, accion="gratis_devolver", combatiente=self.kaida.pk)
+        self.kaida.refresh_from_db()
+        self.assertEqual(self.kaida.free_actions_used, 1)
+        html = ane.get(self.url("turns"), **AJAX).json()["html"]
+        tile = html[html.index(f'id="combatiente-{self.kaida.pk}"'):]
+        tile = tile[:tile.index("</summary>")]
+        tokens = re.search(r'<span class="fichas-gratis" aria-hidden="true">(.*?)</span>', tile).group(1)
+        self.assertEqual(tokens, '<i></i><i class="gastada"></i>')  # one left, one spent
+        # Brom has none; nobody spends an enemy's but the master.
+        iker = self.client_class()
+        iker.force_login(User.objects.get(username="iker"))
+        self.assertIn("no tiene acciones gratis", self.act(iker, accion="gratis_usar", combatiente=self.brom.pk).json()["msg"])
+        self.assertEqual(self.act(ane, accion="gratis_usar", combatiente=self.orc1.pk).status_code, 403)
+        self.assertEqual(self.act(accion="gratis_usar", combatiente=self.orc1.pk).json()["msg"],
+                         "Saqueador orco 1 usa una acción gratis. No le quedan más esta ronda.")
+        # A new round gives them back.
+        self.act(accion="ronda")
+        self.assertFalse(Combatant.objects.filter(encounter=self.encounter, free_actions_used__gt=0).exists())
+
+    def test_players_see_the_phase_and_who_attacks_first(self):
+        html = self.player().get(self.url("turns"), **AJAX).json()["html"]
+        self.assertIn("Turno del grupo", html)
+        self.assertIn("Le toca a tu bando", html)  # Aria has not acted yet
+        self.assertIn('<b data-valor="primero">El grupo</b>', html)
+        self.assertNotIn('value="primero"', html)  # the master's buttons
+        self.assertNotIn('name="modo"', html)
+
+
 class WorldSheetsTests(RulesData):
     """World pages and character sheets point to each other (Page.sheets): the page shows its sheets
     with their numbers (players only the party's), each sheet its pages under «En el mundo», and in
@@ -2749,8 +2932,8 @@ class WorldSheetsTests(RulesData):
 
 @almacen_temporal(MEDIA_ROOT=tempfile.mkdtemp(prefix="kiroku-test-media-"))
 class LoadSokokuTests(TestCase):
-    """«cargar_sokoku»: the 82 NPCs of the bestiary and the sheets of Zarek, Leah, Thalion and Balasar,
-    with their numbers and their pages of the world. A second run keeps them; --actualizar rewrites them."""
+    """«cargar_sokoku»: the 83 NPCs of the bestiary and the sheets of Zarek, Leah, Thalion, Balasar, Ironfist, Pol and
+    Rengar, with their numbers and their pages of the world. A second run keeps them; --actualizar rewrites them."""
     fixtures = ["datos_iniciales_srd", "armas_caseras", "clases_aegis"]
 
     @classmethod
@@ -2769,13 +2952,16 @@ class LoadSokokuTests(TestCase):
 
     def test_the_bestiary_and_the_party(self):
         out = self.load()
-        self.assertIn("82 PNJ y 4 personajes", out)
+        self.assertIn("83 PNJ y 7 personajes", out)
         self.assertIn("Páginas del mundo que no existen", out)  # this campaign has only three
-        self.assertEqual(Character.objects.filter(campaigns=self.campaign, is_npc=True).count(), 82)
+        self.assertEqual(Character.objects.filter(campaigns=self.campaign, is_npc=True).count(), 83)
         samurai = self.sheet("Samurái Takeda")
         self.assertEqual((samurai.level, samurai.hp, samurai.ac, samurai.speed, samurai.max_ap), (5, 45, 13, 10, 5))
         katana = Weapon.objects.get(item__inventory__character=samurai, item__name="Katana a dos manos")
-        self.assertEqual(katana.item.template.name, "Katana")  # a copy of the house weapon, with its numbers
+        # With numbers of its own, it is a copy of a variant of the house Katana (game rule 26), with the Katana's step.
+        variant = katana.item.template
+        self.assertEqual((variant.name, variant.bespoke, variant.campaign, variant.weapon.to_hit, variant.weapon.damage_per_upgrade),
+                         ("Katana a dos manos", True, self.campaign, katana.to_hit, 3))
         self.assertEqual(katana.to_hit_bonus(samurai), 5)
         self.assertEqual(katana.attacks.get().damage_text(samurai), "2d10 + 8")
         self.assertEqual({(e.effect.name, e.value) for e in katana.item.itemeffect_set.select_related("effect")},
@@ -2794,15 +2980,42 @@ class LoadSokokuTests(TestCase):
         self.assertEqual(portrait.nombre_original, "thalion.jpg")
         self.assertEqual(portrait.ruta_absoluta.read_bytes(),
                          (Path(__file__).parent / "data" / "sokoku_retratos" / "thalion.jpg").read_bytes())
-        self.assertEqual(Objeto.objects.count(), 4)  # the party's four; the NPC's picture in media/ is not here
+        # The party's seven; the NPC's picture in media/ is not here. The rest: the house weapons' photos (fotos_armas).
+        photos = {f"{stem}.jpg" for stem in weapon_photos.PHOTOS.values()}
+        self.assertEqual(Objeto.objects.exclude(nombre_original__in=photos).count(), 7)
+        self.assertEqual(Item.objects.get(name="Katana", template__isnull=True).image,
+                         Objeto.objects.get(nombre_original="katana.jpg").url)
+        uploaded = Objeto.objects.count()
         self.load()
-        self.assertEqual(Objeto.objects.count(), 4)  # a second run uploads nothing again
+        self.assertEqual(Objeto.objects.count(), uploaded)  # a second run uploads nothing again
         zarek = self.sheet("Zarek", npc=False)
         self.assertEqual((zarek.char_class.name, zarek.subclass.name, zarek.subrace.name),
                          ("Artífice", "Artillero", "Legado infernal: infernal"))
         self.assertEqual(zarek.unique_skill.status, UniqueSkill.Status.APROBADA)
         leah = self.sheet("Leah", npc=False)
         self.assertEqual(leah.magic_points_max, 28)  # the Arcane Warrior's «a»: 10 + 2 × level
+        # Pol: a half-elf (a species of the house, added to the catalog), with his dragon AP over his cloak's, the magic
+        # points he has left and his house spell.
+        pol = self.sheet("Pol", npc=False)
+        self.assertEqual((pol.race.name, pol.subclass.name, pol.hp, pol.temp_hp, pol.max_ap, pol.temp_ap),
+                         ("Semielfo", "Hechicería dracónica", 50, 33, 8, 8))
+        self.assertEqual((pol.magic_points, pol.magic_points_max), (34, 36))
+        self.assertIn("Crear espíritu", pol.spells.values_list("name", flat=True))
+        self.assertEqual(list(pol.race.abilities.values_list("name", flat=True)),
+                         ["Visión en la oscuridad (18 m)", "Ancestro feérico"])
+        # Rengar: no armor, his pact magic full (2 slots of level 5), the house crossbow with his upgrades at the smith
+        # (game rule 26: +1 to hit, +3 damage), his two feats and his portrait framed on his face.
+        rengar = self.sheet("Rengar", npc=False)
+        self.assertEqual((rengar.char_class.name, rengar.subclass.name, rengar.hp, rengar.ac, rengar.max_ap, rengar.temp_ap),
+                         ("Brujo", "Patrón infernal", 45, 13, 0, 0))
+        self.assertEqual((rengar.magic_points, rengar.magic_points_max), (10, 10))
+        crossbow = Weapon.objects.get(item__inventory__character=rengar, item__name="Ballesta")
+        self.assertEqual((crossbow.item.template.name, crossbow.handling_upgrades, crossbow.damage_upgrades), ("Ballesta", 1, 1))
+        self.assertEqual((crossbow.to_hit_bonus(rengar), crossbow.damage_text(crossbow.attacks.get(), rengar)), (2, "2d8 + 23"))
+        uses = dict(CharacterAbility.objects.filter(character=rengar, max_uses__isnull=False)
+                    .values_list("ability__name", "max_uses"))
+        self.assertEqual(uses, {"Adepto metamágico": 2, "La suerte del oscuro": 1})
+        self.assertTrue(rengar.portrait.endswith("#encuadre=61,20,1.8"))
         bow = Weapon.objects.get(item__inventory__character=leah, item__name="Arco largo")
         self.assertEqual(bow.to_hit_bonus(leah), 8)
         balasar = self.sheet("Balasar", npc=False)
@@ -2810,19 +3023,41 @@ class LoadSokokuTests(TestCase):
                          ("Círculo de la Luna", "Linaje élfico: elfo de los bosques", 12, 41))
         self.assertTrue(balasar.spells.filter(name="Curación dañina").exists())  # his house spell
         self.assertTrue(CharacterAbility.objects.filter(character=balasar, ability__name="Forma salvaje", max_uses=2).exists())
+        # Ironfist, from his «extra» file: a guerrero maestro de combate (added to the catalog), with the house greatsword
+        # improved (+3 to hit and +2 to damage on the house numbers) and the house longbow as it is.
+        ironfist = self.sheet("Ironfist", npc=False)
+        self.assertEqual((ironfist.char_class.name, ironfist.subclass.name, ironfist.level, ironfist.hp, ironfist.ac),
+                         ("Guerrero", "Maestro de combate", 9, 75, 16))
+        self.assertEqual((ironfist.temp_ap, ironfist.max_ap, ironfist.inspiration, ironfist.player), (8, 9, 2, None))
+        greatsword = Weapon.objects.get(item__inventory__character=ironfist, item__name="Espadón")
+        self.assertEqual((greatsword.item.template.name, greatsword.to_hit), ("Espadón · Ironfist", "3 + str"))
+        self.assertEqual((greatsword.handling_upgrades, greatsword.damage_upgrades, greatsword.damage_per_upgrade), (0, 0, 4))
+        self.assertEqual(sorted(greatsword.attacks.values_list("extra", flat=True)), [8, 12, 14])
+        self.assertEqual({(e.effect.name, e.value) for e in greatsword.item.itemeffect_set.select_related("effect")},
+                         {("BARRIDO", None), ("EMPUJE", 1)})
+        bow = Weapon.objects.get(item__inventory__character=ironfist, item__name="Arco Largo")
+        self.assertEqual((bow.to_hit, bow.attacks.get().name), ("-3 + dex x2", "Arco Largo · disparo"))
+        uses = dict(CharacterAbility.objects.filter(character=ironfist, max_uses__isnull=False)
+                    .values_list("ability__name", "max_uses"))
+        self.assertEqual(uses, {"Tomar aliento": 1, "Acción súbita": 1, "Indómito": 1, "Superioridad en combate": 5})
+        self.assertEqual((ironfist.unique_skill.name, ironfist.unique_skill.status), ("Alumno prodigioso", UniqueSkill.Status.APROBADA))
+        self.assertEqual(Inventory.objects.get(character=ironfist, item__name="Poción de curación").quantity, 8)
+        self.assertEqual(Objeto.objects.get(pk=id_de_url(ironfist.portrait)).nombre_original, "ironfist.jpg")
+        # The bestiary's NPCs with a name of their own are persons; the rest, generic (game rule 25).
+        self.assertEqual((self.sheet("Ausar el Vil").unique_person, self.sheet("Bandido").unique_person), (True, False))
 
     def test_a_second_run_keeps_the_sheets_and_actualizar_rewrites_them(self):
         self.load()
         samurai = self.sheet("Samurái Takeda")
         carried = samurai.inventory_set.count()
         Character.objects.filter(pk=samurai.pk).update(temp_hp=3)
-        self.assertIn("86 ya estaban", self.load())
-        self.assertEqual(Character.objects.filter(campaigns=self.campaign).count(), 86)
+        self.assertIn("90 ya estaban", self.load())
+        self.assertEqual(Character.objects.filter(campaigns=self.campaign).count(), 90)
         self.assertEqual(self.sheet("Samurái Takeda").temp_hp, 3)
         self.load("--actualizar")
         samurai = self.sheet("Samurái Takeda")
         self.assertEqual((samurai.temp_hp, samurai.inventory_set.count()), (45, carried))
-        self.assertEqual(Character.objects.filter(campaigns=self.campaign).count(), 86)
+        self.assertEqual(Character.objects.filter(campaigns=self.campaign).count(), 90)
         self.assertEqual(UniqueSkill.objects.filter(character__name="Zarek").count(), 1)
 
     def test_shayne_and_aurox_act_as_one(self):
@@ -2909,7 +3144,7 @@ class ImagesAsUrlsTests(DemoData):
         self.assertEqual((old_copy.image, Item.objects.get(pk=old_copy.pk).shown_image), ("", sword.image))
         self.assertEqual(sword.make_copy().image, sword.image)
         self.client.force_login(self.lucia)
-        self.assertContains(self.client.get(reverse("item_list")), f'class="miniatura-objeto" src="{sword.image}"')
+        self.assertContains(self.client.get(reverse("item_list")), f'<span class="miniatura-objeto"><img src="{sword.image}"')
         self.assertContains(self.client.get(reverse("item_detail", args=[sword.pk])),
                             f'<img class="objeto-imagen" src="{sword.image}"')
 
@@ -2924,6 +3159,317 @@ class ImagesAsUrlsTests(DemoData):
                 self.assertIn("data-selector-imagen", page)
                 self.assertNotIn("multipart/form-data", page)
                 self.assertIsNone(re.search(r'type="file"[^>]* name=', page))
+
+
+class CatalogPicturesTests(DemoData):
+    """The catalog's items, weapons, armor and spells get an icon of game-icons.net, black on white, kept as its URL
+    (catalog_images.py): by name, else by the words in its name, else by its kind. Pictures already chosen stay."""
+    FIREBALL = "https://game-icons.net/icons/000000/ffffff/1x1/lorc/fireball.png"
+
+    def test_an_icon_by_name_by_words_or_by_kind(self):
+        from .catalog_images import icon_url, item_icon, name_key, spell_icon
+        self.assertEqual(name_key("  Ō-yoroi  de General "), "o-yoroi de general")
+        self.assertEqual(item_icon("Katana"), "delapouite/katana")
+        self.assertEqual(item_icon("ESPADÓN"), "delapouite/two-handed-sword")  # no accents, any case
+        self.assertEqual(item_icon("Espada de cristal del norte"), "lorc/broadsword")  # by the words in it
+        self.assertEqual([item_icon("Cosa rara", kind) for kind in ("arma", "armadura", None)],
+                         ["lorc/crossed-swords", "lorc/scale-mail", "lorc/swap-bag"])  # by its kind
+        self.assertEqual(spell_icon("Bola de fuego"), "lorc/fireball")
+        self.assertEqual(spell_icon("Lluvia de fuego del abismo"), "lorc/fireball")
+        self.assertEqual(spell_icon("Algo nuevo"), "lorc/magic-swirl")
+        self.assertEqual(icon_url("lorc/fireball"), self.FIREBALL)
+
+    def test_every_template_and_spell_gets_one_and_chosen_ones_stay(self):
+        from .catalog_images import ITEMS_BY_KEY, SPELLS_BY_KEY, name_key
+        # Every name of the catalog has an icon of its own (none goes by its words or its kind).
+        self.assertFalse([i.name for i in Item.objects.filter(template__isnull=True, bespoke=False)
+                          if name_key(i.name) not in ITEMS_BY_KEY])
+        self.assertFalse([s.name for s in Spell.objects.all() if name_key(s.name) not in SPELLS_BY_KEY])
+        katana = Item.objects.get(name="Katana", template__isnull=True)
+        copy = katana.make_copy()
+        chosen = Item.objects.filter(template__isnull=True).exclude(pk=katana.pk).first()
+        Item.objects.filter(pk=chosen.pk).update(image="https://ejemplo.org/mia.png")
+        out = io.StringIO()
+        call_command("imagenes_catalogo", stdout=out)
+        self.assertFalse(Item.objects.filter(template__isnull=True, image="").exists())
+        self.assertFalse(Spell.objects.filter(image="").exists())
+        katana.refresh_from_db()
+        self.assertEqual(katana.image, "https://game-icons.net/icons/000000/ffffff/1x1/delapouite/katana.png")
+        copy = Item.objects.select_related("template").get(pk=copy.pk)
+        self.assertEqual((copy.image, copy.shown_image), ("", katana.image))  # a copy shows its template's
+        self.assertEqual(Item.objects.get(pk=chosen.pk).image, "https://ejemplo.org/mia.png")
+        self.assertEqual(Spell.objects.get(name="Bola de fuego").image, self.FIREBALL)
+        call_command("imagenes_catalogo", stdout=out)  # again: nothing new
+        self.assertIn("0 objetos y 0 conjuros", out.getvalue().splitlines()[-1])
+
+    def test_spells_show_their_picture(self):
+        fireball = Spell.objects.get(name="Bola de fuego")
+        Spell.objects.filter(pk=fireball.pk).update(image=self.FIREBALL)
+        self.client.force_login(self.lucia)
+        self.assertContains(self.client.get(reverse("spell_list")), f'<span class="miniatura-objeto"><img src="{self.FIREBALL}"')
+        self.assertContains(self.client.get(reverse("spell_detail", args=[fireball.pk])),
+                            f'<img class="objeto-imagen" src="{self.FIREBALL}"')
+        aria = Character.objects.get(name="Aria")  # she knows it
+        self.assertContains(self.client.get(self.url("sheet", aria.pk) + "?tab=spells"),
+                            f'<span class="miniatura-objeto"><img src="{self.FIREBALL}"')
+        # The footer credits the icons (CC BY 3.0).
+        self.assertContains(self.client.get(reverse("spell_list")), '<a href="https://game-icons.net">game-icons.net</a>')
+
+
+class CatalogSectionTests(DemoData):
+    """«Catálogo», between «Mundo» and «Rumores»: weapons, armor, items, spells, traits and states for everyone in the
+    campaign. Players see the general catalog and the party's pieces, never an NPC's own."""
+
+    def catalog(self, client=None, ajax=False, **params):
+        query = "&".join(f"{k}={v}" for k, v in params.items())
+        response = (client or self.client).get(self.url("catalog") + (f"?{query}" if query else ""),
+                                               **(AJAX if ajax else {}))
+        self.assertEqual(response.status_code, 200)
+        return response.json()["html"] if ajax else response.content.decode()
+
+    def piece(self, name, carrier):
+        """A master's own weapon (a copy of the house katana, renamed), carried by `carrier`."""
+        katana = Item.objects.get(name="Katana", template__isnull=True)
+        own = katana.make_copy()
+        Item.objects.filter(pk=own.pk).update(name=name, template=None, bespoke=True)
+        Inventory.objects.create(character=carrier, item=own, quantity=1)
+        return Item.objects.get(pk=own.pk)
+
+    def test_it_is_in_the_menu_between_the_world_and_the_rumours(self):
+        page = self.player().get(self.url("home")).content.decode()
+        positions = [page.index(f'href="{self.url(name)}"') for name in ("world", "catalog", "rumours")]
+        self.assertEqual(positions, sorted(positions))
+        self.assertIn('aria-current="page">Catálogo', self.catalog(self.player()))
+        self.client.force_login(User.objects.get(username="nerea"))  # not in the campaign
+        self.assertEqual(self.client.get(self.url("catalog")).status_code, 404)
+
+    def test_weapons_with_their_numbers_and_traits(self):
+        page = self.catalog(self.player())
+        katana = Item.objects.get(name="Katana", template__isnull=True)
+        card = page[page.index(f'id="cat-objeto-{katana.pk}"'):]
+        card = card[:card.index("</details>")]
+        self.assertIn("Golpe 1 + Destreza · 6 ataques", card)
+        self.assertIn('<span class="rasgo"', card)  # its traits, explained in the card
+        self.assertIn("2d8 + 7", card)  # «slash · 1 mano»: 2d8, extra 7
+        self.assertIn("mod. de Fuerza", card)  # the blunt attacks add Strength
+        self.assertIn("Penetrante 1", card)
+        context = self.player().get(self.url("catalog")).context
+        self.assertEqual([t["key"] for t in context["tabs"]], ["armas", "armaduras", "objetos", "conjuros", "rasgos"])
+        self.assertTrue(context["tabs"][0]["current"])
+        # A part of the catalog by AJAX: the section only.
+        html = self.catalog(self.player(), ajax=True, tipo="objetos")
+        self.assertTrue(html.lstrip().startswith('<div id="catalogo"'))
+        self.assertIn("Poción de curación", html)
+
+    def test_players_never_see_the_pieces_of_the_npcs(self):
+        orc = Combatant.objects.filter(encounter__campaign=self.corona, character__is_npc=True).first().character
+        claw = self.piece("Garra del jefe orco", orc)
+        heirloom = self.piece("Hoja de la familia de Aria", Character.objects.get(name="Aria"))
+        page = self.catalog(self.player())
+        self.assertNotIn(claw.name, page)
+        self.assertIn(heirloom.name, page)
+        card = page[page.index(f'id="cat-objeto-{heirloom.pk}"'):]
+        self.assertIn("Del grupo", card[:card.index("</summary>")])
+        self.assertIn("Lo lleva el grupo", card[:card.index("</details>")])
+        # The master sees what players see, and the NPCs' pieces when asking for them, marked as theirs alone.
+        self.client.force_login(self.carlos)
+        self.assertNotIn(claw.name, self.catalog())
+        page = self.catalog(pnj=1)
+        card = page[page.index(f'id="cat-objeto-{claw.pk}"'):]
+        self.assertIn("Solo máster", card[:card.index("</summary>")])
+        self.assertNotIn(claw.name, self.catalog(self.player(), pnj=1))  # a player asking for them gets nothing more
+
+    def test_spells_by_level_and_class_with_their_text_on_demand(self):
+        self.client.force_login(self.lucia)
+        context = self.client.get(self.url("catalog") + "?tipo=conjuros&nivel=3").context
+        self.assertTrue(context["cards"])
+        self.assertEqual({Spell.objects.get(pk=int(c["id"].split("-")[1])).level for c in context["cards"]}, {3})
+        wizard = CharacterClass.objects.get(name="Mago")
+        context = self.client.get(self.url("catalog") + f"?tipo=conjuros&clase={wizard.pk}").context
+        self.assertEqual(len(context["cards"]), wizard.spells.count())
+        fireball = Spell.objects.get(name="Bola de fuego")
+        card = next(c for c in context["cards"] if c["id"] == f"conjuro-{fireball.pk}")
+        self.assertEqual((card["badge"], card["line"]), ("8d6", "Nivel 3 · Acción · 50 m"))
+        # Its text comes when the card opens; without JavaScript, the spell's page.
+        body = self.url("catalog_spell", fireball.pk)
+        html = self.client.get(body, **AJAX).json()["html"]
+        self.assertIn(fireball.description[:40], html)
+        self.assertIn("1d6 por nivel extra", html)
+        self.assertIn("Lo conocen en el grupo:</b> Aria", html)  # she knows it
+        self.assertRedirects(self.client.get(body), reverse("spell_detail", args=[fireball.pk]),
+                             fetch_redirect_response=False)
+
+    def test_traits_and_states_and_the_search(self):
+        page = self.catalog(self.player(), tipo="rasgos")
+        self.assertIn("SANGRADO", page)
+        self.assertIn("Lo tienen:", page)  # the weapons with the trait
+        self.assertIn("Quemado", page)
+        self.assertIn('class="ficha-catalogo-icono estado-icono tono-quemado"', page)
+        # The search without JavaScript: by name, without accents or capitals.
+        context = self.player().get(self.url("catalog") + "?tipo=objetos&q=POCION").context
+        self.assertEqual([c["name"] for c in context["cards"]], ["Poción de curación"])
+        self.assertIn('q=POCION', self.catalog(self.player(), tipo="objetos", q="POCION"))  # the tabs keep it
+
+
+class CharacterSearchTests(DemoData):
+    """«Personajes» has a search box: it filters the party, the campaign's NPCs and the templates as you type (every word,
+    by name, race, class, subclass, player or template, without accents or capitals); without JavaScript, by ?q=."""
+
+    def names(self, response, key):
+        return [getattr(x, "name", None) or x["character"].name for x in response.context[key]]
+
+    def test_every_card_and_row_carries_what_the_search_looks_in(self):
+        self.client.force_login(self.carlos)
+        page = self.client.get(self.url("characters")).content.decode()
+        self.assertIn('data-filtrar="#personajes"', page)
+        aria = Character.objects.get(name="Aria")
+        from .catalog_images import name_key
+        self.assertIn(f'data-buscar="{name_key(" ".join([aria.name, aria.race.name]))}', page)
+        self.assertEqual(page.count("data-filtro-grupo"), 3)  # the party, the campaign's NPCs and the templates
+        orc = Character.objects.filter(campaigns=self.corona, is_npc=True, template__isnull=False).first()
+        self.assertIn(name_key(orc.template.name), page[page.index(f'<b>{orc.name}</b>') - 300:])  # a copy, by its template too
+        self.assertIn('data-filtrar="#personajes"', self.player().get(self.url("characters")).content.decode())
+
+    def test_without_javascript_the_server_filters(self):
+        self.client.force_login(self.carlos)
+        response = self.client.get(self.url("characters") + "?q=ARIA")
+        self.assertEqual(self.names(response, "party"), ["Aria"])
+        self.assertEqual(self.names(response, "npcs"), [])
+        self.assertContains(response, "Ningún PNJ de la campaña con ese nombre.")
+        orcs = self.client.get(self.url("characters") + "?q=orco saqueador")  # every word, in any order
+        self.assertEqual(self.names(orcs, "party"), [])
+        self.assertTrue(self.names(orcs, "npcs"))
+        self.assertTrue(all("orco" in name.lower() for name in self.names(orcs, "npcs")))
+        self.assertContains(orcs, "Nadie del grupo con ese nombre.")
+        # The XP for the party is given whatever the search shows.
+        self.assertEqual(len(orcs.context["xp_party"]), len(self.client.get(self.url("characters")).context["party"]))
+
+
+class PartyNpcsHiddenAndPersonsTests(DemoData):
+    """Game rules 23 to 25: an NPC in the party, for a while or for good; a character hidden from the players; and NPCs
+    who are persons (they die, they keep their wounds) or generic (they never die, every fight finds them whole)."""
+
+    def setUp(self):
+        self.oswin = Character.objects.get(name="Oswin, el mercader")  # a person of the demo
+        self.orc = Character.objects.get(name="Saqueador orco 1")  # a generic copy
+        self.client.force_login(self.carlos)
+
+    def settings(self, character, client=None, **data):
+        return (client or self.client).post(self.url("character_settings", character.pk), data)
+
+    def fight(self, action, **data):
+        return self.client.post(self.url("turns_action"), {"accion": action, **data}, **AJAX).json()
+
+    def test_an_npc_joins_the_party_for_a_while_or_for_good(self):
+        self.settings(self.oswin, grupo="temporal")
+        self.oswin.refresh_from_db()
+        self.assertEqual(self.oswin.in_party, Character.InParty.TEMPORAL)
+        self.assertIn(self.oswin, self.corona.party)
+        self.assertFalse(next(c for c in self.client.get(self.url("characters")).context["xp_party"]
+                              if c == self.oswin).xp_ticked)  # for a while: no XP unless the master ticks it
+        Character.objects.filter(pk=self.oswin.pk).update(notes="Miente sobre de dónde salió la corona.")
+        # Players see him in «El grupo» and open his sheet, but never the master's notes.
+        page = self.player().get(self.url("characters")).content.decode()
+        self.assertIn(f'id="personaje-{self.oswin.pk}"', page)
+        self.assertIn("PNJ · temporal", page)
+        self.client.post(self.url("sheet_view", self.oswin.pk), {"vista": "ficha"})
+        sheet = self.client.get(self.url("sheet", self.oswin.pk))
+        self.assertEqual(sheet.status_code, 200)
+        self.assertNotContains(sheet, "Miente sobre")
+        self.assertIn(self.oswin, visible_characters(self.lucia))
+        self.assertEqual(self.settings(self.oswin, self.client, grupo="").status_code, 403)  # only the master
+        # A fight starts with him, on the party's side, with his numbers for the players.
+        self.client.force_login(self.carlos)
+        self.fight("terminar")
+        self.fight("empezar")
+        fighter = Combatant.objects.get(encounter__campaign=self.corona, encounter__active=True, character=self.oswin)
+        self.assertTrue(fighter.with_party)
+        self.assertIn(f'data-valor="vida-{fighter.pk}"', self.player().get(self.url("turns"), **AJAX).json()["html"])
+        # For good, then out of the party: his sheet is the master's again.
+        self.client.force_login(self.carlos)
+        self.settings(self.oswin, grupo="definitivo")
+        self.assertTrue(next(c for c in self.client.get(self.url("characters")).context["xp_party"] if c == self.oswin).xp_ticked)
+        self.settings(self.oswin, grupo="")
+        self.assertNotIn(self.oswin, self.corona.party)
+        self.assertEqual(self.player().get(self.url("sheet", self.oswin.pk)).status_code, 404)
+
+    def test_a_hidden_character_is_out_of_the_players_lists(self):
+        brom = Character.objects.get(name="Brom")
+        self.assertIn("queda oculto", self.client.post(self.url("character_settings", brom.pk), {"oculto": "1"}, **AJAX).json()["msg"])
+        sheet = f'href="{self.url("sheet", brom.pk)}"'
+        for url in (self.url("characters"), self.url("home"), self.url("world") + "?cat=pj"):
+            with self.subTest(url):
+                self.assertNotContains(self.player().get(url), sheet)
+        self.assertEqual(self.client.get(self.url("sheet", brom.pk)).status_code, 404)
+        self.assertNotIn(brom, visible_characters(self.lucia))
+        # His own player still sees him, and so does the master, marked.
+        iker = self.client_class()
+        iker.force_login(User.objects.get(username="iker"))
+        self.assertContains(iker.get(self.url("characters")), f'id="personaje-{brom.pk}"')
+        self.assertEqual(iker.get(self.url("sheet", brom.pk)).status_code, 200)
+        self.client.force_login(self.carlos)
+        self.assertContains(self.client.get(self.url("characters")), "oculto-jugadores")
+        # A new fight starts without him: it would give him away.
+        self.fight("terminar")
+        self.fight("empezar")
+        fight = Encounter.objects.get(campaign=self.corona, active=True)
+        self.assertNotIn(brom.pk, set(fight.combatants.values_list("character_id", flat=True)))
+        self.settings(brom, oculto="0")
+        self.assertIn(brom, visible_characters(self.lucia))
+
+    def test_a_generic_npc_never_dies_and_every_fight_finds_it_whole(self):
+        orc = Combatant.objects.get(encounter__campaign=self.corona, encounter__active=True, character=self.orc)
+        self.assertIn("queda fuera de combate", self.fight("dano", cantidad=99, combatiente=orc.pk)["msg"])
+        self.orc.refresh_from_db()
+        self.assertEqual((self.orc.temp_hp, self.orc.dead, self.orc.out_of_combat), (0, False, True))
+        html = self.client.get(self.url("turns"), **AJAX).json()["html"]
+        card = html[html.index(f'id="combatiente-{orc.pk}"'):]
+        self.assertIn("Fuera de combate", card[:card.index("</summary>")])
+        # A person dies as ever: Lady Morwen.
+        morwen = Character.objects.get(name="Lady Morwen")
+        self.fight("anadir", personaje=morwen.pk)
+        fighter = Combatant.objects.get(encounter__campaign=self.corona, encounter__active=True, character=morwen)
+        self.fight("dano", cantidad=999, combatiente=fighter.pk)
+        morwen.refresh_from_db()
+        self.assertTrue(morwen.dead)
+        refused = self.client.post(self.url("character_settings", morwen.pk), {"unico": "0"}, **AJAX).json()
+        self.assertIn("está muerto", refused["msg"])  # a dead one stays a person
+        # The orc, burning and with a use spent, comes into the next fight whole.
+        add_condition(Effect.objects.get(name="Quemado"), 3, character=self.orc)
+        ability = CharacterAbility.objects.create(character=self.orc, ability=Ability.objects.first(), max_uses=2,
+                                                  uses_left=0, cooldown_rounds=3, cooldown_left=2)
+        self.fight("terminar")
+        self.fight("empezar")
+        self.fight("anadir", personaje=self.orc.pk)
+        self.orc.refresh_from_db()
+        ability.refresh_from_db()
+        self.assertEqual((self.orc.temp_hp, self.orc.temp_ap), (self.orc.hp, self.orc.max_ap))
+        self.assertEqual((ability.uses_left, ability.cooldown_left), (2, 0))
+        self.assertFalse(self.orc.activeeffect_set.exists())
+        # A copy of a hurt generic template comes in whole too.
+        template = Character.objects.get(name="Saqueador orco")
+        Character.objects.filter(pk=template.pk).update(temp_hp=1)
+        self.fight("anadir", plantilla=template.pk)
+        copy = Character.objects.filter(template=template).order_by("-pk").first()
+        self.assertEqual(copy.temp_hp, copy.hp)
+        # A person is never copied: it comes in itself, once, and «into the campaign» makes no copy either.
+        before = Character.objects.count()
+        self.fight("anadir", plantilla=self.oswin.pk)
+        self.assertEqual(Character.objects.count(), before)
+        self.assertTrue(Combatant.objects.filter(encounter__active=True, encounter__campaign=self.corona, character=self.oswin).exists())
+        self.assertIn("ya está en el combate", self.fight("anadir", plantilla=self.oswin.pk)["msg"])
+        self.client.post(self.url("character_copy", self.oswin.pk))
+        self.assertEqual(Character.objects.count(), before)
+        with self.assertRaises(ValueError):
+            self.oswin.make_copy()
+
+    def test_the_npcs_already_dead_were_persons(self):
+        migration = importlib.import_module("CampaignManager.migrations.0040_party_npcs_hidden_and_persons")
+        Character.objects.filter(pk=self.orc.pk).update(dead=True)
+        migration.the_dead_were_persons(django_apps, None)
+        self.orc.refresh_from_db()
+        self.assertTrue(self.orc.unique_person)
+        self.assertFalse(Character.objects.get(name="Saqueador orco 2").unique_person)
 
 
 class CampaignDeleteTests(DemoData):
@@ -3016,3 +3562,786 @@ class CampaignDeleteTests(DemoData):
             page = self.client.get(f"/en/c/{self.corona.pk}/borrar/").content.decode()
         self.assertIn("Delete «La Corona de Ceniza»?", page)
         self.assertIn("Delete the campaign for good", page)
+
+
+@almacen_temporal()
+class PortraitFramingTests(DemoData):
+    """A portrait is framed (which part shows, and the zoom) without touching the file, and the one it
+    replaces goes from the image store at once when nothing else uses it."""
+
+    def test_the_old_portrait_goes_and_the_framing_shows_everywhere(self):
+        aria = Character.objects.get(name="Aria")
+        self.client.force_login(self.lucia)
+        old = self.client.post("/almacen/subir/", {"archivo": png_upload("vieja.png")}).json()
+        new = self.client.post("/almacen/subir/", {"archivo": png_upload("nueva.png")}).json()
+        url = self.url("sheet_action", aria.pk)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(url, {"accion": "retrato", "retrato": old["url"]})
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(url, {"accion": "retrato", "retrato": new["url"] + "#encuadre=30,15,1.6"})
+        self.assertFalse(Objeto.objects.filter(pk=old["id"]).exists())  # nothing used it any more
+        self.assertTrue(Objeto.objects.filter(pk=new["id"]).exists())
+        style = 'style="object-position:30% 15%;scale:1.6;transform-origin:30% 15%"'
+        self.assertIn(style, self.client.get(self.url("characters")).content.decode())
+        sheet = self.client.get(self.url("sheet", aria.pk) + "?tab=bio").content.decode()
+        self.assertIn(style, sheet)
+        self.assertIn('data-encuadre="personaje"', sheet)
+        self.assertIn('data-nombre="Aria"', sheet)
+
+    def test_the_fight_card_shows_the_framing(self):
+        aria = Character.objects.get(name="Aria")
+        Character.objects.filter(pk=aria.pk).update(portrait="https://ejemplo.org/aria.png#encuadre=60,10,2")
+        encounter = Encounter.objects.filter(campaign=self.corona, active=True).first()
+        if encounter is None or not encounter.combatants.filter(character=aria).exists():
+            self.skipTest("Aria is not in the demo's fight")
+        self.client.force_login(self.carlos)
+        self.assertContains(self.client.get(self.url("turns")),
+                            '<img src="https://ejemplo.org/aria.png#encuadre=60,10,2" referrerpolicy="no-referrer" '
+                            'style="object-position:60% 10%;scale:2;transform-origin:60% 10%"')
+
+
+def form_data(*forms_):
+    """What the browser sends for these unbound forms and formsets, as they are filled in."""
+    data = {}
+    for form in forms_:
+        if form is None:
+            continue
+        subforms = [form]
+        if hasattr(form, "management_form"):
+            management = form.management_form
+            data.update({management.add_prefix(k): v for k, v in management.initial.items()})
+            subforms = form.forms
+        for one in subforms:
+            for name, field in one.fields.items():
+                value = one.initial.get(name, field.initial)
+                if value is None or value is False:
+                    continue
+                if isinstance(value, (list, tuple)):
+                    value = [getattr(v, "pk", v) for v in value]
+                data[one.add_prefix(name)] = getattr(value, "pk", value)
+    return data
+
+
+class GenericInstancesTests(DemoData):
+    """Game rule 25: a generic NPC comes into a fight as many times as the master wants, each one only in that fight,
+    with its own hit points, AP and states; its sheet is neither copied nor touched."""
+
+    def setUp(self):
+        self.client.force_login(self.carlos)
+        self.orc = Character.objects.get(name="Saqueador orco")  # a generic template of the general bestiary
+        self.encounter = Encounter.objects.get(campaign=self.corona, active=True)
+
+    def fight(self, action, **data):
+        return self.client.post(self.url("turns_action"), {"accion": action, **data}, **AJAX).json()
+
+    def test_three_of_a_kind_without_copying_the_sheet(self):
+        sheets = Character.objects.count()
+        # The demo's fight already has the copies «Saqueador orco 1» and «2» (sheets of their own): the numbers go on.
+        taken = {c.display_name for c in self.encounter.combatants.select_related("character")}
+        msg = self.fight("anadir", plantilla=self.orc.pk, cuantos=3)["msg"]
+        self.assertEqual(Character.objects.count(), sheets)
+        fighters = list(Combatant.objects.filter(encounter=self.encounter, character=self.orc))
+        names = [f.display_name for f in fighters]
+        self.assertEqual(len(set(names)), 3)
+        self.assertFalse(set(names) & taken)
+        self.assertEqual(msg, f"{names[0]}, {names[1]} y {names[2]} entran en el combate.")
+        self.assertTrue(all(f.instance and f.hp == f.hp_max == self.orc.hp and f.ap == self.orc.max_ap for f in fighters))
+        self.assertFalse(self.orc.campaigns.exists())  # the general template stays general
+        # Each one is hurt on its own, through its AP; the sheet stays whole.
+        first, second, third = fighters
+        self.fight("dano", combatiente=first.pk, cantidad=first.ap + 4)
+        first.refresh_from_db()
+        second.refresh_from_db()
+        self.orc.refresh_from_db()
+        self.assertEqual((first.hp, second.hp, self.orc.temp_hp), (first.hp_max - 4, second.hp_max, self.orc.hp))
+        self.assertIn("fuera de combate", self.fight("dano", combatiente=first.pk, cantidad=999)["msg"].lower())
+        first.refresh_from_db()
+        self.assertEqual(first.hp, 0)
+        html = self.client.get(self.url("turns"), **AJAX).json()["html"]
+        card = html[html.index(f'id="combatiente-{first.pk}"'):]
+        self.assertIn("Fuera de combate", card[:card.index("</summary>")])
+        self.assertIn("Solo en este combate", html)
+        # Its states are its own too, and they tick with the round.
+        burning = Effect.objects.get(name="Quemado")
+        self.fight("estado_anadir", combatiente=second.pk, efecto=burning.pk, rondas=1)
+        self.assertTrue(second.effects.filter(effect=burning).exists())
+        self.assertFalse(ActiveEffect.objects.filter(character=self.orc).exists())
+        self.fight("ronda")
+        self.assertFalse(second.effects.exists())
+        # One more after one taken out: never a name already in the fight.
+        self.fight("quitar", combatiente=third.pk)
+        self.fight("anadir", plantilla=self.orc.pk)
+        fighters_now = [c.display_name for c in self.encounter.combatants.select_related("character")]
+        self.assertEqual(len(fighters_now), len(set(fighters_now)))
+        # Players see the instances without their numbers.
+        html = self.player().get(self.url("turns"), **AJAX).json()["html"]
+        self.assertIn(f'id="combatiente-{second.pk}"', html)
+        self.assertNotIn(f'data-valor="vida-{second.pk}"', html)
+
+    def test_a_campaign_npc_comes_in_again_and_a_person_once(self):
+        copy = Character.objects.get(name="Saqueador orco 1")  # a generic copy, already in the demo's fight
+        Character.objects.filter(pk=copy.pk).update(temp_hp=3)  # hurt in this fight, on its own sheet
+        self.fight("anadir", personaje=copy.pk, cuantos=2)
+        copy.refresh_from_db()
+        self.assertEqual(copy.temp_hp, 3)  # more of it come in; the one fighting is not healed
+        instances = Combatant.objects.filter(encounter=self.encounter, character=copy, hp_max__isnull=False)
+        self.assertEqual(instances.count(), 2)
+        self.assertTrue(all(c.name.startswith("Saqueador orco ") and c.name.count(" ") == 2 for c in instances))
+        context = self.client.get(self.url("turns")).context
+        self.assertIn(copy, list(context["add_npcs"]))  # still offered: one more is always possible
+        morwen = Character.objects.get(name="Lady Morwen")
+        self.fight("anadir", personaje=morwen.pk, cuantos=3)
+        self.assertEqual(Combatant.objects.filter(encounter=self.encounter, character=morwen).count(), 1)
+        self.assertFalse(Combatant.objects.get(encounter=self.encounter, character=morwen).instance)
+        self.assertNotIn(morwen, list(self.client.get(self.url("turns")).context["add_npcs"]))
+
+    def test_into_the_turns_from_the_characters_page(self):
+        response = self.client.post(self.url("character_copy", self.orc.pk), {"turnos": "1"}, **AJAX)
+        self.assertIn("entra en el combate", response.json()["msg"])
+        self.assertTrue(Combatant.objects.filter(encounter=self.encounter, character=self.orc, hp_max__isnull=False).exists())
+
+
+class WeaponUpgradeTests(DemoData):
+    """Game rule 26: a weapon template's numbers are every copy's; a named character's weapon adds its own upgrades,
+    handling (+1 to hit, up to +5) and damage (the weapon's step from the table, each)."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        from .equipment import normalize_weapons
+        normalize_weapons()  # what migration 0042 and cargar_demo do to the fixtures' weapons
+
+    def setUp(self):
+        self.katana = Item.objects.get(name="Katana", template__isnull=True)
+        self.aria = Character.objects.get(name="Aria")
+        self.orc = Character.objects.get(name="Saqueador orco 1")
+
+    def test_the_table_of_steps(self):
+        self.assertEqual([rules.damage_step_for(n) for n in (
+            "Wakizashi", "Daga", "Escudo ligero", "Revólver", "Katana", "Espada larga", "Lanza de caballería", "Arco Largo",
+            "Espada corta", "Nodachi", "Espadón", "Rifle", "Comically big ahh sword", "Bomba", "Mordisco")],
+            [2, 2, 2, 2, 3, 3, 3, 3, 2, 4, 4, 4, 5, 0, 0])
+        self.assertEqual(self.katana.weapon.damage_per_upgrade, 3)
+        self.assertEqual(Item.objects.get(name="Comically big ahh sword", template__isnull=True).weapon.damage_per_upgrade, 5)
+
+    def test_upgrades_at_the_smith(self):
+        copy = bespoke.give(self.aria, self.katana)
+        weapon, row = copy.weapon, Inventory.objects.get(character=self.aria, item=copy)
+        attack = weapon.attacks.first()
+        hit, (_, damage) = weapon.to_hit_bonus(self.aria), attack.damage(self.aria)
+        self.client.force_login(self.carlos)
+        url = self.url("sheet_action", self.aria.pk)
+        for _ in range(rules.MAX_HANDLING_UPGRADES + 1):
+            response = self.client.post(url, {"accion": "mejora_golpe_mas", "valor": row.pk}, **AJAX)
+        self.assertIn("el máximo", response.json()["msg"])
+        for _ in range(2):
+            self.client.post(url, {"accion": "mejora_dano_mas", "valor": row.pk}, **AJAX)
+        weapon.refresh_from_db()
+        self.assertEqual((weapon.handling_upgrades, weapon.damage_upgrades), (5, 2))
+        self.assertEqual(weapon.to_hit_bonus(self.aria), hit + 5)
+        self.assertEqual(weapon.damage_plus(self.aria), 6)  # 2 upgrades of a Katana, +3 each
+        self.assertEqual(weapon.damage_text(attack, self.aria), attack.damage_text(self.aria, plus=6))
+        self.assertTrue(weapon.damage_text(attack, self.aria).endswith(f"+ {damage + 6}"))
+        page = self.client.get(self.url("sheet", self.aria.pk) + "?tab=act").content.decode()
+        self.assertIn("Maniobrabilidad +5 de 5", page)
+        self.assertIn(f"+ {damage + 6}", page)
+        self.client.post(url, {"accion": "mejora_dano_menos", "valor": row.pk}, **AJAX)
+        weapon.refresh_from_db()
+        self.assertEqual(weapon.damage_upgrades, 1)
+        # Only the master upgrades.
+        self.assertEqual(self.player().post(url, {"accion": "mejora_golpe_menos", "valor": row.pk}, **AJAX).status_code, 403)
+
+    def test_a_generic_npc_carries_the_catalog_weapon(self):
+        copy = bespoke.give(self.orc, self.katana)
+        Weapon.objects.filter(item=copy).update(handling_upgrades=3, damage_upgrades=2)
+        weapon = Weapon.objects.get(item=copy)
+        self.assertEqual(weapon.upgrades_for(self.orc), (0, 0))
+        self.assertEqual(weapon.damage_plus(self.orc), 0)
+        self.client.force_login(self.carlos)
+        row = Inventory.objects.get(character=self.orc, item=copy)
+        response = self.client.post(self.url("sheet_action", self.orc.pk), {"accion": "mejora_golpe_mas", "valor": row.pk},
+                                    **AJAX)
+        self.assertIn("genérico", response.json()["msg"])
+
+    def test_changing_a_template_changes_every_copy(self):
+        mine, theirs = bespoke.give(self.aria, self.katana), bespoke.give(self.orc, self.katana)
+        Weapon.objects.filter(item=mine).update(handling_upgrades=2, damage_upgrades=1)
+        Item.objects.filter(pk=mine.pk).update(name="Katana de Aria")  # renamed: it keeps its name
+        attacks = list(self.katana.weapon.attacks.order_by("pk"))
+        first, last = attacks[0], attacks[-1]
+        self.client.force_login(self.carlos)
+        url = self.url("catalog_pieza_edit", self.katana.pk)
+        context = self.client.get(url).context
+        data = form_data(context["form"], context["weapon_form"], context["attacks"], context["traits"])
+        prefix = "ataques-"
+        index = {data[f"{prefix}{i}-attack"]: i for i in range(len(attacks))}
+        data.update({"to_hit": "5 + dex", "damage_per_upgrade": 4, "description": "Nueva hoja.",
+                     f"{prefix}{index[first.pk]}-extra": 20, f"{prefix}{index[last.pk]}-DELETE": "on",
+                     f"{prefix}{len(attacks)}-name": "Katana · pomo", f"{prefix}{len(attacks)}-dice": "1d4"})
+        response = self.client.post(url, data)
+        self.assertEqual(response.status_code, 302, getattr(response, "context", {}) and [
+            f.errors for f in [response.context["form"], response.context["weapon_form"], *response.context["attacks"]]])
+        self.assertIn("copias también cambian", self.client.get(response["Location"]).content.decode())
+        template_attacks = set(self.katana.weapon.attacks.values_list("pk", flat=True))
+        for copy in (mine, theirs):
+            weapon = Weapon.objects.get(item=copy)
+            self.assertEqual((weapon.to_hit, weapon.damage_per_upgrade), ("5 + dex", 4))
+            self.assertEqual(set(weapon.attacks.values_list("pk", flat=True)), template_attacks)
+            self.assertEqual(Item.objects.get(pk=copy.pk).description, "Nueva hoja.")
+        self.assertEqual(Attack.objects.get(pk=first.pk).extra, 20)
+        self.assertFalse(Attack.objects.filter(pk=last.pk).exists())
+        self.assertTrue(self.katana.weapon.attacks.filter(name="Katana · pomo").exists())
+        # Each copy keeps what is its own: its name and its upgrades.
+        weapon = Weapon.objects.get(item=mine)
+        self.assertEqual((Item.objects.get(pk=mine.pk).name, Item.objects.get(pk=theirs.pk).name), ("Katana de Aria", "Katana"))
+        self.assertEqual((weapon.handling_upgrades, weapon.damage_plus(self.aria)), (2, 4))
+        # Players do not change the catalog.
+        self.assertEqual(self.player().get(url).status_code, 403)
+
+    def test_an_armor_template_moves_its_copies_by_the_same_ap(self):
+        mail = Item.objects.filter(template__isnull=True, armor__isnull=False, copies__isnull=False).first()
+        piece = mail.copies.first().armor
+        Armor.objects.filter(pk=piece.pk).update(ap=F("ap") + 2)  # an upgraded piece
+        piece.refresh_from_db()
+        before = piece.ap
+        self.client.force_login(self.carlos)
+        url = self.url("catalog_pieza_edit", mail.pk)
+        context = self.client.get(url).context
+        data = form_data(context["form"], context["armor_form"], context["traits"])
+        data["ap"] = int(data["ap"]) + 3
+        self.assertEqual(self.client.post(url, data).status_code, 302)
+        piece.refresh_from_db()
+        self.assertEqual(piece.ap, before + 3)
+
+    def test_copies_with_numbers_of_their_own_become_variants(self):
+        from .equipment import split_weapon_variants
+        general = Character.objects.get(name="Lady Morwen")
+        own = bespoke.give(general, self.katana)
+        Weapon.objects.filter(item=own).update(to_hit="8 + dex")
+        # Another copy with the same numbers as the template, but rows of its own.
+        same = bespoke.give(self.aria, self.katana)
+        clones = []
+        for attack in self.katana.weapon.attacks.all():
+            clone = Attack.objects.create(name=attack.name, extra=attack.extra, range=attack.range, area=attack.area,
+                                          cooldown=attack.cooldown, stat_bonus=attack.stat_bonus)
+            clone.dice.set(attack.dice.all())
+            clone.armor_damages.set(attack.armor_damages.all())
+            clone.effects.set(attack.effects.all())
+            clones.append(clone)
+        Weapon.objects.get(item=same).attacks.set(clones)
+        self.assertEqual(split_weapon_variants(), 1)
+        own.refresh_from_db()
+        variant = own.template
+        self.assertNotEqual(variant.pk, self.katana.pk)
+        self.assertEqual((variant.name, variant.weapon.to_hit, variant.bespoke, variant.campaign),
+                         ("Katana · Lady Morwen", "8 + dex", True, self.corona))
+        self.assertEqual(variant.weapon.damage_per_upgrade, 3)  # its step, the Katana's
+        self.assertEqual(Item.objects.get(pk=same.pk).template, self.katana)
+        self.assertEqual(set(Weapon.objects.get(item=same).attacks.all()), set(self.katana.weapon.attacks.all()))
+        self.assertFalse(Attack.objects.filter(pk__in=[c.pk for c in clones]).exists())  # its own rows, not needed
+        # The variant's rows are its own: changing the Katana's never changes it.
+        self.assertFalse(set(variant.weapon.attacks.all()) & set(self.katana.weapon.attacks.all()))
+        self.assertEqual(split_weapon_variants(), 0)  # nothing left to do
+        # The migration does the same.
+        migration = importlib.import_module("CampaignManager.migrations.0042_weapon_variants_and_damage_steps")
+        migration.forwards(django_apps, None)
+        self.assertEqual(Item.objects.get(pk=own.pk).template, variant)
+
+
+class MasterCatalogTests(DemoData):
+    """Game rule 27: masters make, change and delete the pieces of the catalog and the sheets of their campaigns; a
+    piece made in a campaign is that campaign's."""
+
+    def setUp(self):
+        self.client.force_login(self.carlos)
+        self.kioto = Campaign.objects.get(name="Ecos de Kioto")
+        # A campaign carlos does not direct, with a master who plays none of the demo's.
+        self.other = Campaign.objects.create(name="Otra mesa", start_date=datetime.date(2026, 1, 1))
+        self.zoe = User.objects.create_user("zoe", password="x")
+        self.other.masters.add(self.zoe)
+
+    def new_weapon(self, name="Hoja de prueba"):
+        url = self.url("catalog_new", "armas")
+        context = self.client.get(url).context
+        data = form_data(context["form"], context["weapon_form"], context["attacks"], context["traits"])
+        data.update({"name": name, "to_hit": "2 + dex", "damage_per_upgrade": 3,
+                     "ataques-0-name": f"{name} · tajo", "ataques-0-dice": "2d6", "ataques-0-extra": 4})
+        return self.client.post(url, data)
+
+    def test_a_weapon_made_in_a_campaign_is_that_campaigns(self):
+        self.assertEqual(self.new_weapon().status_code, 302)
+        blade = Item.objects.get(name="Hoja de prueba")
+        self.assertEqual((blade.campaign, blade.bespoke, blade.weapon.to_hit, blade.weapon.damage_per_upgrade),
+                         (self.corona, False, "2 + dex", 3))
+        self.assertEqual(blade.weapon.attacks.get().damage_text(), "2d6 + 4")
+        self.assertContains(self.player().get(self.url("catalog")), "Hoja de prueba")  # the campaign's players see it
+        self.client.force_login(self.carlos)
+        self.assertNotContains(self.client.get(reverse("catalog", args=[self.kioto.pk])), "Hoja de prueba")
+        # Another campaign's master can neither see it nor change it.
+        zoe = self.client_class()
+        zoe.force_login(self.zoe)
+        self.assertEqual(zoe.get(reverse("catalog_pieza_edit", args=[self.other.pk, blade.pk])).status_code, 404)
+        self.assertNotContains(zoe.get(reverse("item_list")), "Hoja de prueba")
+        self.assertEqual(zoe.get(reverse("item_detail", args=[blade.pk])).status_code, 404)
+        # Players do not make pieces.
+        self.assertEqual(self.player().get(self.url("catalog_new", "armas")).status_code, 403)
+        # A character of the campaign can carry it; another campaign's sheet is not offered it.
+        aria = Character.objects.get(name="Aria")
+        self.client.force_login(self.carlos)
+        self.client.post(self.url("sheet_action", aria.pk), {"accion": "anadir_objeto", "objeto": blade.pk}, **AJAX)
+        self.assertTrue(Inventory.objects.filter(character=aria, item__template=blade).exists())
+
+    def test_a_spell_of_the_campaign(self):
+        url = self.url("catalog_new", "conjuros")
+        context = self.client.get(url).context
+        data = form_data(context["form"], context["attacks"])
+        data.update({"name": "Lluvia de ceniza", "level": 2, "casting_time": "1 acción", "duration": "Instantánea",
+                     "range": 20, "ataques-0-name": "Ceniza", "ataques-0-dice": "3d6", "ataques-0-scaling": "1d6"})
+        self.assertEqual(self.client.post(url, data).status_code, 302)
+        spell = Spell.objects.get(name="Lluvia de ceniza")
+        self.assertEqual(spell.campaign, self.corona)
+        self.assertEqual(spell.attacks.get().damage_text(extra_levels=2), "5d6")
+        self.assertIn(spell, Spell.objects.for_campaign(self.corona))
+        self.assertNotIn(spell, Spell.objects.for_campaign(self.kioto))
+        # Deleting it: whoever knew it forgets it.
+        aria = Character.objects.get(name="Aria")
+        aria.spells.add(spell)
+        delete = self.url("catalog_conjuro_delete", spell.pk)
+        self.assertContains(self.client.get(delete), "Lo olvidan: Aria")
+        self.client.post(delete)
+        self.assertFalse(Spell.objects.filter(name="Lluvia de ceniza").exists())
+
+    def test_deleting_a_piece(self):
+        self.new_weapon()
+        blade = Item.objects.get(name="Hoja de prueba")
+        attack = blade.weapon.attacks.get()
+        brom = Character.objects.get(name="Brom")
+        copy = bespoke.give(brom, blade)
+        delete = self.url("catalog_pieza_delete", blade.pk)
+        self.assertContains(self.client.get(delete), "Brom")
+        self.assertEqual(self.player().post(delete).status_code, 403)
+        self.client.force_login(self.carlos)
+        self.client.post(delete)
+        self.assertFalse(Item.objects.filter(pk__in=[blade.pk, copy.pk]).exists())
+        self.assertFalse(Attack.objects.filter(pk=attack.pk).exists())
+        # A general piece someone carries in a campaign the master does not direct stays.
+        katana = Item.objects.get(name="Katana", template__isnull=True)
+        stranger = Character.objects.create(name="Ronin", hp=10, temp_hp=10, ac=10, strength=10, dexterity=10,
+                                            constitution=10, intelligence=10, wisdom=10, charisma=10,
+                                            race=Race.objects.first(), char_class=CharacterClass.objects.first())
+        stranger.campaigns.add(self.other)
+        bespoke.give(stranger, katana)
+        page = self.client.get(self.url("catalog_pieza_delete", katana.pk))
+        self.assertContains(page, "No puedes borrarlo")
+        self.assertContains(page, "Otra mesa")
+        self.client.post(self.url("catalog_pieza_delete", katana.pk))
+        self.assertTrue(Item.objects.filter(pk=katana.pk).exists())
+
+    def test_deleting_a_sheet(self):
+        template = Character.objects.get(name="Saqueador orco")
+        copies = list(template.copies.values_list("pk", flat=True))
+        delete = self.url("character_delete", template.pk)
+        page = self.client.get(delete)
+        self.assertContains(page, "Saqueador orco 1")
+        self.assertEqual(self.player().post(delete).status_code, 403)
+        self.client.force_login(self.carlos)
+        self.assertRedirects(self.client.post(delete), self.url("characters"))
+        self.assertFalse(Character.objects.filter(pk__in=[template.pk, *copies]).exists())
+        # A player's character, deleted by the master; not one that is also in a campaign they do not direct.
+        hana = Character.objects.get(name="Hana")
+        hana.campaigns.add(self.other)
+        kioto_delete = reverse("character_delete", args=[self.kioto.pk, hana.pk])
+        self.assertContains(self.client.get(kioto_delete), "No puedes borrarlo")
+        self.client.post(kioto_delete)
+        self.assertTrue(Character.objects.filter(pk=hana.pk).exists())
+        brom = Character.objects.get(name="Brom")
+        self.client.post(self.url("character_delete", brom.pk))
+        self.assertFalse(Character.objects.filter(pk=brom.pk).exists())
+        self.assertContains(self.client.get(self.url("character_edit", Character.objects.get(name="Aria").pk)),
+                            self.url("character_delete", Character.objects.get(name="Aria").pk))
+
+    def test_the_master_raises_the_limits_of_a_sheet(self):
+        kaida = Character.objects.get(name="Kaida")
+        Armor.objects.filter(item__inventory__character=kaida).update(equipped=False)
+        self.assertEqual(kaida.max_ap, 0)
+        MasterEditTests.edit(self, kaida, level=1, hp=99, temp_hp=120, ap_bonus=6, magic_ap_bonus=2, temp_ap=6, dexterity=60)
+        kaida.refresh_from_db()
+        self.assertEqual((kaida.level, kaida.hp, kaida.temp_hp, kaida.dexterity), (1, 99, 120, 60))
+        self.assertEqual((kaida.max_ap, kaida.max_magic_ap, kaida.temp_ap), (6, 2, 6))
+        # The AP on the sheet go up to the new maximum.
+        url = self.url("sheet_action", kaida.pk)
+        self.client.post(url, {"accion": "ap_quitar", "cantidad": 4}, **AJAX)
+        self.client.post(url, {"accion": "ap_restaurar"}, **AJAX)
+        kaida.refresh_from_db()
+        self.assertEqual(kaida.temp_ap, 6)
+
+
+class HiddenPiecesAndCategoriesTests(DemoData):
+    """Game rule 28 and the catalog's groups: a hidden piece is only the masters' until one of them publishes it (not in
+    the catalog, the rules pages, the sheet or the creator for a player); weapons go by category (ranged, light, medium,
+    heavy) and items consumable or permanent."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        from .equipment import set_weapon_categories
+        set_weapon_categories()  # as cargar_demo and migration 0043 leave them (the fixtures have none)
+        cls.secret = Item.objects.create(name="Hoja del secreto", campaign=cls.corona, hidden=True,
+                                         description="Forjada en el sueño de un dios.")
+        weapon = Weapon.objects.create(item=cls.secret, to_hit="3 + dex", category="media", damage_per_upgrade=3)
+        weapon.attacks.add(bespoke.save_attack({"name": "Hoja del secreto · tajo", "dice": [(2, 8)], "extra": 9,
+                                                "range": 1}))
+        cls.secret.effects.add(Effect.objects.get(name="SANGRADO"), through_defaults={"value": 3})
+
+    def master(self):
+        self.client.force_login(self.carlos)
+        return self.client
+
+    def test_the_categories_by_name_attacks_and_step(self):
+        from .equipment import guess_category
+        self.assertEqual([rules.weapon_category_for(n) for n in ("Katana", "ESPADA CORTA", "Escudo de vanguardia",
+                                                                 "Lanza de caballería", "Arco largo · Ironfist", "Cosa")],
+                         ["media", "ligera", "pesada", "media", "distancia", ""])
+        house = dict(Weapon.objects.filter(item__template__isnull=True, item__bespoke=False)
+                     .values_list("item__name", "category"))
+        self.assertEqual((house["Daga"], house["Katana"], house["Kanabo"], house["Guja"], house["Lanza"], house["Revolver"],
+                          house["Bomba"], house["Escudo ligero"]),
+                         ("ligera", "media", "pesada", "pesada", "media", "distancia", "distancia", "ligera"))
+        self.assertNotIn("", house.values())
+        # A weapon the table does not know: ranged if it only attacks from afar, else by its step, else medium.
+        spell = Weapon.objects.create(item=Item.objects.create(name="Lanza arcana"), to_hit="10 + dex")
+        spell.attacks.add(bespoke.save_attack({"name": "Lanza arcana", "dice": [(3, 10)], "range": 40}))
+        bite = Weapon.objects.create(item=Item.objects.create(name="Mordisco"), to_hit="3 + str")
+        bite.attacks.add(bespoke.save_attack({"name": "Mordisco", "dice": [(1, 8)], "range": 1}))
+        heavy = Weapon.objects.create(item=Item.objects.create(name="Martillo raro"), to_hit="str", damage_per_upgrade=4)
+        self.assertEqual([guess_category(w) for w in (spell, bite, heavy)], ["distancia", "media", "pesada"])
+        # A copy takes its template's.
+        copy = Item.objects.get(name="Katana", template__isnull=True).make_copy()
+        self.assertEqual(copy.weapon.category, "media")
+
+    def test_players_never_see_a_hidden_piece(self):
+        aria = Character.objects.get(name="Aria")
+        player = self.player()
+        self.assertNotContains(player.get(self.url("catalog")), "Hoja del secreto")
+        self.assertNotContains(player.get(self.url("catalog") + "?tipo=rasgos"), "Hoja del secreto")  # nor «Lo tienen»
+        self.assertNotContains(player.get(reverse("item_list")), "Hoja del secreto")
+        self.assertEqual(player.get(reverse("item_detail", args=[self.secret.pk])).status_code, 404)
+        self.assertNotContains(player.get(self.url("sheet", aria.pk) + "?tab=inv"), "Hoja del secreto")
+        self.assertNotContains(player.get(self.url("creator") + "?paso=4"), "Hoja del secreto")
+        # Nor can a player add it to their sheet by hand.
+        response = player.post(self.url("sheet_action", aria.pk), {"accion": "anadir_objeto", "objeto": self.secret.pk},
+                               **AJAX)
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(Inventory.objects.filter(character=aria, item__template=self.secret).exists())
+        # The master sees it everywhere, marked «Oculta», with «Publicar».
+        master = self.master()
+        page = master.get(self.url("catalog")).content.decode()
+        card = page[page.index(f'id="cat-objeto-{self.secret.pk}"'):]
+        card = card[:card.index("</details>")]
+        self.assertIn(">Oculta</span>", card[:card.index("</summary>")])
+        self.assertIn(">Publicar</button>", card)
+        self.assertContains(master.get(reverse("item_list")), "Hoja del secreto")
+        self.assertEqual(master.get(reverse("item_detail", args=[self.secret.pk])).status_code, 200)
+        # A master of another campaign does not.
+        zoe = User.objects.create_user("zoe", password="x")
+        Campaign.objects.create(name="Otra mesa", start_date=datetime.date(2026, 1, 1)).masters.add(zoe)
+        self.client.force_login(zoe)
+        self.assertNotContains(self.client.get(reverse("item_list")), "Hoja del secreto")
+        self.assertEqual(self.client.get(reverse("item_detail", args=[self.secret.pk])).status_code, 404)
+
+    def test_the_master_publishes_and_hides_it(self):
+        url = self.url("catalog_pieza_visibility", self.secret.pk)
+        self.assertEqual(self.player().post(url, {"oculta": "0"}).status_code, 403)
+        master = self.master()
+        self.assertRedirects(master.get(url), self.url("catalog") + f"?tipo=armas&cat=media#cat-objeto-{self.secret.pk}",
+                             fetch_redirect_response=False)
+        master.post(url, {"oculta": "0"}, follow=True)  # followed: its message is not left for the next page
+        self.secret.refresh_from_db()
+        self.assertFalse(self.secret.hidden)
+        page = self.player().get(self.url("catalog")).content.decode()
+        self.assertIn("Hoja del secreto", page)
+        self.assertNotIn(">Oculta</span>", page)
+        self.master().post(url, {"oculta": "1"}, follow=True)
+        self.secret.refresh_from_db()
+        self.assertTrue(self.secret.hidden)
+        self.assertNotContains(self.player().get(self.url("catalog")), "Hoja del secreto")
+        # And from its form, with its category.
+        master = self.master()
+        edit = self.url("catalog_pieza_edit", self.secret.pk)
+        context = master.get(edit).context
+        self.assertEqual(context["weapon_form"]["category"].initial, "media")
+        data = form_data(context["form"], context["weapon_form"], context["attacks"], context["traits"])
+        data.pop("hidden", None)  # the box unticked: published
+        data["category"] = "pesada"
+        self.assertEqual(master.post(edit, data).status_code, 302)
+        self.secret.refresh_from_db()
+        self.assertEqual((self.secret.hidden, self.secret.weapon.category), (False, "pesada"))
+
+    def test_weapons_by_category_and_items_consumable_or_permanent(self):
+        context = self.player().get(self.url("catalog")).context
+        self.assertEqual([g["key"] for g in context["groups"]], ["distancia", "ligera", "media", "pesada"])
+        self.assertEqual([c["key"] for c in context["group_chips"]], ["", "distancia", "ligera", "media", "pesada"])
+        self.assertEqual(context["group_chips"][0]["count"], sum(len(g["cards"]) for g in context["groups"]))
+        names = {g["key"]: [c["name"] for c in g["cards"]] for g in context["groups"]}
+        self.assertIn("Daga", names["ligera"])
+        self.assertIn("Arco Largo", names["distancia"])
+        self.assertIn("Kanabo", names["pesada"])
+        # One group alone, by AJAX too.
+        context = self.player().get(self.url("catalog") + "?tipo=armas&cat=ligera").context
+        self.assertEqual([g["key"] for g in context["groups"]], ["ligera"])
+        self.assertNotIn("Katana", [c["name"] for c in context["cards"]])
+        html = self.player().get(self.url("catalog") + "?tipo=armas&cat=pesada", **AJAX).json()["html"]
+        self.assertIn('id="grupo-armas-pesada"', html)
+        self.assertNotIn('id="grupo-armas-ligera"', html)
+        # Items: consumables and permanent ones.
+        context = self.player().get(self.url("catalog") + "?tipo=objetos").context
+        groups = {g["key"]: [c["name"] for c in g["cards"]] for g in context["groups"]}
+        self.assertEqual(list(groups), ["consumibles", "permanentes"])
+        self.assertIn("Poción de curación", groups["consumibles"])
+        self.assertIn("Cuerda", groups["permanentes"])
+        # A master's new piece starts in the group being looked at.
+        master = self.master()
+        context = master.get(self.url("catalog") + "?tipo=armas&cat=distancia").context
+        self.assertTrue(context["new_url"].endswith("?cat=distancia"))
+        self.assertEqual(master.get(context["new_url"]).context["weapon_form"]["category"].initial, "distancia")
+        new_item = master.get(self.url("catalog_new", "objetos") + "?cat=consumibles").context["form"]
+        self.assertTrue(new_item.initial["consumable"])
+
+
+@almacen_temporal()
+class UniqueWeaponsTests(TestCase):
+    """«cargar_armas_unicas»: the 37 unique weapons of the master's sheet, hidden in a campaign's catalog, with their
+    numbers, attacks, traits, texts and pictures; and the photos of the house weapons («fotos_armas»)."""
+    fixtures = ["datos_iniciales_srd", "armas_caseras"]
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.campaign = Campaign.objects.create(name="Infinity Blade", start_date=datetime.date(2026, 1, 1))
+
+    def load(self, *args):
+        out = io.StringIO()
+        call_command("cargar_armas_unicas", *args, stdout=out)
+        return out.getvalue()
+
+    def photo(self, url):
+        return Objeto.objects.get(pk=id_de_url(url)).nombre_original
+
+    def test_they_are_loaded_hidden_in_the_campaign(self):
+        self.assertIn("37 nuevas (ocultas a los jugadores)", self.load())
+        unique = Item.objects.filter(campaign=self.campaign, template__isnull=True)
+        self.assertEqual(unique.count(), 37)
+        self.assertEqual(set(unique.values_list("hidden", "bespoke")), {(True, False)})
+        sword = Weapon.objects.get(item__name="Espada del infinito")
+        self.assertEqual((sword.to_hit, sword.category, sword.damage_per_upgrade), ("6 + dex", "media", 0))
+        attacks = {a.name: a for a in sword.attacks.all()}
+        self.assertEqual(attacks["Espada del infinito · pierce · 2 manos"].damage_text(), "2d10 + 24")
+        unmake = attacks["Espada del infinito · Unmake"]
+        self.assertEqual((unmake.damage_text(), unmake.cooldown), ("5d20 + 25", 10))
+        self.assertEqual([str(d) for d in unmake.armor_damages.all()], ["Penetrante 3"])
+        self.assertEqual({(e.effect.name, e.value) for e in sword.item.itemeffect_set.select_related("effect")},
+                         {("EMPUJE", 1), ("RIPOSTA", None)})
+        self.assertIn("Está en el tope: no admite más mejoras.", sword.item.description)
+        self.assertIn("Lore: La forjó Galath", sword.item.description)
+        self.assertEqual(self.photo(sword.item.image), "espada_del_infinito.jpg")
+        # A relic of 3 upgrades admits 2 more; the Vile pieces carry the Arsenal's text; one without a picture of its own
+        # shows its base weapon's.
+        vile = Item.objects.get(name="Hoja Vil")
+        self.assertIn("Admite 2 mejoras más", vile.description)
+        self.assertIn("Arsenal del Vil (Hoja Vil, Maza Vil, Espina Vil, Escudo Vil). Con 2 piezas", vile.description)
+        spear = Weapon.objects.get(item__name="Lanza del Infinito")
+        self.assertEqual((spear.category, spear.damage_per_upgrade, self.photo(spear.item.image)), ("media", 3, "lanza.jpg"))
+        self.assertEqual({a.range for a in spear.attacks.all()}, {2})
+        blunt = Attack.objects.get(name="Gemalida · blunt · 1 mano")
+        self.assertEqual((blunt.damage_text(Character(strength=16)), blunt.range), ("11", 2))
+        self.assertEqual(Weapon.objects.get(item__name="Huesos de Pez").category, "distancia")
+        self.assertEqual(Attack.objects.get(name="Kusarigama de la Onryō · blunt · 1 mano (cadena)").range, 6)
+        # The house weapons got their photos too.
+        katana = Item.objects.get(name="Katana", template__isnull=True)
+        self.assertEqual(self.photo(katana.image), "katana.jpg")
+        self.assertEqual(self.photo(Item.objects.get(name="Sable occidental").image), "sable_europeo.jpg")
+
+    def test_it_runs_again_and_keeps_what_the_master_did(self):
+        self.load()
+        sword = Item.objects.get(name="Espada del infinito")
+        Item.objects.filter(pk=sword.pk).update(hidden=False, description="Cambiada")
+        uploaded = Objeto.objects.count()
+        self.assertIn("0 nuevas (ocultas a los jugadores), 0 reescritas, 37 que ya estaban", self.load())
+        self.assertEqual(Objeto.objects.count(), uploaded)  # nothing uploaded again
+        sword.refresh_from_db()
+        self.assertEqual(sword.description, "Cambiada")
+        attacks = Attack.objects.count()
+        self.assertIn("37 reescritas", self.load("--actualizar"))
+        sword.refresh_from_db()
+        self.assertFalse(sword.hidden)  # published, it stays so
+        self.assertIn("Muerte verdadera", sword.description)
+        self.assertEqual(Attack.objects.count(), attacks)  # its old attack rows go
+
+    def test_the_photos_of_the_house_weapons(self):
+        from .equipment import set_weapon_categories
+        from .weapon_photos import base_for
+        self.assertEqual(base_for("Katana de general", "media"), "Katana")
+        self.assertEqual(base_for("Arco largo · Ironfist", "distancia"), "Arco largo")
+        self.assertEqual(base_for("Odachi en llamas", "pesada"), "Nodachi")
+        self.assertEqual(base_for("Powerful Spark bomb"), "Powerfull Spark ahh bomb")
+        self.assertIsNone(base_for("Lanza arcana", "distancia"))  # a spell, not a spear
+        self.assertIsNone(base_for("Mordisco", "media"))
+        set_weapon_categories()
+        call_command("imagenes_catalogo", stdout=io.StringIO())  # the icons first, as cargar_demo does
+        katana = Item.objects.get(name="Katana", template__isnull=True)
+        copy = katana.make_copy()
+        chosen = Item.objects.get(name="Daga", template__isnull=True)
+        Item.objects.filter(pk=chosen.pk).update(image="https://ejemplo.org/mi-daga.png")
+        out = io.StringIO()
+        call_command("fotos_armas", stdout=out)
+        katana.refresh_from_db()
+        copy.refresh_from_db()
+        self.assertEqual(self.photo(katana.image), "katana.jpg")
+        self.assertEqual(copy.image, katana.image)  # the copy showed the icon: it takes the photo
+        self.assertEqual(Item.objects.get(pk=chosen.pk).image, "https://ejemplo.org/mi-daga.png")  # chosen: it stays
+        self.assertTrue(Item.objects.get(name="Alfanje").image.startswith("https://game-icons.net/"))  # no photo: its icon
+        call_command("fotos_armas", stdout=out)
+        self.assertIn("Fotos nuevas: 0 armas del catálogo y 0 copias.", out.getvalue().splitlines()[-1])
+
+
+class FactionTests(DemoData):
+    """Game rule 29: «Personajes» shows the campaign's NPCs and the NPC templates by faction (a world page of the
+    category «Facción»), then «Conocidos» (friendly persons without one) and «Sin facción»; the master gives each its
+    faction and says whether it is friendly; «Turnos» groups and searches the ones to add the same way."""
+
+    def setUp(self):
+        self.client.force_login(self.carlos)
+        self.guild = Page.objects.create(campaign=self.corona, title="Gremio de la Ceniza", category="faccion")
+        self.npcs = list(Character.objects.filter(campaigns=self.corona, is_npc=True).order_by("pk"))
+
+    def settings(self, character, **data):
+        return self.client.post(self.url("character_settings", character.pk), data)
+
+    def groups(self, key="npc_groups"):
+        context = self.client.get(self.url("characters")).context
+        return {g["key"]: [getattr(r, "name", None) or r["character"].name for r in g["rows"]] for g in context[key]}
+
+    def test_the_master_gives_a_faction_and_the_list_goes_by_them(self):
+        member, friend, other = self.npcs[0], self.npcs[1], self.npcs[2]
+        self.settings(member, faccion=str(self.guild.pk))
+        self.settings(friend, unico="1", amistoso="1")
+        member.refresh_from_db()
+        friend.refresh_from_db()
+        self.assertEqual((member.faction, friend.friendly, friend.unique_person), (self.guild, True, True))
+        groups = self.groups()
+        self.assertEqual(list(groups)[0], f"faccion-{self.guild.pk}")
+        self.assertIn(member.name, groups[f"faccion-{self.guild.pk}"])
+        self.assertIn(friend.name, groups["conocidos"])
+        self.assertIn(other.name, groups["sin-faccion"])
+        # A friendly generic NPC has no faction of its own: «Sin facción».
+        self.settings(friend, unico="0")
+        self.assertIn(friend.name, self.groups()["sin-faccion"])
+        # The page shows each group folding, with the faction's selector on each row.
+        page = self.client.get(self.url("characters")).content.decode()
+        self.assertIn(f'<details id="pnj-faccion-{self.guild.pk}" class="grupo-faccion" data-recordar', page)
+        self.assertIn(f'<option value="{self.guild.pk}" selected>Gremio de la Ceniza</option>', page)
+        # Another campaign's faction is not given; an empty one takes it away.
+        foreign = Page.objects.create(campaign=Campaign.objects.get(name="Ecos de Kioto"), title="Otra", category="faccion")
+        self.settings(member, faccion=str(foreign.pk))
+        member.refresh_from_db()
+        self.assertIsNone(member.faction)
+        # The search finds them by their faction too.
+        self.settings(member, faccion=str(self.guild.pk))
+        context = self.client.get(self.url("characters") + "?q=ceniza").context
+        self.assertIn(member.name, [c.name for c in context["npcs"]])
+        # Players see none of it.
+        self.assertNotContains(self.player().get(self.url("characters")), "Gremio de la Ceniza")
+        self.assertEqual(self.player().post(self.url("character_settings", member.pk), {"faccion": ""}).status_code, 403)
+
+    def test_a_new_faction_and_a_copy_keeps_it(self):
+        self.client.post(self.url("faction_new"), {"nombre": "Hermandad del Puerto"})
+        faction = Page.objects.get(campaign=self.corona, title="Hermandad del Puerto")
+        self.assertEqual((faction.category, faction.revealed), ("faccion", False))
+        self.client.post(self.url("faction_new"), {"nombre": "Hermandad del Puerto"})
+        self.assertEqual(Page.objects.filter(title="Hermandad del Puerto").count(), 1)
+        self.assertEqual(self.player().post(self.url("faction_new"), {"nombre": "X"}).status_code, 403)
+        self.client.force_login(self.carlos)
+        template = npc_templates_for(self.corona).filter(unique_person=False).first()
+        self.settings(template, faccion=str(faction.pk), amistoso="1")
+        template.refresh_from_db()
+        copy = template.make_copy(campaigns=[self.corona])
+        self.assertEqual((copy.faction, copy.friendly), (faction, True))
+        self.assertIn(template.name, self.groups("template_groups")[f"faccion-{faction.pk}"])
+
+    def test_turns_add_by_faction_with_a_search(self):
+        member = self.npcs[0]
+        self.settings(member, faccion=str(self.guild.pk))
+        response = self.client.get(self.url("turns"))
+        html = response.content.decode()
+        if not response.context.get("add_npc_groups"):
+            self.skipTest("no fight going on in the demo")
+        self.assertIn('data-filtrar-opciones="#add-personaje, #add-plantilla"', html)
+        self.assertIn('label="PNJ · Gremio de la Ceniza"', html)
+        from .catalog_images import name_key
+        self.assertIn('data-buscar="' + name_key(member.name + ' Gremio de la Ceniza') + '"', html)
+
+
+class MoreSidesTests(DemoData):
+    """Game rule 30: a fight has two sides, and the master adds more (up to six), names them, moves fighters to them and
+    takes them away; by sides, the phases go from one side to the next, starting with the one that attacks first. The
+    table shows them two by two, in rows. (The demo fight: Kaida 19, Saqueador orco 1 15, Brom 12, Aria 10 and
+    Saqueador orco 2 6, Kaida's turn.)"""
+    setUp, act, actor = SideTurnsTests.setUp, SideTurnsTests.act, SideTurnsTests.actor
+
+    def test_sides_are_added_named_moved_to_and_taken_away(self):
+        context = self.client.get(self.url("turns")).context
+        self.assertEqual([s["key"] for s in context["sides"]], ["grupo", "enemigos"])
+        self.assertFalse(context["many_sides"])
+        self.assertIn("Bandidos", self.act(accion="bando_anadir", nombre="Bandidos").json()["msg"])
+        self.act(accion="bando_anadir")
+        self.encounter.refresh_from_db()
+        self.assertEqual(self.encounter.extra_sides, [{"key": "bando-3", "name": "Bandidos"},
+                                                      {"key": "bando-4", "name": "Bando 4"}])
+        self.act(accion="bando_nombre", bando="bando-4", nombre="Lobos")
+        self.assertIn("Lobos", self.act(accion="lado", combatiente=self.orc2.pk, bando="bando-4").json()["msg"])
+        self.act(accion="lado", combatiente=self.orc1.pk, bando="bando-3")
+        context = self.client.get(self.url("turns")).context
+        self.assertTrue(context["many_sides"])
+        self.assertEqual([[s["name"] for s in pair] for pair in context["side_rows"]],
+                         [["El grupo", "Los enemigos"], ["Bandidos", "Lobos"]])
+        self.assertEqual([r["c"].display_name for r in context["sides"][3]["rows"]], ["Saqueador orco 2"])
+        page = self.client.get(self.url("turns")).content.decode()
+        self.assertIn('class="bando extra bando-4"', page)
+        self.assertIn('<select id="lado-%d" name="bando"' % self.kaida.pk, page)
+        # Players cannot touch the sides.
+        self.assertEqual(self.act(self.player(), accion="bando_anadir").status_code, 403)
+        self.client.force_login(self.carlos)
+        # The two sides every fight has cannot go; an extra one can, and its fighters go back.
+        self.assertTrue(self.act(accion="bando_quitar", bando="enemigos").json()["error"])
+        self.assertIn("vuelve", self.act(accion="bando_quitar", bando="bando-4").json()["msg"])
+        self.orc2.refresh_from_db()
+        self.assertEqual(self.orc2.side, "")
+        # Up to six.
+        for _ in range(3):
+            self.act(accion="bando_anadir")
+        self.assertTrue(self.act(accion="bando_anadir").json()["error"])
+        self.encounter.refresh_from_db()
+        self.assertEqual(len(self.encounter.side_keys()), 6)
+
+    def test_by_sides_the_phases_go_from_side_to_side(self):
+        self.act(accion="bando_anadir", nombre="Bandidos")
+        self.act(accion="lado", combatiente=self.orc1.pk, bando="bando-3")
+        self.assertIn("Ataca primero Bandidos", self.act(accion="primero", bando="bando-3").json()["msg"])
+        self.assertEqual(self.actor(), self.orc1)
+        context = self.client.get(self.url("turns")).context
+        self.assertEqual((context["phase_label"], context["after_label"]), ("Turno de Bandidos", "el grupo"))
+        # Its phase over, the party's, then the enemies'.
+        self.assertIn("Turno del grupo", self.act(accion="siguiente").json()["msg"])
+        for _ in range(2):
+            self.act(accion="siguiente")
+        self.assertIn("Turno de los enemigos", self.act(accion="siguiente").json()["msg"])
+        self.assertEqual(self.actor(), self.orc2)
+        msg = self.act(accion="siguiente").json()["msg"]  # a new round: the side that attacks first again
+        self.assertTrue(msg.startswith("Ronda "))
+        self.assertIn("Turno de Bandidos: Saqueador orco 1", msg)
+
+    def test_a_fighter_joins_the_side_chosen(self):
+        self.act(accion="bando_anadir", nombre="Bandidos")
+        self.assertIn("Bando: Bandidos", self.act(accion="anadir", nombre="Bandolero", vida=12, bando="bando-3").json()["msg"])
+        bandit = Combatant.objects.get(encounter=self.encounter, name="Bandolero")
+        self.assertEqual(bandit.side, "bando-3")
+        self.assertIn('id="add-bando-nombre"', self.client.get(self.url("turns")).content.decode())

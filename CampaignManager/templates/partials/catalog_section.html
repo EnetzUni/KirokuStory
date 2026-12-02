@@ -1,0 +1,74 @@
+{% load i18n %}{% url 'catalog' campaign.pk as here %}{% comment %}
+The part of «Catálogo» that AJAX replaces (views_catalog.catalog_context): the tabs, the chips of the weapons'
+categories and of the items' kinds, the spells' filters and the cards in their groups (partials/catalog_card.html).{% endcomment %}
+<div id="catalogo" class="pila-s" style="gap:14px" data-filtro-grupo>
+    <div class="filtros-catalogo">
+        <nav class="fila-s" aria-label="{% translate 'Partes del catálogo' %}">
+            {% for t in tabs %}<a class="chip{% if t.current %} on{% endif %}" href="{{ here }}?tipo={{ t.key }}{% if keep %}&amp;{{ keep }}{% endif %}" data-ajax-link{% if t.current %} aria-current="page"{% endif %}>{% translate t.label %} <span class="pequeno atenuado">&nbsp;{{ t.count }}</span></a>{% endfor %}
+        </nav>
+        {# Masters: the pieces of the campaign's NPCs too, which players never see. #}
+        {% if is_master and kind != "conjuros" %}<a class="chip{% if with_npcs %} on{% endif %}" href="{{ here }}?{{ npc_toggle }}" data-ajax-link aria-pressed="{% if with_npcs %}true{% else %}false{% endif %}" title="{% translate 'Solo tú las ves: los jugadores no' %}">{% translate "Piezas de los PNJ" %}</a>{% endif %}
+    </div>
+
+    {% if group_chips %}
+    <nav class="filtros-catalogo fila-s" style="gap:4px" aria-label="{% if kind == 'armas' %}{% translate 'Categorías de las armas' %}{% else %}{% translate 'Tipos de objeto' %}{% endif %}">
+        {% for g in group_chips %}<a class="chip{% if g.current %} on{% endif %}" href="{{ here }}?tipo={{ kind }}{% if g.key %}&amp;cat={{ g.key }}{% endif %}{% if keep %}&amp;{{ keep }}{% endif %}" data-ajax-link{% if g.current %} aria-current="true"{% endif %}>{% translate g.label %} <span class="pequeno atenuado">&nbsp;{{ g.count }}</span></a>{% endfor %}
+    </nav>
+    {% endif %}
+
+    {% if kind == "conjuros" %}
+    <div class="filtros-catalogo">
+        <nav class="fila-s" style="gap:4px" aria-label="{% translate 'Nivel de los conjuros' %}">
+            <a class="chip{% if level == '' %} on{% endif %}" href="{{ here }}?tipo=conjuros{% if spell_class %}&amp;clase={{ spell_class }}{% endif %}{% if keep %}&amp;{{ keep }}{% endif %}" data-ajax-link>{% translate "Todos" %}</a>
+            {% for n in levels %}<a class="chip chip-nivel{% if level == n|stringformat:'s' %} on{% endif %}" href="{{ here }}?tipo=conjuros&amp;nivel={{ n }}{% if spell_class %}&amp;clase={{ spell_class }}{% endif %}{% if keep %}&amp;{{ keep }}{% endif %}" data-ajax-link>{% if n == 0 %}{% translate "Trucos" %}{% else %}{{ n }}{% endif %}</a>{% endfor %}
+        </nav>
+        <form method="get" action="{{ here }}" data-ajax-get class="fila-s" style="gap:6px">
+            <input type="hidden" name="tipo" value="conjuros">{% if level != '' %}<input type="hidden" name="nivel" value="{{ level }}">{% endif %}{% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}
+            <label class="pequeno atenuado" for="clase-conjuros">{% translate "Clase" %}</label>
+            <select id="clase-conjuros" name="clase" class="entrada" style="width:auto" data-enviar>
+                <option value="">{% translate "Todas" %}</option>
+                {% for c in spell_classes %}<option value="{{ c.pk }}"{% if spell_class == c.pk|stringformat:'s' %} selected{% endif %}>{{ c.name }}</option>{% endfor %}
+            </select>
+            <button class="btn btn-pequeno sin-js">{% translate "Filtrar" %}</button>
+        </form>
+    </div>
+    {% endif %}
+
+    {# Masters make new pieces of the part they are looking at, for this campaign (game rule 27). #}
+    {% if new_url %}<div class="fila-s"><a class="btn btn-principal btn-pequeno" href="{{ new_url }}">+ {% translate new_label %}</a><span class="ayuda">{% translate "Se queda en el catálogo de esta campaña." %}</span></div>{% endif %}
+
+    <p class="pequeno atenuado" data-filtro-cuenta>{% blocktranslate count n=shown %}{{ n }} entrada{% plural %}{{ n }} entradas{% endblocktranslate %}{% if q %} · {% blocktranslate %}con «{{ q }}»{% endblocktranslate %}{% endif %}</p>
+
+    {# The cards in their groups: weapons by category, items consumable or permanent; a heading hides while a search leaves it empty. #}
+    {% for g in groups %}
+    <section class="grupo-catalogo pila-s" data-filtro-seccion{% if g.label %} aria-labelledby="grupo-{{ kind }}-{{ g.key|default:'otros' }}"{% endif %}>
+        {% if g.label %}<h2 class="rotulo" id="grupo-{{ kind }}-{{ g.key|default:'otros' }}">{% translate g.label %} <span class="pequeno atenuado">{{ g.cards|length }}</span></h2>{% endif %}
+        <div class="lista-catalogo">
+            {% for c in g.cards %}{% include "partials/catalog_card.html" %}{% endfor %}
+        </div>
+    </section>
+    {% empty %}
+    {% if not states %}<p class="atenuado">{% if q %}{% translate "No hay nada con ese nombre en esta parte del catálogo." %}{% else %}{% translate "Esta parte del catálogo está vacía." %}{% endif %}</p>{% endif %}
+    {% endfor %}
+
+    {% if states %}
+    <section class="grupo-catalogo pila-s" data-filtro-seccion aria-labelledby="grupo-estados">
+    <h2 class="rotulo" id="grupo-estados">{% translate "Estados" %}</h2>
+    <div class="lista-catalogo">
+        {% for c in states %}
+        <details id="cat-{{ c.id }}" class="ficha-catalogo" data-buscar="{{ c.search }}">
+            <summary>
+                <span class="ficha-catalogo-icono estado-icono{% if c.tone %} tono-{{ c.tone }}{% endif %}"><span aria-hidden="true">{{ c.name|slice:":1" }}</span></span>
+                <span class="ficha-catalogo-cabeza">
+                    <span class="ficha-catalogo-nombre">{{ c.name }}</span>
+                    {% if c.line %}<span class="pequeno atenuado">{{ c.line }}</span>{% endif %}
+                </span>
+            </summary>
+            <div class="ficha-catalogo-cuerpo">{% include "partials/catalog_body.html" %}</div>
+        </details>
+        {% endfor %}
+    </div>
+    </section>
+    {% endif %}
+    <p class="atenuado" data-filtro-vacio hidden>{% translate "No hay nada con ese nombre en esta parte del catálogo." %}</p>
+</div>

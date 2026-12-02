@@ -21,7 +21,7 @@ from .forms import (
     CampaignBasicsForm, CampaignMapForm, CampaignTableForm, CampaignWorldForm, PlotFormSet, SessionForm,
     WorldEntryFormSet, WorldPageForm,
 )
-from .models import Campaign, Character, Item, Page, Quest, QuestObjective, Session
+from .models import Campaign, Character, Item, Page, Quest, QuestObjective, Session, Spell
 from .permissions import campaign_member, master_only
 
 STEPS = [
@@ -299,8 +299,18 @@ def delete_campaign(campaign):
     pieces = list(Item.objects.filter(inventory__character__in=going, template__isnull=False).values_list("pk", flat=True))
     Character.objects.filter(pk__in=going).delete()
     Item.objects.filter(pk__in=pieces, inventory__isnull=True).delete()
+    # Its own pieces of the catalog (game rule 27) go too, unless a sheet that stays carries or knows them: those stay,
+    # as a master's own pieces kept out of the players' lists.
+    from .permissions import item_carriers
+    from .views_catalog import delete_piece
+    for item in Item.objects.filter(campaign=campaign, template__isnull=True):
+        if item_carriers(item).exists():
+            Item.objects.filter(pk=item.pk).update(bespoke=True)
+        else:
+            delete_piece(item)
+    Spell.objects.filter(campaign=campaign, character__isnull=True).delete()
     campaign.delete()
-    # Its images are no longer used by anyone: `limpiar_almacen` deletes them from the store.
+    # Its images that nothing else uses go from the store too, when the transaction commits (almacen/signals.py).
 
 
 @campaign_member

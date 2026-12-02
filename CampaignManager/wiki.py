@@ -10,6 +10,7 @@ the page called Name («la niña» to «Shayne (nómada)»).
 import re
 from urllib.parse import urlencode
 
+from django.db.models import Q
 from django.urls import reverse
 from django.utils.html import escape, format_html
 from django.utils.safestring import SafeString
@@ -53,9 +54,11 @@ class WikiResolver:
         self.campaign = campaign
         self.is_master = is_master
         self.pages = {p.title.lower(): p for p in Page.objects.filter(campaign=campaign).only("id", "title", "slug", "revealed", "campaign_id")}
-        self.characters = {
-            c.name.lower(): c for c in Character.objects.filter(campaigns=campaign, is_npc=False).only("id", "name")
-        }
+        # The sheets a reader may open: the party (an NPC in it too; for players, none hidden: rules 23 and 24) and,
+        # for masters, every player character of the campaign.
+        party = campaign.party_for(user) if not is_master else Character.objects.filter(campaigns=campaign).filter(
+            Q(is_npc=False) | ~Q(in_party=""))
+        self.characters = {c.name.lower(): c for c in party.only("id", "name")}
         # NPC sheets are the master's: players never get these links.
         self.npcs = {c.name.lower(): c for c in npc_templates_for(campaign).only("id", "name")} if is_master else {}
 

@@ -48,15 +48,27 @@ class ImagenURLFormField(forms.URLField):
 
 class ImagenURLField(models.URLField):
     """La URL de una imagen. Los campos de este tipo son los que el almacén mira para saber
-    qué imágenes se usan (servicios.ids_en_uso)."""
+    qué imágenes se usan (servicios.ids_en_uso) y para borrar las que dejan de usarse (signals.py).
+
+    encuadre: "personaje" u "objeto" para que, al poner la imagen, se elija qué parte se ve y con qué
+    zoom. El encuadre va en la propia URL («…/uuid.jpg#encuadre=50,30,1.4», ver encuadre.py) y lo aplica
+    el CSS al enseñarla: el archivo original no se recorta nunca."""
 
     default_validators = [validar_url_imagen]
     description = "URL de una imagen"
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, encuadre="", **kwargs):
+        self.encuadre = encuadre
         kwargs.setdefault("max_length", 1000)
         kwargs.setdefault("blank", True)
         super().__init__(*args, **kwargs)
 
+    def deconstruct(self):
+        name, path, args, kwargs = super().deconstruct()
+        if self.encuadre:
+            kwargs["encuadre"] = self.encuadre
+        return name, path, args, kwargs
+
     def formfield(self, **kwargs):
-        return super().formfield(**{"form_class": ImagenURLFormField, **kwargs})
+        return super().formfield(**{"form_class": ImagenURLFormField,
+                                    "widget": SelectorImagen(encuadre=self.encuadre), **kwargs})

@@ -19,6 +19,10 @@ class SelectorImagen(forms.URLInput):
     - quitar: botón «Quitar» para dejar el campo vacío.
     - autoenviar: envía el formulario en cuanto la imagen está subida.
     - etiqueta: el texto del botón (por defecto «Elegir imagen» o «Cambiar imagen»).
+    - encuadre: "personaje" u "objeto". Al poner una imagen se abre el encuadre (qué parte se ve y con qué
+      zoom; almacen/encuadre.py), con la vista de cómo queda: en la carta de turnos, la tarjeta de
+      «Personajes» y el avatar, o en la miniatura del objeto. «Encuadrar» lo vuelve a abrir.
+    - nombre: el nombre que sale en la carta de la vista previa (si no, el del campo «name» del formulario).
     """
 
     template_name = "almacen/widgets/selector.html"
@@ -27,8 +31,10 @@ class SelectorImagen(forms.URLInput):
         css = {"all": ["almacen/imagenes.css"]}
         js = ["almacen/imagenes.js"]
 
-    def __init__(self, attrs=None, *, vista=True, enlace=True, quitar=True, autoenviar=False, etiqueta=""):
+    def __init__(self, attrs=None, *, vista=True, enlace=True, quitar=True, autoenviar=False, etiqueta="", encuadre="",
+                 nombre=""):
         self.vista, self.enlace, self.quitar, self.autoenviar, self.etiqueta = vista, enlace, quitar, autoenviar, etiqueta
+        self.encuadre, self.nombre = encuadre, nombre
         super().__init__({"maxlength": 1000, "autocomplete": "off", **(attrs or {})})
 
     def get_context(self, name, value, attrs):
@@ -40,7 +46,7 @@ class SelectorImagen(forms.URLInput):
             w["attrs"].setdefault("placeholder", "o pega el enlace de una imagen (https://…)")
         w.update({
             "vista": self.vista, "enlace": self.enlace, "quitar": self.quitar and not self.is_required,
-            "autoenviar": self.autoenviar, "etiqueta": self.etiqueta,
+            "autoenviar": self.autoenviar, "etiqueta": self.etiqueta, "encuadre": self.encuadre, "nombre": self.nombre,
             "subir": reverse("almacen:subir"), "max_bytes": settings.ALMACEN_MAX_BYTES,
             "accept": ",".join(TIPOS_ACEPTADOS),
         })

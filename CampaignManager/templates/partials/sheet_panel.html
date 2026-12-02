@@ -5,7 +5,7 @@
     <article class="tarjeta sin-relleno" aria-labelledby="h-ficha">
         <div class="ficha-franja" style="background:{{ character|avatar_color }}"></div>
         <div class="ficha-cabeza">
-            <span class="avatar grande" style="background:{{ character|avatar_color }}">{% if character.portrait %}<img src="{{ character.portrait }}" referrerpolicy="no-referrer" alt="">{% else %}{{ character.name|initial }}{% endif %}</span>
+            <span class="avatar grande" style="background:{{ character|avatar_color }}">{% if character.portrait %}<img src="{{ character.portrait }}" referrerpolicy="no-referrer" style="{{ character.portrait|encuadre }}" alt="">{% else %}{{ character.name|initial }}{% endif %}</span>
             <div class="ficha-datos">
                 <div class="fila-s" style="justify-content:space-between">
                     <h1 id="h-ficha" style="font-size:30px">{{ character.name }}</h1>
@@ -40,7 +40,8 @@
             <div class="fila-s" style="justify-content:space-between">
                 <h2 id="h-vida" class="rotulo">{% translate "Puntos de vida" %}</h2>
                 {% if character.dead %}<span class="pastilla p-coral">{% translate "Muerto" %}</span>
-                {% elif knocked_down %}<span class="pastilla p-ambar">{% translate "Derribado" %}</span>{% endif %}
+                {% elif knocked_down %}<span class="pastilla p-ambar">{% translate "Derribado" %}</span>
+                {% elif character.out_of_combat %}<span class="pastilla p-ambar" title="{% translate 'Un PNJ genérico no muere: a 0 de vida queda fuera de combate' %}">{% translate "Fuera de combate" %}</span>{% endif %}
             </div>
             <span class="numero-grande"><span data-valor="vida">{{ character.temp_hp }}</span> <span class="atenuado" style="font-size:18px">/ {{ character.hp }}</span></span>
             <span class="barra vida gruesa"><span style="width:{% pct character.temp_hp character.hp %}%"></span></span>
@@ -156,6 +157,7 @@
 
         <div class="tarjeta compacta">
             <h2 class="rotulo">{% translate "Estados" %}</h2>
+            <div id="caja-estados" class="caja-scroll pila-s">
             {% for e in effects %}
             <div class="fila-s" style="justify-content:space-between">
                 <span><b>{{ e.effect.name }}</b> · <span data-valor="estado-{{ e.pk }}">{{ e.remaining_turns }}</span> {% translate "rondas" %}{% if e.effect.description %}<br><span class="pequeno atenuado">{{ e.effect.description|truncatechars:140 }}</span>{% endif %}</span>
@@ -168,6 +170,7 @@
                 {% endif %}
             </div>
             {% empty %}<p class="atenuado">{% translate "Sin estados activos." %}</p>{% endfor %}
+            </div>
             {% if can_edit and effect_catalog %}
             <form method="post" action="{{ act }}" data-ajax data-target="#ficha" class="fila-s">{% include "partials/sheet_hidden.html" %}
                 <label class="sr-only" for="efecto-nuevo">{% translate "Estado" %}</label>
@@ -183,13 +186,34 @@
 
     {% elif tab == "act" %}
     <section class="pila" aria-label="{% translate 'Acciones' %}">
+        <div id="caja-armas" class="caja-scroll en-fondo pila" aria-label="{% translate 'Armas equipadas' %}">
         {% for w in weapons %}
         <article class="tarjeta sin-relleno">
             <div class="arma-cabeza">
-                <span>{% if w.item.shown_image %}<img class="miniatura-objeto" src="{{ w.item.shown_image }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% endif %}<b style="font-size:18px">{{ w.item.name }}</b>{% for t in w.traits %} <span class="rasgo" title="{{ t.title }}">{{ t.label }}</span>{% endfor %}</span>
-                <span class="pastilla p-acento" style="font-size:15px">{% translate "Golpe" %} {% if w.to_hit is None %}?{% else %}{{ w.to_hit|signed }}{% endif %}</span>
+                <span>{% if w.item.shown_image %}<span class="miniatura-objeto"><img src="{{ w.item.shown_image }}" alt="" loading="lazy" referrerpolicy="no-referrer" style="{{ w.item.shown_image|encuadre }}"></span>{% endif %}<b style="font-size:18px">{{ w.item.name }}</b>{% for t in w.traits %} <span class="rasgo" title="{{ t.title }}">{{ t.label }}</span>{% endfor %}</span>
+                <span class="fila-s" style="gap:6px">{% if w.edit_url %}<a class="btn btn-pequeno btn-texto" href="{{ w.edit_url }}" title="{% translate 'Cambia el arma en el catálogo: todas sus copias cambian' %}">{% translate "Editar" %}</a>{% endif %}<span class="pastilla p-acento" style="font-size:15px">{% translate "Golpe" %} {% if w.to_hit is None %}?{% else %}{{ w.to_hit|signed }}{% endif %}</span></span>
             </div>
-            {% if w.item.description %}<p class="pequeno atenuado arma-nota">{{ w.item.description }}</p>{% endif %}
+            {% if w.item.description %}<p class="pequeno atenuado arma-nota texto-scroll">{{ w.item.description }}</p>{% endif %}
+            {# Upgrades (game rule 26): a named character's own, given by the master; a generic NPC carries the catalog's weapon. #}
+            {% if w.handling or w.damage_ups or upgradable %}
+            <div class="fila-tabla arma-mejoras">
+                <span style="flex:1 1 160px" class="pequeno"><b>{% translate "Mejoras" %}</b><br>
+                    {% blocktranslate with h=w.handling m=w.max_handling %}Maniobrabilidad +{{ h }} de {{ m }}{% endblocktranslate %} ·
+                    {% if w.weapon.damage_per_upgrade %}{% blocktranslate with n=w.damage_ups plus=w.damage_plus step=w.weapon.damage_per_upgrade %}daño {{ n }} (+{{ plus }}; +{{ step }} cada una){% endblocktranslate %}{% else %}{% translate "su daño no se mejora" %}{% endif %}</span>
+                {% if upgradable %}
+                <form method="post" action="{{ act }}" data-ajax data-target="#ficha" class="fila-s" style="gap:4px">{% include "partials/sheet_hidden.html" %}<input type="hidden" name="valor" value="{{ w.row.pk }}">
+                    <span class="chips-unidos" role="group" aria-label="{% translate 'Maniobrabilidad' %}">
+                        <button class="btn btn-pequeno" name="accion" value="mejora_golpe_menos"{% if not w.handling %} disabled{% endif %} aria-label="{% translate 'Quitar una mejora de maniobrabilidad' %}">−</button>
+                        <button class="btn btn-pequeno" name="accion" value="mejora_golpe_mas"{% if w.handling >= w.max_handling %} disabled{% endif %} title="{% translate '+1 al golpe' %}">{% translate "Golpe +1" %}</button>
+                    </span>
+                    <span class="chips-unidos" role="group" aria-label="{% translate 'Daño' %}">
+                        <button class="btn btn-pequeno" name="accion" value="mejora_dano_menos"{% if not w.damage_ups %} disabled{% endif %} aria-label="{% translate 'Quitar una mejora de daño' %}">−</button>
+                        <button class="btn btn-pequeno" name="accion" value="mejora_dano_mas"{% if not w.weapon.damage_per_upgrade %} disabled{% endif %}>{% blocktranslate with step=w.weapon.damage_per_upgrade %}Daño +{{ step }}{% endblocktranslate %}</button>
+                    </span>
+                </form>
+                {% endif %}
+            </div>
+            {% endif %}
             {% for a in w.attacks %}
             <div class="fila-tabla">
                 <span style="flex:1 1 140px"><b>{{ a.attack.name }}</b><br><span class="pequeno atenuado">{{ a.meta }}</span></span>
@@ -201,9 +225,11 @@
         {% empty %}
         <p class="atenuado">{% translate "Sin armas equipadas. Equípalas en el inventario." %}</p>
         {% endfor %}
+        </div>
 
         <div class="tarjeta sin-relleno">
             <div class="cabeza-tabla">{% translate "Habilidades con usos" %}</div>
+            <div id="caja-habilidades-usos" class="caja-scroll">
             {% for a in tracked %}
             <div class="fila-tabla">
                 <span style="flex:1 1 160px"><b>{{ a.ability.name }}</b><br><span class="pequeno atenuado">
@@ -217,6 +243,7 @@
                 {% endif %}
             </div>
             {% empty %}<p class="atenuado" style="padding:12px 16px">{% translate "Ninguna habilidad tiene usos o enfriamiento." %}</p>{% endfor %}
+            </div>
         </div>
     </section>
 
@@ -226,15 +253,16 @@
         {% if addon_groups %}{% include "partials/sheet_addons.html" %}
         {% if spell_groups %}<h2 class="rotulo">{% translate "Conjuros" %}</h2>{% endif %}{% endif %}
         {% if character.has_magic and spell_groups or character.has_magic and not addon_groups %}<p class="ayuda">{% blocktranslate with n=character.magic_points m=character.magic_points_max s=max_slot %}Le quedan {{ n }} de {{ m }} puntos de magia. Un espacio de nivel N cuesta N puntos; el más alto a este nivel es el {{ s }}.{% endblocktranslate %}</p>{% endif %}
+        {% if spell_groups %}<div id="caja-conjuros" class="caja-scroll en-fondo pila">{% endif %}
         {% for spell_level, group in spell_groups %}
         <h2 class="rotulo">{% if spell_level == 0 %}{% translate "Trucos" %}{% else %}{% translate "Nivel" %} {{ spell_level }}{% endif %}</h2>
         <div class="rejilla-s" style="grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr))">
             {% for s in group %}
             <article class="tarjeta compacta">
-                <div class="fila-s" style="justify-content:space-between"><h3>{{ s.spell.name }}</h3>{% if s.damage %}<span class="pastilla p-morado">{{ s.damage }}</span>{% endif %}</div>
+                <div class="fila-s" style="justify-content:space-between"><h3>{% if s.spell.image %}<span class="miniatura-objeto"><img src="{{ s.spell.image }}" alt="" loading="lazy" referrerpolicy="no-referrer" style="{{ s.spell.image|encuadre }}"></span>{% endif %}{{ s.spell.name }}</h3>{% if s.damage %}<span class="pastilla p-morado">{{ s.damage }}</span>{% endif %}</div>
                 <span class="pequeno atenuado">{{ s.spell.casting_time }} · {{ s.range }} · {{ s.spell.duration }}{% if s.components %} · {{ s.components }}{% endif %}</span>
                 {% if s.rule %}<span class="pequeno">{{ s.rule }}</span>{% endif %}
-                {% if s.spell.description %}<details><summary class="pequeno">{% translate "Descripción" %}</summary><p class="pequeno" style="white-space:pre-line">{{ s.spell.description }}</p></details>{% endif %}
+                {% if s.spell.description %}<details><summary class="pequeno">{% translate "Descripción" %}</summary><p class="pequeno texto-scroll" style="white-space:pre-line">{{ s.spell.description }}</p></details>{% endif %}
                 {% if can_edit %}
                 {% if s.castable %}
                 <form method="post" action="{{ act }}" data-ajax data-target="#ficha" class="fila-s">{% include "partials/sheet_hidden.html" %}<input type="hidden" name="conjuro" value="{{ s.spell.pk }}">
@@ -259,6 +287,7 @@
         {% empty %}
         {% if not addon_groups %}<p class="atenuado">{% translate "No conoce conjuros." %}</p>{% endif %}
         {% endfor %}
+        {% if spell_groups %}</div>{% endif %}
         {% if is_master and spell_catalog %}
         <form method="post" action="{{ act }}" data-ajax data-target="#ficha" class="tarjeta compacta">{% include "partials/sheet_hidden.html" %}
             <h2 class="rotulo">{% translate "Enseñar un conjuro" %}</h2>
@@ -290,9 +319,10 @@
 
         <div class="tarjeta sin-relleno">
             <div class="cabeza-tabla">{% translate "Equipo y objetos" %}</div>
+            <div id="caja-inventario" class="caja-scroll">
             {% for r in inventory %}
             <div class="fila-tabla">
-                <span style="flex:1 1 180px">{% if r.item.shown_image %}<img class="miniatura-objeto" src="{{ r.item.shown_image }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% endif %}<b>{{ r.item.name }}</b> <span class="pastilla{% if r.equipped %} p-verde{% endif %}">{% if r.equipped %}{% translate "Equipado" %}{% else %}{% translate r.kind %}{% endif %}</span>{% if r.desc %}<br><span class="pequeno atenuado">{{ r.desc }}</span>{% endif %}</span>
+                <span style="flex:1 1 180px">{% if r.item.shown_image %}<span class="miniatura-objeto"><img src="{{ r.item.shown_image }}" alt="" loading="lazy" referrerpolicy="no-referrer" style="{{ r.item.shown_image|encuadre }}"></span>{% endif %}<b>{{ r.item.name }}</b> <span class="pastilla{% if r.equipped %} p-verde{% endif %}">{% if r.equipped %}{% translate "Equipado" %}{% else %}{% translate r.kind %}{% endif %}</span>{% if r.desc %}<br><span class="pequeno atenuado">{{ r.desc }}</span>{% endif %}</span>
                 {% if can_edit %}
                 <form method="post" action="{{ act }}" data-ajax data-target="#ficha" class="fila-s">{% include "partials/sheet_hidden.html" %}<input type="hidden" name="valor" value="{{ r.row.pk }}">
                     {% if r.equipment %}
@@ -306,8 +336,10 @@
                     {% endif %}
                 </form>
                 {% else %}<b>× {{ r.row.quantity }}</b>{% endif %}
+                {% if r.edit_url %}<a class="btn btn-pequeno btn-texto" href="{{ r.edit_url }}" title="{% translate 'Cambia la pieza en el catálogo: todas sus copias cambian' %}">{% translate "Editar" %}</a>{% endif %}
             </div>
             {% empty %}<p class="atenuado" style="padding:12px 16px">{% translate "El inventario está vacío." %}</p>{% endfor %}
+            </div>
         </div>
 
         {% if can_edit %}
@@ -385,17 +417,21 @@
         {% if own_abilities %}
         <div class="tarjeta compacta">
             <h2 class="rotulo">{% translate "Habilidades propias" %}</h2>
+            <div id="caja-propias" class="caja-scroll caja-rasgos pila-s">
             {% for a in own_abilities %}
             <details><summary><b>{{ a.ability.name }}</b>{% if a.ability.feat %} <span class="pastilla p-teal">{% translate "Dote" %}</span>{% endif %}{% if a.ability.unique %} <span class="pastilla p-morado">{% translate "Única" %}</span>{% endif %}</summary><p class="pequeno" style="white-space:pre-line">{{ a.ability.description }}</p></details>
             {% endfor %}
+            </div>
         </div>
         {% endif %}
         {% for g in granted %}
         <div class="tarjeta compacta">
             <h2 class="rotulo">{{ g.title }}</h2>
+            <div id="caja-rasgos-{{ forloop.counter }}" class="caja-scroll caja-rasgos pila-s">
             {% for i in g.items %}
             <details{% if not i.reached %} class="atenuado"{% endif %}><summary><b>{{ i.ability.name }}</b> <span class="pequeno">· {% translate "nivel" %} {{ i.level }}{% if not i.reached %} ({% translate "todavía no" %}){% endif %}</span></summary><p class="pequeno" style="white-space:pre-line">{{ i.ability.description }}</p></details>
             {% empty %}<p class="atenuado">{% translate "Sin rasgos." %}</p>{% endfor %}
+            </div>
         </div>
         {% endfor %}
     </section>
@@ -409,7 +445,7 @@
             <button class="btn btn-principal" style="align-self:flex-start" name="accion" value="notas">{% translate "Guardar" %}</button>
         </form>
         <form method="post" action="{{ act }}" class="tarjeta compacta">{% include "partials/sheet_hidden.html" %}
-            <div class="campo"><label for="retrato">{% translate "Retrato" %}</label>{% selector_imagen "retrato" character.portrait id="retrato" %}</div>
+            <div class="campo"><label for="retrato">{% translate "Retrato" %}</label>{% selector_imagen "retrato" character.portrait id="retrato" encuadre="personaje" nombre=character.name %}</div>
             <button class="btn" style="align-self:flex-start" name="accion" value="retrato">{% translate "Guardar" %}</button>
         </form>
         {% else %}
@@ -417,7 +453,7 @@
         {% endif %}
         <div class="tarjeta compacta">
             <h2 class="rotulo">{% translate "En el diario" %}</h2>
-            <ul class="lista-limpia">
+            <ul id="caja-diario" class="lista-limpia caja-scroll">
                 {% for e in history %}<li class="suceso k-{{ e.kind }}"><span class="punto k-fondo" aria-hidden="true"></span><span><b>{{ e.title }}</b><br><span class="pequeno atenuado">{{ e.get_kind_display }}{% if e.session %} · {% translate "Sesión" %} {{ e.session.number }}{% endif %}</span></span></li>
                 {% empty %}<li class="atenuado">{% translate "Todavía no aparece en la línea del tiempo." %}</li>{% endfor %}
             </ul>

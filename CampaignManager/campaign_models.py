@@ -692,13 +692,40 @@ class Rumour(models.Model):
 # Combat turns
 # ---------------------------------------------------------------------------
 
+class FightSide(models.TextChoices):
+    """The two sides of a fight's table."""
+    GRUPO = "grupo", "Con el grupo"
+    ENEMIGOS = "enemigos", "Contra el grupo"
+
+
 class Encounter(models.Model):
     campaign = models.ForeignKey(Campaign, on_delete=models.CASCADE, related_name="encounters")
     active = models.BooleanField(default=True)
     round = models.PositiveIntegerField(default=1)
     turn_index = models.PositiveIntegerField(default=0)
+    # By sides (Aegis, game rule 22): each round one side plays its whole phase and then the other, each fighter of
+    # the side when the table decides. The side of the highest initiative goes first, unless the master chooses
+    # (`first_side`). Off: one by one, in the order of the fight (SRD). A new fight takes its campaign's ruleset.
+    by_sides = models.BooleanField(default=True, help_text="Turns by sides (Aegis): each side plays its whole phase, "
+                                                           "the side of the highest initiative first. Off: one by one")
+    first_side = models.CharField(max_length=10, blank=True,
+                                  help_text="By sides: the side that attacks first (a side's key). Empty: the side of the "
+                                            "highest initiative")
+    # More sides than the two every fight has (game rule 30): a third, a fourth… up to MAX_SIDES, each with its key
+    # («bando-3») and its name, in the order the master added them. [{"key": "bando-3", "name": "Bandidos"}, …]
+    extra_sides = models.JSONField(default=list, blank=True,
+                                   help_text="The sides beyond the party and its enemies: [{key, name}], in order")
 
     objects = CampaignQuerySet.as_manager()
+
+    MAX_SIDES = 6
+
+    def side_keys(self):
+        """Every side of its table, in order: the party, its enemies, then the extra ones."""
+        return [FightSide.GRUPO, FightSide.ENEMIGOS] + [side["key"] for side in self.extra_sides]
+
+    def extra_side_name(self, key):
+        return next((side["name"] for side in self.extra_sides if side["key"] == key), "")
 
     class Meta:
         ordering = ["campaign", "-id"]
@@ -712,22 +739,29 @@ class Encounter(models.Model):
 
 
 class Combatant(models.Model):
-    class Side(models.TextChoices):
-        GRUPO = "grupo", "Con el grupo"
-        ENEMIGOS = "enemigos", "Contra el grupo"
+    Side = FightSide
 
     encounter = models.ForeignKey(Encounter, on_delete=models.CASCADE, related_name="combatants")
     character = models.ForeignKey(Character, on_delete=models.CASCADE, null=True, blank=True, related_name="combatants")
-    name = models.CharField(max_length=100, blank=True, help_text="For enemies without a character")
+    name = models.CharField(max_length=100, blank=True,
+                            help_text="For enemies without a character, and for each one of a generic NPC («Bandido 2»)")
     initiative = models.IntegerField(null=True, blank=True)
-    # Only for enemies without a character: characters keep their HP on their sheet.
+    # For enemies without a character, and for each one of a generic NPC in the fight (an instance, game rule 25):
+    # it lives only in this fight, with its own hit points, AP and states, and its sheet (`character`) is only what it
+    # is. Characters, and NPCs that are persons, keep their HP on their sheet.
     hp = models.IntegerField(null=True, blank=True)
     hp_max = models.IntegerField(null=True, blank=True)
+    ap = models.IntegerField(null=True, blank=True, help_text="Only for an instance of a generic NPC: its current AP")
     order = models.PositiveIntegerField(default=0)
     # The side of the table its card goes to. Empty: the party's characters fight with the group and
     # everyone else against it; the master can move a card to the other side (an NPC ally).
-    side = models.CharField(max_length=10, choices=Side.choices, blank=True,
-                            help_text="Empty: player characters with the group, the rest against it")
+    # A side's key: «grupo», «enemigos» or one of the encounter's extra sides («bando-3», game rule 30).
+    side = models.CharField(max_length=10, blank=True,
+                            help_text="Empty: player characters with the group, the rest against it. Else a side's key")
+    # By sides (Aegis): whether it has had its activation this round, and how many of its free actions it has spent
+    # this round (the highest initiative of the fight has 2, the second 1: rules.FREE_ACTIONS). A new round clears both.
+    acted = models.BooleanField(default=False, help_text="By sides: it has acted this round")
+    free_actions_used = models.PositiveSmallIntegerField(default=0, help_text="By sides: free actions spent this round")
 
     class Meta:
         ordering = ["encounter", "order", "id"]
@@ -742,20 +776,32 @@ class Combatant(models.Model):
         return self.display_name
 
     @property
+    def instance(self):
+        """One of a generic NPC in this fight (game rule 25): its sheet says what it is; its hit points, AP and states
+        are its own, here. As many as the master wants, without copying the sheet."""
+        return self.character_id is not None and self.hp_max is not None
+
+    @property
+    def on_sheet(self):
+        """Its hit points, AP and states are on its character's sheet (a character, or an NPC that is not an
+        instance)."""
+        return self.character_id is not None and self.hp_max is None
+
+    @property
     def display_name(self):
-        return self.character.name if self.character_id else self.name
+        return self.name or (self.character.name if self.character_id else "")
 
     @property
     def current_hp(self):
-        return self.character.temp_hp if self.character_id else self.hp
+        return self.character.temp_hp if self.on_sheet else self.hp
 
     @property
     def max_hp(self):
-        return self.character.hp if self.character_id else self.hp_max
+        return self.character.hp if self.on_sheet else self.hp_max
 
     @property
     def with_party(self):
         """Whether its card goes on the party's side of the table."""
         if self.side:
             return self.side == self.Side.GRUPO
-        return self.character_id is not None and not self.character.is_npc
+        return self.character_id is not None and self.character.party_member  # an NPC in the party too (rule 23)

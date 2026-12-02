@@ -10,6 +10,7 @@ its cost in magic points («a») and a button that spends it. Needs the sheet's 
     </div>
     <details class="pequeno"><summary>{% translate "Cómo funcionan" %}</summary>{% include "partials/addon_rules.html" with dc=addon_dc %}</details>
 </div>
+<div id="caja-anadidos" class="caja-scroll en-fondo pila">
 {% for group in addon_groups %}
 <section class="tarjeta sin-relleno" aria-labelledby="anadidos-{{ group.kind }}">
     <h3 id="anadidos-{{ group.kind }}" class="cabeza-tabla">{% translate group.label %}</h3>
@@ -30,3 +31,4 @@ its cost in magic points («a») and a button that spends it. Needs the sheet's 
     {% endfor %}
 </section>
 {% endfor %}
+</div>
