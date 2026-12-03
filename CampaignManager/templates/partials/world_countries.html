@@ -1,0 +1,23 @@
+{% load i18n %}{% comment %}
+The countries of a region (or of the world), each a foldable supergroup like a category of Discord: its name in capitals,
+how many places it holds and «Lore» (its own page); then «Otros lugares». Needs `countries`, `loose`, `loose_here` and
+`region` (or None).
+{% endcomment %}{% for c in countries %}
+<details class="pais" {% if c.here %}open data-aqui{% endif %} data-recordar="mundo-{{ campaign.pk }}-pais-{{ c.page.pk }}">
+    <summary class="pais-cabeza">
+        <span class="flecha" aria-hidden="true">›</span>
+        <span class="pais-nombre">{{ c.page.title }}</span>
+        {% if not c.page.revealed %}<span class="pastilla p-morado" style="font-size:10px">{% translate "OCULTO" %}</span>{% endif %}
+        <span class="atenuado pequeno">{{ c.count }}</span>
+        <a class="lore" href="{% url 'world_page' campaign.pk c.page.slug %}" {% if current_page and current_page.pk == c.page.pk %}aria-current="page"{% endif %} title="{% blocktranslate with name=c.page.title %}El lore de {{ name }}{% endblocktranslate %}"><span aria-hidden="true">📜</span><span class="sr-only">{% blocktranslate with name=c.page.title %}El lore de {{ name }}{% endblocktranslate %}</span></a>
+    </summary>
+    {% include "partials/world_tree.html" with nodes=c.children %}
+</details>
+{% endfor %}
+{% if loose %}
+<details class="pais otros" {% if loose_here %}open data-aqui{% endif %} data-recordar="mundo-{{ campaign.pk }}-otros-{% if region %}{{ region.pk }}{% else %}mundo{% endif %}">
+    <summary class="pais-cabeza"><span class="flecha" aria-hidden="true">›</span><span class="pais-nombre">{% if region %}{% blocktranslate with name=region.title %}Otros lugares de {{ name }}{% endblocktranslate %}{% else %}{% translate "Otros lugares" %}{% endif %}</span>
+        <span class="atenuado pequeno">{{ loose|length }}</span></summary>
+    {% include "partials/world_tree.html" with nodes=loose %}
+</details>
+{% endif %}

@@ -3,7 +3,8 @@ from django.urls import reverse
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_noop
 
-from .models import Character, UniqueSkill
+from . import fx
+from .models import ActiveEffect, Character, UniqueSkill
 from .permissions import user_campaigns
 from .services import active_encounter, current_combatant, scenes_awaiting
 
@@ -22,6 +23,25 @@ SECTION_OF = {"home": "home", "diary": "diary", "world": "world", "catalog": "ca
               "characters": "characters", "sheet": "characters", "creator": "characters", "level": "characters",
               "turns": "turns"}
 STATUS_TEXT = {"activa": gettext_noop("Campaña activa"), "pausada": gettext_noop("Campaña en pausa"), "terminada": gettext_noop("Campaña terminada")}
+
+
+def my_states(user, campaign):
+    """What the user's characters suffer in this campaign (game rule 31), to remind them at the top of the page: each
+    state with its GIF, how strong it is, how many rounds are left and what it does."""
+    rows = (ActiveEffect.objects.filter(character__player=user, character__campaigns=campaign, character__dead=False)
+            .select_related("effect", "character").order_by("character__name", "effect__name"))
+    out = []
+    for row in rows:
+        effect = row.effect
+        toll = ""
+        if effect.tick_dice:
+            amount = row.value or effect.tick_dice
+            toll = _("Pierde %(n)s de vida al empezar cada activación%(ap)s.") % {
+                "n": amount, "ap": "" if effect.tick_ignores_ap else " " + _("(contra sus AP)")}
+        out.append({"character": row.character, "name": effect.name, "value": row.value, "rounds": row.remaining_turns,
+                    "description": effect.description, "toll": toll,
+                    "layers": fx.layers(fx.kind_for(effect.name, effect.gif))})
+    return out
 
 
 def campaign_nav(request):
@@ -69,5 +89,7 @@ def campaign_nav(request):
     # On the phone the menu is folded: its button shows how many things wait for the reader.
     context.update(nav_campaign=current, nav_is_master=is_master, nav_role=role, nav_items=nav,
                    nav_waiting=awaiting + to_review,
-                   nav_status=_(STATUS_TEXT[current.status]))
+                   nav_status=_(STATUS_TEXT[current.status]),
+                   # What the reader's characters suffer, at the top of every page (in «Turnos», in its own refresh).
+                   nav_states=my_states(user, current) if section != "turns" else [])
     return context

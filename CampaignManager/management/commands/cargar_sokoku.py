@@ -1,5 +1,5 @@
 """Load the NPCs of the master's «Bestiario de NPCs — Sokoku» and the sheets of Zarek, Leah, Thalion,
-Balasar, Ironfist, Pol and Rengar into a campaign (by default «Infinity Blade»).
+Balasar, Ironfist, Pol and Rengar into a campaign (by default «Infinity Blade»), and Balatro, the party's wolf.
 
 The data is CampaignManager/data/sokoku.json, made from the bestiary and from the players'
 nivel20 sheets and «extra» files; the portraits are in data/sokoku_retratos and go to the image
@@ -8,11 +8,14 @@ store (app «almacen») as they are.
     python manage.py cargar_sokoku                    # into «Infinity Blade»
     python manage.py cargar_sokoku --campana 4        # another campaign, by id or by name
     python manage.py cargar_sokoku --actualizar       # also rewrite the sheets already loaded
+    python manage.py cargar_sokoku --completar        # only add what is new to the NPCs already loaded
 
 It needs the rules catalog first (datos_iniciales_srd, armas_caseras, and clases_aegis or
 migration 0032). Safe to run again: sheets are found by name in the campaign and kept as they
 are, unless --actualizar; catalog rows are reused. A sheet loaded before under another name
 (`was_like` in the data: how that name started) is renamed and always rewritten, copies included.
+--completar gives an NPC already loaded the abilities of the data it lacks (by name), the data's text of one whose
+text changed and its unique skill; the rest of the sheet (hit points, portrait, gear, what the master added) stays.
 
 - Each NPC is a template of the campaign, to copy into a fight from «Personajes». Its race is
   what it is (Mortal, Inmortal, Bestia, Reforjado) and its class its rank in the bestiary
@@ -23,7 +26,10 @@ are, unless --actualizar; catalog rows are reused. A sheet loaded before under a
   (`Character.acts_with`): in «Turnos» they take one turn and come into a fight together.
 - The NPCs with a name of their own (Ausar el Vil, Shayne...: `unique` in the data) are persons
   (`Character.unique_person`): only they die; the rest (Bandido) are generic and come into every
-  fight whole.
+  fight whole. The important ones have a unique skill, like the party (game rule 17): the rule of the
+  game each boss breaks («Máster · Bestiario y jefes»). One that was a plain ability before goes from
+  its abilities to the unique skill (`replaces`).
+- An NPC may be one of the party (`in_party`, game rule 23): Balatro, the wolf the master plays.
 - The sheets are linked to their pages of the world: its own page if it has a name, and its side.
 - What the catalog lacks for the party is added: the Artífice and its Artillero, the Acechador en
   la penumbra of the Arcane Warrior, the Círculo de la Luna (if the catalog does not have it yet),
@@ -81,20 +87,23 @@ def new_attack(spec):
 
 class Command(BaseCommand):
     help = ("Carga los PNJ del bestiario de Sokoku y las fichas de Zarek, Leah, Thalion, Balasar, Ironfist, Pol y Rengar "
-            "en una campaña.")
+            "(y Balatro, el lobo del grupo) en una campaña.")
 
     def add_arguments(self, parser):
         parser.add_argument("--campana", help="Id o nombre de la campaña (por defecto, «Infinity Blade»)")
         parser.add_argument("--actualizar", action="store_true",
                             help="Reescribe también las fichas que ya estaban cargadas (pierden lo cambiado en ellas)")
+        parser.add_argument("--completar", action="store_true",
+                            help="A los PNJ ya cargados solo les añade lo nuevo de los datos: las habilidades que les "
+                                 "faltan y su habilidad única. Lo demás se queda como está")
 
     def handle(self, *args, **options):
         data = json.loads((DATA / "sokoku.json").read_text(encoding="utf-8"))
         campaign = self.campaign(options.get("campana") or data["campaign"])
         if not Race.objects.filter(bespoke=False).exists():
             raise CommandError("Falta el catálogo de reglas: carga antes datos_iniciales_srd y armas_caseras.")
-        self.update = options["actualizar"]
-        self.missing_pages, self.renamed_sheets = [], []
+        self.update, self.complete = options["actualizar"], options.get("completar", False)
+        self.missing_pages, self.renamed_sheets, self.completed, self.plain_unique = [], [], [], []
         self.upload_portraits(data)
         with transaction.atomic():
             self.catalog(data)
@@ -124,8 +133,8 @@ class Command(BaseCommand):
     def upload_portraits(self, data):
         """Upload the portraits to the image store, before the sheets' transaction, and keep their URLs.
         The same bytes are uploaded only once, so running again adds nothing. The party's are in
-        data/sokoku_retratos; an NPC's may be a picture the master uploaded to media/ before the store
-        existed (only if it is still there), or a link."""
+        data/sokoku_retratos; an NPC's may be one of those too (Balatro's), a picture the master uploaded to
+        media/ before the store existed (only if it is still there), or a link."""
         def upload(path):
             return guardar_archivo(path).url if path.is_file() else ""
 
@@ -137,7 +146,8 @@ class Command(BaseCommand):
             if value.startswith(("http://", "https://")):
                 self.npc_portraits[value] = value
             elif value:
-                self.npc_portraits[value] = upload(Path(settings.MEDIA_ROOT) / value)
+                own = DATA / "sokoku_retratos" / value
+                self.npc_portraits[value] = upload(own if own.is_file() else Path(settings.MEDIA_ROOT) / value)
 
     # ---- What the catalog lacks ----
     def catalog(self, data):
@@ -222,14 +232,34 @@ class Command(BaseCommand):
                 skill.delete()
         held = list(CharacterAbility.objects.filter(character=character).values_list("ability_id", flat=True))
         CharacterAbility.objects.filter(character=character).delete()
-        # The sheet's own abilities that nobody holds any more go too (a trait the data no longer has);
-        # the catalog's (classes, races, feats...) stay.
-        Ability.objects.filter(pk__in=held, characterability__isnull=True, feat=False, unique=False, race__isnull=True,
+        self.forget(held)
+        character.spells.clear()
+        character.world_pages.clear()  # linked again from the data
+
+    @staticmethod
+    def forget(ability_ids):
+        """The sheet's own abilities that nobody holds any more go (a trait the data no longer has); the catalog's
+        (classes, races, feats...) stay."""
+        Ability.objects.filter(pk__in=ability_ids, characterability__isnull=True, feat=False, unique=False, race__isnull=True,
                                subrace__isnull=True, characterclass__isnull=True, subclass__isnull=True,
                                raceability__isnull=True, subraceability__isnull=True, classability__isnull=True,
                                subclassability__isnull=True).delete()
-        character.spells.clear()
-        character.world_pages.clear()  # linked again from the data
+
+    def complete_npc(self, character, spec):
+        """--completar: an NPC already loaded gets the abilities of the data it lacks (by name) and its unique skill, if
+        it has none yet. What it has stays as it is: its numbers, its portrait, its gear and what the master added."""
+        added = []
+        held = set(character.abilities.values_list("name", flat=True))
+        for row in spec["abilities"]:
+            if row["name"][:100] not in held:
+                self.hold(character, self.own_ability(row["name"], row["text"]), row)
+                added.append(row["name"])
+        skill = spec.get("unique_skill")
+        if skill and not UniqueSkill.objects.filter(character=character).exists():
+            self.give_unique_skill(character, skill)
+            added.append(f"única: {skill['name']}")
+        if added:
+            self.completed.append(f"{character.name} ({', '.join(added)})")
 
     def sheet(self, campaign, spec, npc, fields):
         """The character made or updated, or None when it was already there and is kept."""
@@ -261,7 +291,9 @@ class Command(BaseCommand):
 
     def npc(self, spec, campaign):
         armor = spec["armor"]
-        portrait = self.npc_portraits.get(spec.get("portrait") or "", "")
+        portrait = self.framed(self.npc_portraits.get(spec.get("portrait") or "", ""), spec.get("framing"))
+        # One of the party (game rule 23) and a friend, only when the data says so (Balatro): else the master's choice.
+        party = {key: spec[key] for key in ("in_party", "friendly") if key in spec}
         character = self.sheet(campaign, spec, True, {
             "race": bespoke.race(spec["race"], RACE_SPEED[spec["race"]]),
             "char_class": bespoke.char_class(spec["char_class"], CharacterClass.Magic.NINGUNA),
@@ -270,10 +302,12 @@ class Command(BaseCommand):
             "temp_ap": armor["ap"] if armor else 0, "magic_points": 0, "magic_points_bonus": 0, "inspiration": 0,
             "background": spec["background"], "notes": spec["notes"], "portrait": portrait, "dead": False,
             # A person of its own (Ausar el Vil) or a generic one (Bandido): game rule 25.
-            "unique_person": bool(spec.get("unique")),
+            "unique_person": bool(spec.get("unique")), **party,
             **self.scores(spec["scores"]),
         })
         if character is None:
+            if self.complete:
+                self.complete_npc(self.existing(campaign, spec["name"], True), spec)
             return None
         if armor:
             self.give_armor(character, armor)
@@ -281,7 +315,8 @@ class Command(BaseCommand):
             self.give_weapon(character, weapon, spec["scores"])
         for row in spec["abilities"]:
             self.hold(character, self.own_ability(row["name"], row["text"]), row)
-        immortal = spec["race"] == "Inmortal" or any(a["name"] in ("Inmortal", "Naturaleza inmortal") for a in spec["abilities"])
+        self.give_unique_skill(character, spec.get("unique_skill"))
+        immortal =spec["race"] == "Inmortal" or any(a["name"] in ("Inmortal", "Naturaleza inmortal") for a in spec["abilities"])
         for ability, kind in self.common:
             if kind == "all" or (kind == "immortal" and immortal):
                 self.hold(character, ability, {})
@@ -351,14 +386,32 @@ class Command(BaseCommand):
             ability = Ability.objects.filter(name=row["name"], pk__in=granted).first()
             if ability is not None:
                 self.hold(character, ability, row)
-        if spec["unique_skill"]:
-            skill = spec["unique_skill"]
-            UniqueSkill(character=character).approve(skill["name"], skill["text"])
-            if skill.get("uses"):
-                CharacterAbility.objects.filter(character=character, ability__unique_skill__character=character).update(
-                    max_uses=skill["uses"], uses_left=skill["uses"], recharge=skill.get("recharge", "largo"))
+        self.give_unique_skill(character, spec["unique_skill"])
         self.link(character, campaign, spec["pages"])
         return character
+
+    def give_unique_skill(self, character, skill):
+        """Its unique skill (game rule 17), approved as the data has it. The plain ability it was before (`replaces`, or
+        one of its own name: Fūrinkazan) goes, so it is held once. An NPC template with copies cannot have one (rule 11):
+        it gets it as a plain ability."""
+        if not skill:
+            return
+        if character.is_npc and character.copies.exists():
+            self.plain_unique.append(character.name)
+            self.hold(character, self.own_ability(skill["name"], skill["text"]), skill)
+            return
+        names = [skill["name"], *skill.get("replaces", [])]
+        before = CharacterAbility.objects.filter(character=character, ability__name__in=names, ability__unique=False)
+        old = list(before.values_list("ability_id", flat=True))
+        before.delete()
+        self.forget(old)
+        UniqueSkill(character=character).approve(skill["name"], skill["text"])
+        if skill.get("uses"):
+            CharacterAbility.objects.filter(character=character, ability__unique_skill__character=character).update(
+                max_uses=skill["uses"], uses_left=skill["uses"], recharge=skill.get("recharge", "largo"))
+        if skill.get("cooldown"):
+            CharacterAbility.objects.filter(character=character, ability__unique_skill__character=character).update(
+                cooldown_rounds=skill["cooldown"])
 
     @staticmethod
     def framed(url, framing):
@@ -462,7 +515,13 @@ class Command(BaseCommand):
             f"{campaign.name}: {sum(1 for c in npcs if c)} PNJ y {party} {'personaje' if party == 1 else 'personajes'} "
             f"{'cargados o reescritos' if self.update else 'cargados'}; {links} enlaces con páginas del mundo."))
         if kept:
-            self.stdout.write(f"{kept} ya estaban y se han dejado como están (usa --actualizar para reescribirlos).")
+            self.stdout.write(f"{kept} ya estaban y se han dejado como están (usa --actualizar para reescribirlos)."
+                              if not self.complete else f"{kept} ya estaban: solo se les añade lo nuevo de los datos.")
+        if self.completed:
+            self.stdout.write("Completados: " + "; ".join(self.completed) + ".")
+        if self.plain_unique:
+            self.stdout.write("Con copias, su habilidad única va como habilidad normal (regla 11): "
+                              + ", ".join(self.plain_unique) + ".")
         if self.renamed_sheets:
             self.stdout.write("Renombradas y reescritas: " + ", ".join(self.renamed_sheets) + ".")
         if self.missing_pages:

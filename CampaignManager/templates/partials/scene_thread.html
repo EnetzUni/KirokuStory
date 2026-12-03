@@ -1,49 +1,86 @@
-{% load i18n mesa %}
-<div id="escena" class="pila-s" style="gap:14px">
-    <div class="cabeza-seccion">
-        <div class="pila-s" style="gap:4px">
-            <h2 style="font-size:26px">{{ scene.title }}</h2>
+{% load i18n mesa almacen %}{% comment %}
+A scene's thread, as a channel of Discord: its messages one under another (the latest at the bottom, the box scrolls
+inside), each speaker with their picture and name, and the messages a speaker writes in a row together under one
+picture (views_diary.group_posts). At the foot, the box to write: on its left, the picture of who you write as; pressed,
+the list of who you can be, in sections that fold (the narrator, the party, then each faction). Enter sends, Shift+Enter
+starts a new line (mesa.js «Escenas»). Without JavaScript the list is a set of choices that go with the form.
+{% endcomment %}<div id="escena" class="chat">
+    <div class="chat-cabeza">
+        <div class="pila-s" style="gap:2px;min-width:0">
+            <h2 class="chat-titulo"><span aria-hidden="true">#</span> {{ scene.title }}</h2>
             <span class="pequeno atenuado">{% if scene.is_open %}{% translate "Abierta" %}{% else %}{% translate "Cerrada · está en la línea del tiempo" %}{% endif %} · {% if scene.location %}<a href="{% url 'world_page' campaign.pk scene.location.slug %}">{{ scene.location.title }}</a>{% else %}{% translate "Sin lugar" %}{% endif %} · {% translate "Participan" %}: {% for c in scene.participants.all %}{{ c.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</span>
         </div>
         {% if is_master %}
         <form method="post" action="{% url 'diary_scene_toggle' campaign.pk scene.pk %}" data-ajax data-target="#escena" class="en-linea">{% csrf_token %}
-            <button type="submit" class="btn">{% if scene.is_open %}{% translate "Cerrar escena y pasarla a la línea del tiempo" %}{% else %}{% translate "Reabrir escena" %}{% endif %}</button></form>
+            <button type="submit" class="btn btn-pequeno">{% if scene.is_open %}{% translate "Cerrar escena y pasarla a la línea del tiempo" %}{% else %}{% translate "Reabrir escena" %}{% endif %}</button></form>
         {% endif %}
     </div>
-    <ol class="lista-limpia">
+    <ol class="chat-mensajes lista-limpia" data-chat-lista>
         {% for item in posts %}
-        <li class="mensaje-rol {{ item.kind }}{% if item.whisper %} susurro{% endif %}">
-            <span class="avatar" style="width:40px;height:40px;font-size:16px;background:{% if item.kind == 'narrador' %}#5B3E96{% else %}{{ item.color_key|avatar_color }}{% endif %}" aria-hidden="true">{% if item.kind == 'narrador' %}N{% else %}{{ item.name|initial }}{% endif %}</span>
-            <div class="pila-s" style="flex:1;min-width:0;gap:6px">
-                <div class="fila-s" style="align-items:baseline"><b>{{ item.name }}</b><span class="pequeno atenuado">{{ item.sub }}</span>{% if item.whisper %}<span class="pastilla p-morado">{{ item.whisper }}</span>{% endif %}</div>
+        <li class="chat-mensaje {{ item.kind }}{% if item.whisper %} susurro{% endif %}{% if item.continues %} sigue{% endif %}">
+            {% if item.continues %}
+            <span class="chat-hora-corta" aria-hidden="true">{{ item.post.created_at|date:"H:i" }}</span>
+            {% else %}
+            <span class="avatar chat-avatar" style="background:{% if item.kind == 'narrador' %}#5B3E96{% else %}{{ item.color_key|avatar_color }}{% endif %}" aria-hidden="true">{% if item.portrait %}<img src="{{ item.portrait }}" referrerpolicy="no-referrer" style="{{ item.portrait|encuadre }}" alt="" loading="lazy">{% elif item.kind == 'narrador' %}<span aria-hidden="true">✒</span>{% else %}{{ item.name|initial }}{% endif %}</span>
+            {% endif %}
+            <div class="chat-cuerpo">
+                {% if not item.continues %}
+                <div class="chat-quien"><b class="chat-nombre"{% if item.kind != 'narrador' %} style="color:{{ item.color_key|avatar_color }}"{% endif %}>{{ item.name }}</b>
+                    <span class="pequeno atenuado">{{ item.sub }} · <time datetime="{{ item.post.created_at|date:'c' }}">{{ item.post.created_at|date:"j M, H:i" }}</time></span>
+                    {% if item.whisper %}<span class="pastilla p-morado">{{ item.whisper }}</span>{% endif %}</div>
+                {% elif item.whisper %}<span class="pastilla p-morado">{{ item.whisper }}</span>{% endif %}
                 {% if item.post.text %}<p class="texto">{% wiki_inline item.post.text %}</p>{% endif %}
                 {% if item.post.roll %}<span class="tirada"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#606C38" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 21 7v10l-9 5-9-5V7z"></path><path d="M12 2 7.5 14h9z"></path></svg>{{ item.post.roll }}</span>{% endif %}
             </div>
         </li>
-        {% empty %}<li class="atenuado">{% translate "Todavía no hay mensajes." %}</li>{% endfor %}
+        {% empty %}<li class="atenuado chat-vacio">{% translate "Todavía no hay mensajes. Escribe el primero." %}</li>{% endfor %}
     </ol>
     {% if can_post %}
-    <form method="post" action="{% url 'diary_post' campaign.pk scene.pk %}" class="tarjeta compacta" data-ajax data-target="#escena">
+    <form method="post" action="{% url 'diary_post' campaign.pk scene.pk %}" class="chat-escribir" data-ajax data-target="#escena" data-chat>
         {% csrf_token %}
-        <div class="fila-s" role="group" aria-label="{% translate 'Escribir como' %}">
-            <span class="pequeno atenuado">{% translate "Escribir como" %}</span>
-            {% for value, label in post_form.fields.as_who.choices %}<label class="chip"><input type="radio" name="as_who" value="{{ value }}" {% if forloop.first %}checked{% endif %}>{{ label }}</label>{% endfor %}
+        <div class="chat-barra">
+            {# Who you write as: the picture of the one chosen; pressed, everyone you can be, in sections that fold. #}
+            <details class="hablante" data-hablante>
+                <summary class="hablante-boton" title="{% translate 'Escribir como' %}">
+                    <span class="avatar" data-hablante-avatar style="background:{% if speaker %}{{ speaker|avatar_color }}{% else %}#5B3E96{% endif %}">{% if speaker.portrait %}<img src="{{ speaker.portrait }}" referrerpolicy="no-referrer" style="{{ speaker.portrait|encuadre }}" alt="">{% elif speaker %}{{ speaker.name|initial }}{% else %}✒{% endif %}</span>
+                    <span class="sr-only">{% translate "Escribir como" %}: <span data-hablante-nombre>{% if speaker %}{{ speaker.name }}{% else %}{% translate "Narrador" %}{% endif %}</span></span>
+                    <span class="hablante-flecha" aria-hidden="true">▾</span>
+                </summary>
+                <div class="hablante-menu" role="radiogroup" aria-label="{% translate 'Escribir como' %}">
+                    {% for g in speaker_groups %}
+                    <details class="hablante-grupo" data-recordar="escenas-{{ campaign.pk }}-{{ g.key }}"{% if forloop.first or g.key == 'grupo' %} open{% endif %}>
+                        <summary><span class="flecha" aria-hidden="true">›</span>{% if g.page %}{{ g.title }}{% else %}{% translate g.title %}{% endif %} <span class="atenuado">{{ g.rows|length }}</span></summary>
+                        {% for c in g.rows %}
+                        {% if c %}
+                        <label class="hablante-opcion"><input type="radio" name="as_who" value="{{ c.pk }}"{% if speaker_value == c.pk|stringformat:'s' %} checked{% endif %} data-nombre="{{ c.name }}">
+                            <span class="avatar" style="background:{{ c|avatar_color }}">{% if c.portrait %}<img src="{{ c.portrait }}" referrerpolicy="no-referrer" style="{{ c.portrait|encuadre }}" alt="" loading="lazy">{% else %}{{ c.name|initial }}{% endif %}</span>
+                            <span class="hablante-nombre">{{ c.name }}</span></label>
+                        {% else %}
+                        <label class="hablante-opcion"><input type="radio" name="as_who" value="narrador"{% if speaker_value == 'narrador' %} checked{% endif %} data-nombre="{% translate 'Narrador' %}">
+                            <span class="avatar" style="background:#5B3E96">✒</span><span class="hablante-nombre">{% translate "Narrador" %}</span></label>
+                        {% endif %}
+                        {% endfor %}
+                    </details>
+                    {% endfor %}
+                </div>
+            </details>
+            <label class="sr-only" for="borrador">{% translate "Mensaje" %}</label>
+            <textarea id="borrador" class="chat-texto" name="text" rows="1" required data-chat-texto maxlength="5000"
+                      placeholder="{% translate 'Escribe… (Intro envía, Mayús+Intro salta de línea; /tirar 1d20+3 tira dados)' %}"></textarea>
+            <button type="submit" class="btn btn-principal chat-enviar" title="{% translate 'Publicar' %}"><span aria-hidden="true">➤</span><span class="sr-only">{% translate "Publicar" %}</span></button>
         </div>
-        <div class="campo"><label for="borrador">{% translate "Mensaje" %}</label>
-            <textarea id="borrador" class="entrada" name="text" rows="4" required placeholder="{% translate 'Escribe /tirar 1d20+3 al principio para tirar dados con el mensaje' %}"></textarea></div>
-        <div class="fila-s" style="justify-content:space-between">
+        <div class="chat-opciones">
             {% if is_master %}
-            <label class="campo" style="flex:1 1 220px">{% translate "Susurrar a" %}
-                <select name="whisper_to" class="entrada"><option value="">{% translate "Nadie: lo ve toda la mesa" %}</option>{% for c in post_form.fields.whisper_to.queryset %}<option value="{{ c.pk }}">{{ c.name }}</option>{% endfor %}</select></label>
+            <label class="pequeno atenuado" for="susurro-a">{% translate "Susurrar a" %}</label>
+            <select id="susurro-a" name="whisper_to" class="entrada chat-susurro"><option value="">{% translate "Nadie: lo ve toda la mesa" %}</option>{% for c in post_form.fields.whisper_to.queryset %}<option value="{{ c.pk }}">{{ c.name }}</option>{% endfor %}</select>
             {% else %}
-            <label class="casilla"><input type="checkbox" name="whisper"> {% translate "Susurro al máster" %}</label>
+            <label class="casilla pequeno"><input type="checkbox" name="whisper"> {% translate "Susurro al máster" %}</label>
             {% endif %}
-            <button type="submit" class="btn btn-principal" style="margin-left:auto">{% translate "Publicar" %}</button>
         </div>
     </form>
     {% elif not scene.is_open %}
-    <p class="atenuado">{% translate "Escena cerrada. Está en la línea del tiempo." %}</p>
+    <p class="atenuado chat-aviso">{% translate "Escena cerrada. Está en la línea del tiempo." %}</p>
     {% else %}
-    <p class="atenuado">{% translate "Tu personaje no está en esta escena, así que solo puedes leerla." %}</p>
+    <p class="atenuado chat-aviso">{% translate "Tu personaje no está en esta escena, así que solo puedes leerla." %}</p>
     {% endif %}
 </div>

@@ -39,21 +39,31 @@ categories and of the items' kinds, the spells' filters and the cards in their g
 
     <p class="pequeno atenuado" data-filtro-cuenta>{% blocktranslate count n=shown %}{{ n }} entrada{% plural %}{{ n }} entradas{% endblocktranslate %}{% if q %} · {% blocktranslate %}con «{{ q }}»{% endblocktranslate %}{% endif %}</p>
 
-    {# The cards in their groups: weapons by category, items consumable or permanent; a heading hides while a search leaves it empty. #}
+    {# The cards in their groups: weapons by category, items consumable or permanent. Each group folds, as the factions #}
+    {# of «Personajes»: shut at first, and each device remembers the ones left open; one group alone (a chip chosen) is #}
+    {# open. A search opens the groups where it finds something, and a group it leaves empty hides. #}
     {% for g in groups %}
-    <section class="grupo-catalogo pila-s" data-filtro-seccion{% if g.label %} aria-labelledby="grupo-{{ kind }}-{{ g.key|default:'otros' }}"{% endif %}>
-        {% if g.label %}<h2 class="rotulo" id="grupo-{{ kind }}-{{ g.key|default:'otros' }}">{% translate g.label %} <span class="pequeno atenuado">{{ g.cards|length }}</span></h2>{% endif %}
+    {% if g.label %}
+    <details id="grupo-{{ kind }}-{{ g.key|default:'otros' }}" class="grupo-faccion grupo-catalogo"{% if groups|length > 1 or states %} data-recordar{% else %} open{% endif %} data-filtro-seccion data-filtro-abrir>
+        <summary><h2 class="grupo-faccion-titulo">{% translate g.label %}</h2> <span class="pastilla">{{ g.cards|length }}</span></summary>
+        <div class="lista-catalogo">
+            {% for c in g.cards %}{% include "partials/catalog_card.html" %}{% endfor %}
+        </div>
+    </details>
+    {% else %}
+    <section class="grupo-catalogo pila-s" data-filtro-seccion>
         <div class="lista-catalogo">
             {% for c in g.cards %}{% include "partials/catalog_card.html" %}{% endfor %}
         </div>
     </section>
+    {% endif %}
     {% empty %}
     {% if not states %}<p class="atenuado">{% if q %}{% translate "No hay nada con ese nombre en esta parte del catálogo." %}{% else %}{% translate "Esta parte del catálogo está vacía." %}{% endif %}</p>{% endif %}
     {% endfor %}
 
     {% if states %}
-    <section class="grupo-catalogo pila-s" data-filtro-seccion aria-labelledby="grupo-estados">
-    <h2 class="rotulo" id="grupo-estados">{% translate "Estados" %}</h2>
+    <details id="grupo-estados" class="grupo-faccion grupo-catalogo"{% if groups %} data-recordar{% else %} open{% endif %} data-filtro-seccion data-filtro-abrir>
+    <summary><h2 class="grupo-faccion-titulo">{% translate "Estados" %}</h2> <span class="pastilla">{{ states|length }}</span></summary>
     <div class="lista-catalogo">
         {% for c in states %}
         <details id="cat-{{ c.id }}" class="ficha-catalogo" data-buscar="{{ c.search }}">
@@ -68,7 +78,7 @@ categories and of the items' kinds, the spells' filters and the cards in their g
         </details>
         {% endfor %}
     </div>
-    </section>
+    </details>
     {% endif %}
     <p class="atenuado" data-filtro-vacio hidden>{% translate "No hay nada con ese nombre en esta parte del catálogo." %}</p>
 </div>

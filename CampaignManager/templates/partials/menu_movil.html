@@ -1,0 +1,42 @@
+{% load i18n %}{% comment %}
+The menu of phones and tablets (mesa.css, «Cabecera compacta»): one button opens, in a panel under the header,
+everything the header has on a computer: the campaign's sections, the campaigns and the account. A <details>, so it
+opens and closes without JavaScript; with it, mesa.js closes it on tapping outside, with Escape or on choosing.
+{% endcomment %}
+<details class="menu-movil" data-menu-movil>
+    <summary class="menu-movil-boton">
+        <svg class="icono-abrir" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        <svg class="icono-cerrar" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        <span>{% translate "Menú" %}</span>{% if nav_waiting %}<span class="insignia">{{ nav_waiting }}</span>{% endif %}
+    </summary>
+    <div class="menu-movil-panel">
+        <div class="menu-movil-inner">
+            {% if nav_items %}
+            <nav class="menu-movil-secciones" aria-label="{% translate 'Secciones de la campaña' %}">
+                {% for item in nav_items %}
+                <a href="{{ item.url }}"{% if item.current %} aria-current="page"{% endif %}>{% include "partials/nav_icon.html" with key=item.key %}<span class="menu-movil-texto">{{ item.label }}</span>{% if item.badge %}<span class="insignia">{{ item.badge }}</span>{% endif %}</a>
+                {% endfor %}
+            </nav>
+            {% endif %}
+            <div class="menu-movil-grupos">
+                {% if nav_campaigns %}
+                <section class="menu-movil-grupo" aria-labelledby="menu-movil-campanas">
+                    <h2 id="menu-movil-campanas" class="rotulo">{% translate "Campañas" %}</h2>
+                    {% for item in nav_campaigns %}
+                    <a href="{% url 'home' item.campaign.pk %}"{% if item.campaign == nav_campaign %} class="actual" aria-current="page"{% endif %}>
+                        <span>{{ item.campaign.name }}</span><small>{{ item.status }} · {% if item.is_master %}{% translate "diriges" %}{% else %}{% translate "juegas" %}{% endif %}</small>
+                    </a>
+                    {% endfor %}
+                    <a href="{% url 'campaign_new' %}"><span>+ {% translate "Nueva campaña" %}</span><small>{% translate "con el asistente, pestaña a pestaña" %}</small></a>
+                </section>
+                {% endif %}
+                <section class="menu-movil-grupo" aria-labelledby="menu-movil-cuenta">
+                    <h2 id="menu-movil-cuenta" class="rotulo">{{ user.get_short_name|default:user.username }}</h2>
+                    {% if user.is_staff %}<a href="{% url 'admin:index' %}"><span>{% translate "Administración" %}</span></a>{% endif %}
+                    <a href="{% url 'index' %}"><span>{% translate "Reglas" %}</span></a>
+                    <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit"><span>{% translate "Cerrar sesión" %}</span></button></form>
+                </section>
+            </div>
+        </div>
+    </div>
+</details>

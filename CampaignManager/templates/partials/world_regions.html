@@ -1,0 +1,22 @@
+{% load i18n %}{% comment %}
+The places of the world menu in supergroups, Discord-like (views_world.place_regions): a region (Alforge) with its
+countries (Hespern, Sokoku…) and «Otros lugares». Each folds (the browser remembers it) and has its lore at hand: «Lore»
+opens its own page. Inside a country, its places as the usual tree (partials/world_tree.html). The branch of the page
+being read opens by itself.
+{% endcomment %}<div class="regiones">
+    {% for r in regions %}
+    {% if r.region %}
+    <details class="region" {% if r.here %}open data-aqui{% endif %} data-recordar="mundo-{{ campaign.pk }}-region-{{ r.region.pk }}" open>
+        <summary class="region-cabeza">
+            <span class="flecha" aria-hidden="true">›</span>
+            <span class="region-nombre">{{ r.region.title }}</span>
+            {% if not r.region.revealed %}<span class="pastilla p-morado" style="font-size:10px">{% translate "OCULTO" %}</span>{% endif %}
+            <a class="lore" href="{% url 'world_page' campaign.pk r.region.slug %}" {% if current_page and current_page.pk == r.region.pk %}aria-current="page"{% endif %} title="{% blocktranslate with name=r.region.title %}El lore de {{ name }}{% endblocktranslate %}"><span aria-hidden="true">📜</span> {% translate "Lore" %}</a>
+        </summary>
+        {% include "partials/world_countries.html" with countries=r.countries loose=r.loose loose_here=r.loose_here region=r.region %}
+    </details>
+    {% else %}
+    {% include "partials/world_countries.html" with countries=r.countries loose=r.loose loose_here=r.loose_here region=None %}
+    {% endif %}
+    {% endfor %}
+</div>

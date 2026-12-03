@@ -101,3 +101,10 @@ def first_paragraph(text):
 def field_named(form, name):
     """`form[name]`, or None if the form has no such field (the editor hides some for NPCs)."""
     return form[name] if name in form.fields else None
+
+
+@register.filter
+def fx_capas(key):
+    """The GIF layers of a state or flash of the library (fx.py): [{"src", "blend"}], bottom first."""
+    from .. import fx
+    return fx.layers(key or "")

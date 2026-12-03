@@ -27,10 +27,11 @@
         </div>
     </div>
 
-    <div class="fila">
+    {# Two columns; on a phone or a narrow tablet one, in the order that matters there (mesa.css «Inicio»). #}
+    <div class="fila inicio-columnas">
         <div class="principal pila">
             {% if last_session %}
-            <article class="tarjeta">
+            <article class="tarjeta inicio-ultimo">
                 <span class="rotulo">{% translate "Lo último" %} · {% translate "Sesión" %} {{ last_session.number }}{% if last_session.played_on %} · {{ last_session.played_on|date:"j M Y" }}{% endif %}</span>
                 <h2>{{ last_session.title }}</h2>
                 <div class="cronica">{% wiki last_session.body|first_paragraph %}</div>
@@ -38,7 +39,7 @@
             </article>
             {% endif %}
 
-            <article class="tarjeta">
+            <article class="tarjeta inicio-escribir">
                 <h2 class="rotulo">{% translate "Te toca escribir" %}</h2>
                 {% for scene, last in awaiting %}
                 <a class="escena-item" href="{% url 'diary_scene' campaign.pk scene.pk %}">
@@ -50,7 +51,7 @@
                 {% endfor %}
             </article>
 
-            <article class="tarjeta">
+            <article class="tarjeta inicio-sucesos">
                 <h2 class="rotulo">{% translate "Últimos sucesos" %}</h2>
                 <ul class="lista-limpia">
                     {% for event in events %}
@@ -62,7 +63,7 @@
             </article>
 
             {% if md %}
-            <article class="tarjeta">
+            <article class="tarjeta inicio-mapa">
                 <h2 class="rotulo">{% translate "El mapa" %} · {{ md.map.name }}</h2>
                 {% include "partials/map_canvas.html" with link_pins=True %}
                 <div class="fila-s" style="justify-content:space-between">
@@ -75,16 +76,16 @@
 
         <aside class="lateral pila">
             {% if encounter %}
-            <div class="destacado">
+            <div class="destacado inicio-combate">
                 <span class="rotulo" style="color:var(--accent-soft-text)">{% translate "Combate en marcha" %}</span>
                 <b>{% translate "Ronda" %} {{ encounter.round }}{% if actor %} · {% translate "turno de" %} {{ actor.display_name }}{% endif %}</b>
                 <a class="btn btn-principal" href="{% url 'turns' campaign.pk %}">{% translate "Ir a los turnos" %}</a>
             </div>
             {% endif %}
             {% if campaign.notice %}
-            <div class="aviso"><span class="rotulo">{% translate "Aviso del máster" %}</span><span>{{ campaign.notice }}</span></div>
+            <div class="aviso inicio-aviso"><span class="rotulo">{% translate "Aviso del máster" %}</span><span>{{ campaign.notice }}</span></div>
             {% endif %}
-            <div class="tarjeta compacta">
+            <div class="tarjeta compacta inicio-grupo">
                 <h2 class="rotulo">{% translate "El grupo" %}</h2>
                 {% for member in party %}
                 <a class="miembro" href="{% url 'sheet' campaign.pk member.pk %}">

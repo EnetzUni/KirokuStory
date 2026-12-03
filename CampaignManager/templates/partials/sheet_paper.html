@@ -12,9 +12,10 @@ The affinities are empty boxes; skills and saves show the ability modifier.
         <p class="hoja-campana">{{ campaign.name }}</p>
         <div class="hoja-identidad">
         {# The portrait, as in the web view (the paper sheet did not show it). #}
-        <span class="avatar grande hoja-retrato" style="background:{{ character|avatar_color }}">{% if character.portrait %}<img src="{{ character.portrait }}" referrerpolicy="no-referrer" style="{{ character.portrait|encuadre }}" alt="{% blocktranslate with name=character.name %}Retrato de {{ name }}{% endblocktranslate %}">{% else %}{{ character.name|initial }}{% endif %}</span>
+        {% if character.portrait %}<button type="button" class="avatar grande hoja-retrato ver-imagen" style="background:{{ character|avatar_color }}" data-ver-imagen="{{ character.portrait }}" data-pie="{{ character.name }}" title="{% translate 'Ver la imagen entera' %}"><img src="{{ character.portrait }}" referrerpolicy="no-referrer" style="{{ character.portrait|encuadre }}" alt="{% blocktranslate with name=character.name %}Retrato de {{ name }}{% endblocktranslate %}"></button>
+        {% else %}<span class="avatar grande hoja-retrato" style="background:{{ character|avatar_color }}">{{ character.name|initial }}</span>{% endif %}
         <div class="hoja-campos">
-            <div class="hoja-campo"><b>{{ character.name }}</b><span class="hoja-rotulo">{% translate "Nombre" %}</span></div>
+            <div class="hoja-campo"><b>{{ character.name }}{% if character.subtitle %}<span class="subtitulo-ficha">{{ character.subtitle }}</span>{% endif %}</b><span class="hoja-rotulo">{% translate "Nombre" %}</span></div>
             <div class="hoja-campo"><b>{{ character.char_class.name }}{% if character.subclass %} ({{ character.subclass.name }}){% endif %} · {{ character.race.name }}{% if character.subrace %} ({{ character.subrace.name }}){% endif %}</b><span class="hoja-rotulo">{% translate "Clase y especie" %}</span></div>
             <div class="hoja-campo"><b><span data-valor="xp">{{ character.xp }}</span> XP · {% translate "nivel" %} {{ level }}{% if character.can_level_up and can_edit %} <a class="hoja-subir" href="{% url 'level_up' campaign.pk character.pk %}">↑ {% translate "Subir de nivel" %}</a>{% endif %}</b><span class="hoja-rotulo">{% translate "XP y nivel" %}</span></div>
             {% if world_pages %}<div class="hoja-campo"><b>{% for p in world_pages %}<a href="{% url 'world_page' campaign.pk p.slug %}">{{ p.title }}</a>{% if not forloop.last %} · {% endif %}{% endfor %}</b><span class="hoja-rotulo">{% translate "En el mundo" %}</span></div>{% endif %}
@@ -175,16 +176,16 @@ The affinities are empty boxes; skills and saves show the ability modifier.
                     <thead><tr><th scope="col">{% translate "Nombre" %}</th><th scope="col">{% translate "Golpe" %}</th><th scope="col">{% translate "Daño" %}</th><th scope="col">{% translate "Extra" %}</th><th scope="col">{% translate "Armadura" %}</th><th scope="col">{% translate "Alcance" %}</th><th scope="col">{% translate "Área" %}</th><th scope="col">{% translate "Cool" %}</th></tr></thead>
                     <tbody>
                         {% for row in paper_attacks %}
-                        <tr><td><b>{{ row.label }}</b></td>
-                            <td>{% if row.weapon.to_hit is None %}?{% else %}{{ row.weapon.to_hit|signed }}{% endif %}</td>
-                            <td>{{ row.attack.damage }}</td>
-                            <td>{% if row.attack.attack.extra %}{{ row.attack.attack.extra|signed }}{% endif %}</td>
-                            <td>{{ row.attack.armor|join:", " }}</td>
-                            <td>{% if row.attack.attack.range is not None %}{{ row.attack.attack.range }} m{% endif %}</td>
-                            <td>{% if row.attack.attack.area %}{{ row.attack.attack.area }} m{% endif %}</td>
-                            <td>{% if row.attack.attack.cooldown %}{{ row.attack.attack.cooldown }}{% endif %}</td></tr>
+                        <tr><td class="hoja-celda-nombre"><b>{{ row.label }}</b></td>
+                            <td data-label="{% translate 'Golpe' %}">{% if row.weapon.to_hit is None %}?{% else %}{{ row.weapon.to_hit|signed }}{% endif %}</td>
+                            <td data-label="{% translate 'Daño' %}">{{ row.attack.damage }}</td>
+                            <td data-label="{% translate 'Extra' %}">{% if row.attack.attack.extra %}{{ row.attack.attack.extra|signed }}{% endif %}</td>
+                            <td data-label="{% translate 'Armadura' %}">{{ row.attack.armor|join:", " }}</td>
+                            <td data-label="{% translate 'Alcance' %}">{% if row.attack.attack.range is not None %}{{ row.attack.attack.range }} m{% endif %}</td>
+                            <td data-label="{% translate 'Área' %}">{% if row.attack.attack.area %}{{ row.attack.attack.area }} m{% endif %}</td>
+                            <td data-label="{% translate 'Cool' %}">{% if row.attack.attack.cooldown %}{{ row.attack.attack.cooldown }}{% endif %}</td></tr>
                         {% endfor %}
-                        {% for w in paper_weapons_without_attacks %}<tr><td><b>{{ w.item.name }}</b></td><td>{% if w.to_hit is None %}?{% else %}{{ w.to_hit|signed }}{% endif %}</td><td colspan="6"></td></tr>{% endfor %}
+                        {% for w in paper_weapons_without_attacks %}<tr><td class="hoja-celda-nombre"><b>{{ w.item.name }}</b></td><td data-label="{% translate 'Golpe' %}">{% if w.to_hit is None %}?{% else %}{{ w.to_hit|signed }}{% endif %}</td><td colspan="6"></td></tr>{% endfor %}
                         {% if not paper_attacks and not paper_weapons_without_attacks %}<tr><td colspan="8" class="hoja-vacio">{% translate "Sin armas equipadas. Equípalas en el inventario." %}</td></tr>{% endif %}
                     </tbody>
                 </table>
@@ -219,17 +220,17 @@ The affinities are empty boxes; skills and saves show the ability modifier.
                     <tbody>
                         {% for a in paper_abilities %}
                         <tr>
-                            <td>{% if a.ability.description %}<details id="hoja-hab-{{ a.pk }}"><summary><b>{{ a.ability.name }}</b></summary><p class="pequeno">{{ a.ability.description }}</p></details>{% else %}<b>{{ a.ability.name }}</b>{% endif %}</td>
-                            <td>{% if a.has_uses %}<span data-valor="usos-{{ a.pk }}">{{ a.uses_left }}</span>/{{ a.max_uses }}{% endif %}</td>
-                            <td>{% if a.has_cooldown %}{% if a.cooldown_left %}{% blocktranslate count n=a.cooldown_left %}{{ n }} ronda{% plural %}{{ n }} rondas{% endblocktranslate %}{% else %}{% translate "lista" %}{% endif %}{% endif %}</td>
-                            <td>{% if a.tracked %}
+                            <td class="hoja-celda-nombre">{% if a.ability.description %}<details id="hoja-hab-{{ a.pk }}"><summary><b>{{ a.ability.name }}</b></summary><p class="pequeno">{{ a.ability.description }}</p></details>{% else %}<b>{{ a.ability.name }}</b>{% endif %}</td>
+                            <td data-label="{% translate 'Usos' %}">{% if a.has_uses %}<span data-valor="usos-{{ a.pk }}">{{ a.uses_left }}</span>/{{ a.max_uses }}{% endif %}</td>
+                            <td data-label="{% translate 'Cool' %}">{% if a.has_cooldown %}{% if a.cooldown_left %}{% blocktranslate count n=a.cooldown_left %}{{ n }} ronda{% plural %}{{ n }} rondas{% endblocktranslate %}{% else %}{% translate "lista" %}{% endif %}{% endif %}</td>
+                            <td class="hoja-celda-accion">{% if a.tracked %}
                                 <form method="post" action="{{ act }}" data-ajax data-target="#ficha">{% include "partials/sheet_hidden.html" %}<input type="hidden" name="valor" value="{{ a.pk }}">
                                     <fieldset class="hoja-fs"{% if not can_edit %} disabled{% endif %}><button class="btn" name="accion" value="usar_habilidad"{% if not a.ready %} disabled{% endif %}>{% translate "Usar" %}</button></fieldset>
                                 </form>{% endif %}</td>
                         </tr>
                         {% endfor %}
                         {% for ability in paper_granted %}
-                        <tr><td>{% if ability.description %}<details id="hoja-rasgo-{{ ability.pk }}"><summary><b>{{ ability.name }}</b></summary><p class="pequeno">{{ ability.description }}</p></details>{% else %}<b>{{ ability.name }}</b>{% endif %}</td><td></td><td></td><td></td></tr>
+                        <tr><td class="hoja-celda-nombre">{% if ability.description %}<details id="hoja-rasgo-{{ ability.pk }}"><summary><b>{{ ability.name }}</b></summary><p class="pequeno">{{ ability.description }}</p></details>{% else %}<b>{{ ability.name }}</b>{% endif %}</td><td></td><td></td><td></td></tr>
                         {% endfor %}
                         {% if not paper_abilities and not paper_granted %}<tr><td colspan="4" class="hoja-vacio">{% translate "Sin habilidades." %}</td></tr>{% endif %}
                     </tbody>
@@ -280,10 +281,10 @@ The affinities are empty boxes; skills and saves show the ability modifier.
                     <tr class="hoja-grupo"><th scope="rowgroup" colspan="4">{% translate group.label %}</th></tr>
                     {% for a in group.addons %}
                     <tr>
-                        <td class="anadido-coste">{{ a.cost_text }}</td>
-                        <td><b>{{ a.name }}</b></td>
-                        <td>{{ a.effect }}</td>
-                        <td>
+                        <td class="anadido-coste" data-label="{% translate 'Coste' %}">{{ a.cost_text }}</td>
+                        <td class="hoja-celda-nombre"><b>{{ a.name }}</b></td>
+                        <td class="hoja-celda-larga" data-label="{% translate 'Efecto' %}">{{ a.effect }}</td>
+                        <td class="hoja-celda-accion">
                             <form method="post" action="{{ act }}" data-ajax data-target="#ficha">{% include "partials/sheet_hidden.html" %}<input type="hidden" name="anadido" value="{{ a.pk }}">
                                 <fieldset class="hoja-fs hoja-fila-ctl"{% if not can_edit %} disabled{% endif %}>
                                     {% if a.max_cost %}
@@ -311,15 +312,15 @@ The affinities are empty boxes; skills and saves show the ability modifier.
                 <tbody>
                     {% for s in paper_spells %}
                     <tr>
-                        <td>{% if s.spell.level == 0 %}{% translate "Truco" %}{% else %}{{ s.spell.level }}{% endif %}</td>
-                        <td>{% if s.spell.description %}<details id="hoja-conjuro-{{ s.spell.pk }}"><summary><b>{{ s.spell.name }}</b></summary><p class="pequeno" style="white-space:pre-line">{{ s.spell.description }}</p></details>{% else %}<b>{{ s.spell.name }}</b>{% endif %}</td>
-                        <td>{{ s.spell.casting_time }}</td>
-                        <td>{{ s.spell.duration }}</td>
-                        <td>{{ s.components }}</td>
-                        <td>{{ s.damage }}</td>
-                        <td>{{ s.range }}</td>
-                        <td>{% if s.area %}{{ s.area }} m{% endif %}</td>
-                        <td>{% if s.castable %}
+                        <td data-label="{% translate 'Nivel' %}">{% if s.spell.level == 0 %}{% translate "Truco" %}{% else %}{{ s.spell.level }}{% endif %}</td>
+                        <td class="hoja-celda-nombre">{% if s.spell.description %}<details id="hoja-conjuro-{{ s.spell.pk }}"><summary><b>{{ s.spell.name }}</b></summary><p class="pequeno" style="white-space:pre-line">{{ s.spell.description }}</p></details>{% else %}<b>{{ s.spell.name }}</b>{% endif %}</td>
+                        <td data-label="{% translate 'Tiempo' %}">{{ s.spell.casting_time }}</td>
+                        <td data-label="{% translate 'Duración' %}">{{ s.spell.duration }}</td>
+                        <td data-label="{% translate 'Comp.' %}">{{ s.components }}</td>
+                        <td data-label="{% translate 'Daño' %}">{{ s.damage }}</td>
+                        <td data-label="{% translate 'Alcance' %}">{{ s.range }}</td>
+                        <td data-label="{% translate 'Área' %}">{% if s.area %}{{ s.area }} m{% endif %}</td>
+                        <td class="hoja-celda-accion">{% if s.castable %}
                             <form method="post" action="{{ act }}" data-ajax data-target="#ficha" class="hoja-fila-ctl">{% include "partials/sheet_hidden.html" %}<input type="hidden" name="conjuro" value="{{ s.spell.pk }}">
                                 <fieldset class="hoja-fs hoja-fila-ctl"{% if not can_edit %} disabled{% endif %}>
                                     {% if s.slots %}
@@ -341,4 +342,5 @@ The affinities are empty boxes; skills and saves show the ability modifier.
     {% endif %}
 </section>
 {% endif %}
+{% url 'sheet_action' campaign.pk character.pk as act %}<div class="hoja-galeria">{% include "partials/sheet_gallery.html" %}</div>
 </div>

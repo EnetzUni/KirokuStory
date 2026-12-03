@@ -353,7 +353,10 @@
   "fields": {
    "name": "Quemado",
    "description": "Al inicio de cada activación recibe 1d6 de fuego que ignora AP. No se acumula. Se apaga gastando 1 acción, rodando por el suelo o con agua.",
-   "duration": ""
+   "duration": "",
+   "gif": "quemado",
+   "tick_dice": "1d6",
+   "tick_ignores_ap": true
   }
  },
  {
@@ -362,7 +365,10 @@
   "fields": {
    "name": "Sangrando",
    "description": "Pierde los PV del Sangrado al inicio de cada fase de su bando (una vez por ronda) hasta recibir curación o tratar la herida.",
-   "duration": "Hasta curar la herida (máx. 5 rondas)"
+   "duration": "Hasta curar la herida (máx. 5 rondas)",
+   "gif": "sangrado",
+   "tick_dice": "1",
+   "tick_ignores_ap": true
   }
  },
  {

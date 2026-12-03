@@ -23,7 +23,9 @@
                     <span class="fila-s" style="gap:6px"><span class="atenuado">{{ group.count }}</span>
                         <a class="ver-todo" href="{% url 'world' campaign.pk %}?cat={{ group.key }}" title="{% translate 'Ver todas como fichas' %}" aria-label="{% blocktranslate with label=group.label %}Ver {{ label }} como fichas{% endblocktranslate %}">↗</a></span>
                 </summary>
-                {% if group.nodes is not None %}
+                {% if group.regions %}
+                {% include "partials/world_regions.html" with regions=group.regions key=group.key %}
+                {% elif group.nodes is not None %}
                 {% include "partials/world_tree.html" with nodes=group.nodes key=group.key %}
                 {% else %}
                 <ul class="lista-limpia" style="gap:0">

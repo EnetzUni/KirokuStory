@@ -28,11 +28,13 @@ from .forms import (
     IdentityStepForm, LevelUpForm, RaceStepForm, ScoresStepForm, UniqueSkillForm, UniqueSkillStepForm,
 )
 from .models import (
-    Ability, ActiveEffect, Armor, ArmorDamage, ArmorType, Character, CharacterAbility, CharacterClass, ClassAbility, ClassAddon,
+    Ability, ActiveEffect, Armor, ArmorDamage, ArmorType, Character, CharacterAbility, CharacterClass, CharacterImage,
+    ClassAbility, ClassAddon,
     Effect, Inventory,
     Item, Page, Race, RaceAbility, Spell, SubclassAbility, Subrace, SubraceAbility, UniqueSkill, User, Weapon,
     unique_ability_conflicts,
 )
+from .silueta import silhouette_of
 from .permissions import (
     CampaignMemberMixin, campaign_member, can_change_piece, can_edit_character, character_in_campaign,
     character_in_use_elsewhere, master_only, npc_templates_for,
@@ -228,6 +230,8 @@ def character_settings(request, campaign, pk):
         if value != character.hidden:
             character.hidden = value
             fields.append("hidden")
+            if value:  # its silhouette, ready for when it shows up in a fight (silueta.py)
+                silhouette_of(character)
             said.append(f"{name} queda oculto a los jugadores." if value else f"Los jugadores ya ven a {name}.")
     if "unico" in post and character.is_npc:
         value = post.get("unico") == "1"
@@ -563,6 +567,10 @@ def sheet_context(request, campaign, character):
         "upgradable": is_master and character.named,
         "granted": granted,
         "history": history.select_related("session").order_by("session__number", "id"),
+        # Its gallery: the portraits it can wear (the one it wears first) and the pictures of its story.
+        "gallery_portraits": gallery_portraits(character),
+        "gallery_story": list(character.images.filter(kind=CharacterImage.Kind.HISTORIA)),
+        "portrait_base": _base(character.portrait),
         # «En el mundo»: the pages of this sheet the reader can see (its own page, its faction, its place).
         "world_pages": list(Page.objects.visible_for(user, campaign).filter(sheets=character).order_by("category", "title")),
         "my_turn": bool(actor and actor.on_sheet and actor.character_id == character.pk), "encounter": encounter,
@@ -1030,8 +1038,13 @@ def _apply(request, character, action, arg):
         row.remaining_turns += 1 if action == "estado_mas" else -1
         row.save(update_fields=["remaining_turns"])
         return ""
+    if action == "subtitulo":
+        character.subtitle = " ".join(post.get("subtitulo", "").split())[:SUBTITLE_MAX]
+        return "Subtítulo guardado." if character.subtitle else "Sin subtítulo."
     if action == "notas":
         character.notes = post.get("notas", "")[:5000]
+        if "subtitulo" in post:  # the short line under its picture in «Personajes»
+            character.subtitle = " ".join(post.get("subtitulo", "").split())[:SUBTITLE_MAX]
         # A long backstory fits (Thalion's is over 5,000 characters); the notes stay shorter.
         character.background = post.get("trasfondo", character.background)[:BACKGROUND_MAX]
         return "Notas guardadas."
@@ -1051,6 +1064,8 @@ def sheet_action(request, campaign, pk):
     arg = int(arg) if arg.isdigit() else None
     if action == "retrato":
         return _portrait(request, campaign, character)
+    if action.startswith("galeria"):
+        return _gallery(request, campaign, character, action, arg)
     try:
         with transaction.atomic():
             character = Character.objects.select_for_update().get(pk=character.pk)
@@ -1068,9 +1083,84 @@ def _portrait(request, campaign, character):
         url = ImagenURLFormField(required=False).clean(request.POST.get("retrato", ""))
     except ValidationError:
         return _sheet_response(request, campaign, character, "Sube una imagen o pega su enlace (https://…).", error=True)
+    keep_in_gallery(character)  # the one it wore stays among its portraits, with its framing
     character.portrait = url
     character.save(update_fields=["portrait"])
+    keep_in_gallery(character)  # and so does the new one (or the same one, framed again)
     return _sheet_response(request, campaign, character, "Retrato cambiado." if url else "Retrato quitado.")
+
+
+# ---- A character's pictures: several portraits (it wears one) and pictures of its story ----
+SUBTITLE_MAX = 120
+MAX_PICTURES = 30
+
+
+def _base(url):
+    """An image's address without its framing (#encuadre=…): the same picture, framed in any way."""
+    return (url or "").split("#", 1)[0]
+
+
+def keep_in_gallery(character):
+    """The portrait it wears is one of its portraits: its row in the gallery keeps the same framing it wears (a new one
+    if it was not there). So every portrait keeps its framing, worn or not."""
+    if not character.portrait:
+        return
+    rows = list(character.images.filter(kind=CharacterImage.Kind.RETRATO))
+    row = next((r for r in rows if _base(r.url) == _base(character.portrait)), None)
+    if row is None:
+        CharacterImage.objects.create(character=character, url=character.portrait, kind=CharacterImage.Kind.RETRATO,
+                                      order=max((r.order for r in rows), default=-1) + 1)
+    elif row.url != character.portrait:
+        row.url = character.portrait
+        row.save(update_fields=["url"])
+
+
+def gallery_portraits(character):
+    """Its portraits, the one it wears first (marked `worn`); the one it wears is always among them."""
+    base = _base(character.portrait)
+    rows = list(character.images.filter(kind=CharacterImage.Kind.RETRATO))
+    if character.portrait and not any(_base(r.url) == base for r in rows):
+        rows.append(CharacterImage(character=character, url=character.portrait, kind=CharacterImage.Kind.RETRATO, order=-1))
+    for row in rows:
+        row.worn = bool(base) and _base(row.url) == base
+    return sorted(rows, key=lambda r: (not r.worn, r.order, r.pk or 0))
+
+
+def _gallery(request, campaign, character, action, arg):
+    """The gallery of the sheet: «galeria_retrato» adds a portrait (not worn yet), «galeria_historia» a picture of its
+    story with its caption; «galeria_usar:id» wears one of its portraits (the one it wore stays, framed as it was) and
+    «galeria_quitar:id» takes a picture away (not the portrait it wears)."""
+    kinds = {"galeria_retrato": CharacterImage.Kind.RETRATO, "galeria_historia": CharacterImage.Kind.HISTORIA}
+    if action in kinds:
+        try:
+            url = ImagenURLFormField(required=True).clean(request.POST.get("imagen", ""))
+        except ValidationError:
+            return _sheet_response(request, campaign, character, "Sube una imagen o pega su enlace (https://…).", error=True)
+        if character.images.count() >= MAX_PICTURES:
+            return _sheet_response(request, campaign, character, f"Como mucho {MAX_PICTURES} imágenes.", error=True)
+        keep_in_gallery(character)
+        rows = character.images.filter(kind=kinds[action])
+        if any(_base(r.url) == _base(url) for r in rows):
+            return _sheet_response(request, campaign, character, "Esa imagen ya está en su galería.", error=True)
+        CharacterImage.objects.create(character=character, url=url, kind=kinds[action],
+                                      caption=" ".join(request.POST.get("pie", "").split())[:200],
+                                      order=max((r.order for r in rows), default=-1) + 1)
+        return _sheet_response(request, campaign, character, "Imagen añadida a su galería.")
+    row = get_object_or_404(CharacterImage, pk=arg, character=character)
+    if action == "galeria_usar":
+        if row.kind != CharacterImage.Kind.RETRATO:
+            raise Http404("Solo se lleva un retrato.")
+        keep_in_gallery(character)
+        character.portrait = row.url
+        character.save(update_fields=["portrait"])
+        return _sheet_response(request, campaign, character, "Lleva otro retrato.")
+    if action == "galeria_quitar":
+        if row.kind == CharacterImage.Kind.RETRATO and _base(row.url) == _base(character.portrait):
+            return _sheet_response(request, campaign, character, "Es el retrato que lleva: ponle otro antes de quitarlo.",
+                                   error=True)
+        row.delete()
+        return _sheet_response(request, campaign, character, "Imagen quitada de su galería.")
+    raise Http404("Acción desconocida.")
 
 
 # ---------------------------------------------------------------------------

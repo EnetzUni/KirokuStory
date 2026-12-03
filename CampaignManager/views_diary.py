@@ -24,6 +24,7 @@ from .models import (
 )
 from .campaign_models import BOARD_CENTRE_X, BOARD_CENTRE_Y, BOARD_HEIGHT, BOARD_WIDTH, CARD_HEIGHT, CARD_WIDTH
 from .permissions import CampaignMemberMixin, MasterRequiredMixin, campaign_member, master_only
+from .factions import by_faction, campaign_factions
 from .services import scenes_awaiting
 from .wiki import WikiResolver
 
@@ -485,12 +486,35 @@ def roll_dice(text):
 
 
 def post_options(campaign, scene, user, is_master):
-    """Who the reader can write as: their characters in the scene, or (masters)
-    the narrator and the campaign's NPCs."""
+    """Who the reader can write as: a master, the narrator, the party and every NPC of the campaign; a player, any of
+    their characters in the campaign, as long as one of them is in the scene."""
     if is_master:
-        npcs = Character.objects.filter(campaigns=campaign, is_npc=True).order_by("name")
-        return [("narrador", "Narrador")] + [(str(c.pk), c.name) for c in npcs]
-    return [(str(c.pk), c.name) for c in scene.participants.all() if c.player_id == user.pk]
+        party = list(campaign.party.order_by("name"))
+        taken = {c.pk for c in party}
+        npcs = [c for c in Character.objects.filter(campaigns=campaign, is_npc=True).order_by("name") if c.pk not in taken]
+        return [("narrador", "Narrador")] + [(str(c.pk), c.name) for c in party + npcs]
+    if not scene.participants.filter(player=user).exists():
+        return []
+    mine = Character.objects.filter(campaigns=campaign, player=user, status=Character.Status.APROBADO).order_by("name")
+    return [(str(c.pk), c.name) for c in mine]
+
+
+def speaker_groups(campaign, options):
+    """The picker beside the message box, in sections that fold: the party first, then the NPCs by faction (game rule 29),
+    as «Personajes» has them. The narrator, when there is one, goes on top."""
+    ids = [int(value) for value, _ in options if value != "narrador"]
+    characters = {c.pk: c for c in Character.objects.filter(pk__in=ids).select_related("faction")}
+    party_ids = set(campaign.party.filter(pk__in=ids).values_list("pk", flat=True))
+    party = [characters[i] for i in ids if i in party_ids]
+    others = [characters[i] for i in ids if i in characters and i not in party_ids]
+    groups = []
+    if any(value == "narrador" for value, _ in options):
+        groups.append({"key": "narrador", "title": gettext_noop("Narración"), "rows": [None]})
+    if party:
+        groups.append({"key": "grupo", "title": gettext_noop("El grupo"), "rows": party})
+    groups += [{"key": g["key"], "title": g["title"], "page": g["page"], "rows": g["rows"]}
+               for g in by_faction(others, campaign_factions(campaign))]
+    return groups
 
 
 def post_card(post, masters):
@@ -501,14 +525,29 @@ def post_card(post, masters):
         sub = f"PNJ · {who}" if character.is_npc else who
         kind = "pnj" if character.is_npc else "pj"
     else:
-        name, kind = "Narrador", "narrador"
+        name, kind, character = "Narrador", "narrador", None
         sub = f"{post.author.get_short_name() if post.author else ''} · máster"
     whisper = ""
     if post.whisper_to_id:
         to_masters = post.author_id not in masters and post.whisper_to_id == post.as_character_id
         whisper = "SUSURRO AL MÁSTER" if to_masters else f"SUSURRO PARA {post.whisper_to.name.upper()}"
     return {"post": post, "name": name, "sub": sub, "kind": kind, "whisper": whisper,
+            "portrait": character.portrait if character is not None else "",
             "color_key": post.as_character if post.as_character_id else post.author}
+
+
+# Messages of the same speaker (and the same author, and whispered or not alike) written within this many minutes of
+# the one before go together, as in Discord: one picture and one name for all of them.
+GROUP_MINUTES = 7
+
+
+def group_posts(cards):
+    for previous, card in zip([None] + cards, cards):
+        card["continues"] = previous is not None and (
+            previous["post"].as_character_id == card["post"].as_character_id
+            and previous["post"].author_id == card["post"].author_id and previous["whisper"] == card["whisper"]
+            and (card["post"].created_at - previous["post"].created_at).total_seconds() < GROUP_MINUTES * 60)
+    return cards
 
 
 def scenes_context(request, campaign, is_master, scene=None):
@@ -523,10 +562,12 @@ def scenes_context(request, campaign, is_master, scene=None):
         scene = scenes[0]
     awaiting = {s.pk for s, _ in scenes_awaiting(user, campaign, is_master)}
     visible_posts = Post.objects.visible_for(user, campaign)
-    counts = {}
-    for row in visible_posts.filter(scene__in=scenes).values_list("scene_id", flat=True):
-        counts[row] = counts.get(row, 0) + 1
-    context = {"scenes": [{"scene": s, "turn": s.pk in awaiting, "count": counts.get(s.pk, 0)} for s in scenes],
+    counts, last = {}, {}
+    for post in visible_posts.filter(scene__in=scenes).select_related("as_character").order_by("created_at", "id"):
+        counts[post.scene_id] = counts.get(post.scene_id, 0) + 1
+        last[post.scene_id] = post  # the last one each scene, for its preview in the list
+    context = {"scenes": [{"scene": s, "turn": s.pk in awaiting, "count": counts.get(s.pk, 0), "last": last.get(s.pk)}
+                          for s in scenes],
                "scene": scene, "party": party, "pc_filter": pc_filter or ""}
     if scene is None:
         return context
@@ -534,10 +575,17 @@ def scenes_context(request, campaign, is_master, scene=None):
     posts = visible_posts.filter(scene=scene).select_related("author", "as_character", "whisper_to")
     options = post_options(campaign, scene, user, is_master)
     targets = scene.participants.filter(is_npc=False, player__isnull=False)
+    # Who the box writes as at first: whoever the reader last wrote as in this scene, else the first they can.
+    values = [value for value, _ in options]
+    mine = posts.filter(author=user).order_by("-created_at", "-id").first()
+    chosen = ("narrador" if mine.as_character_id is None else str(mine.as_character_id)) if mine else ""
+    chosen = chosen if chosen in values else (values[0] if values else "")
+    speaker = None if chosen in ("", "narrador") else Character.objects.filter(pk=int(chosen)).first()
     context.update(
-        posts=[post_card(p, masters) for p in posts],
+        posts=group_posts([post_card(p, masters) for p in posts]),
         can_post=scene.is_open and bool(options) and (is_master or any(o[0] != "narrador" for o in options)),
         post_form=PostForm(options=options, whisper_targets=targets, is_master=is_master),
+        speaker_groups=speaker_groups(campaign, options), speaker_value=chosen, speaker=speaker,
     )
     return context
 

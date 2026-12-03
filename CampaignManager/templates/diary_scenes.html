@@ -21,6 +21,7 @@
             <span class="foro-texto">
                 <b class="foro-titulo">{{ item.scene.title }}</b>
                 <span class="foro-desc">{% if item.scene.location %}<b>{{ item.scene.location.title }}:</b> {% endif %}{% for c in item.scene.participants.all %}{{ c.name }}{% if not forloop.last %}, {% endif %}{% empty %}{% translate "Sin participantes" %}{% endfor %}</span>
+                {% if item.last %}<span class="foro-ultimo"><b>{% if item.last.as_character %}{{ item.last.as_character.name }}{% else %}{% translate "Narrador" %}{% endif %}:</b> {{ item.last.text|default:item.last.roll|truncatechars:90 }}</span>{% endif %}
                 <span class="foro-meta">
                     {% if item.turn %}<span class="pastilla p-acento">{% translate "TE TOCA" %}</span>{% endif %}
                     <span class="pastilla{% if item.scene.is_open %} p-verde{% endif %}">{% if item.scene.is_open %}{% translate "Abierta" %}{% else %}{% translate "Cerrada" %}{% endif %}</span>
@@ -33,7 +34,7 @@
     </nav>
     <div class="foro-panel">
         <a class="btn btn-texto foro-volver" href="{% url 'diary_scenes' campaign.pk %}{% if pc_filter %}?pj={{ pc_filter }}{% endif %}" data-foro-volver>← {% translate "Volver a la lista" %}</a>
-        {% if scene %}<div class="tarjeta">{% include "partials/scene_thread.html" %}</div>{% else %}<p class="atenuado">{% translate "Elige una escena de la lista." %}</p>{% endif %}
+        {% if scene %}<div class="tarjeta chat-marco">{% include "partials/scene_thread.html" %}</div>{% else %}<p class="atenuado">{% translate "Elige una escena de la lista." %}</p>{% endif %}
     </div>
 </div>
 {% endif %}

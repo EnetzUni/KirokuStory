@@ -19,7 +19,7 @@
     <div class="cabecera-inner">
         <a class="marca" href="{% url 'start' %}">
             <img src="{% asset 'img/logo-small.png' %}" alt="" width="36" height="36">
-            <span>Kiroku Story</span>
+            <span class="marca-texto"><span>Kiroku Story</span>{% if nav_campaign %}<small class="marca-campana">{{ nav_campaign.name }}</small>{% endif %}</span>
         </a>
 
         {% if user.is_authenticated and nav_campaigns %}
@@ -38,7 +38,6 @@
         {% endif %}
 
         {% if nav_items %}
-        <button type="button" class="boton-menu" aria-controls="nav-secciones" aria-expanded="false">{% translate "Menú" %}{% if nav_waiting %} <span class="insignia">{{ nav_waiting }}</span>{% endif %}</button>
         <nav id="nav-secciones" class="nav" aria-label="{% translate 'Secciones de la campaña' %}">
             {% for item in nav_items %}
             <a href="{{ item.url }}" {% if item.current %}aria-current="page"{% endif %}>{{ item.label }}{% if item.badge %} <span class="insignia">{{ item.badge }}</span>{% endif %}</a>
@@ -57,9 +56,13 @@
                 <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit">{% translate "Cerrar sesión" %}</button></form>
             </div>
         </details>
+        {# On phones and tablets all of the above is in one menu. #}
+        {% include "partials/menu_movil.html" %}
         {% endif %}
     </div>
 </header>
+<div class="menu-velo" data-menu-velo hidden></div>
+{% if nav_states %}{% include "partials/my_states.html" with states=nav_states %}{% endif %}
 
 <main id="principal" class="contenido">
     {% if messages %}

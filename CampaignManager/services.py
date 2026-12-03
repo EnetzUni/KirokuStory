@@ -49,16 +49,22 @@ def end_round(encounter):
     encounter.combatants.update(acted=False, free_actions_used=0)
 
 
-def add_condition(effect, rounds, character=None, combatant=None):
-    """Put a state on a character (or on an enemy without a sheet) for some rounds. A state it already
-    suffers is not doubled: it lasts the longer of the two."""
+def add_condition(effect, rounds, character=None, combatant=None, value=None):
+    """Put a state on a character (or on an enemy without a sheet) for some rounds, with an intensity if it has one
+    (Sangrado 3). A state it already suffers is not doubled: it lasts the longer of the two, and keeps the stronger."""
     owner = {"character": character} if character is not None else {"combatant": combatant}
     row = ActiveEffect.objects.filter(effect=effect, **owner).first()
     if row is None:
-        return ActiveEffect.objects.create(effect=effect, remaining_turns=rounds, **owner)
+        return ActiveEffect.objects.create(effect=effect, remaining_turns=rounds, value=value, **owner)
+    fields = []
     if rounds > row.remaining_turns:
         row.remaining_turns = rounds
-        row.save(update_fields=["remaining_turns"])
+        fields.append("remaining_turns")
+    if value and (row.value or 0) < value:
+        row.value = value
+        fields.append("value")
+    if fields:
+        row.save(update_fields=fields)
     return row
 
 

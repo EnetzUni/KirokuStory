@@ -88,6 +88,29 @@ def tree(pages, category, current=None):
     return nodes
 
 
+def place_regions(nodes):
+    """The places of the world menu, Discord-like: in supergroups. A top place that holds several places with places of
+    their own is a region (Alforge): its places with places inside are its countries (Hespern, Sokoku…), each a foldable
+    supergroup with its lore (its own page) at hand, and the rest go together under «Otros lugares». A top place with
+    places inside and no region above is a country of its own; the places left alone go at the end."""
+    sections, loose = [], []
+    for node in nodes:
+        if "header" in node or not node["children"]:
+            loose.append(node)
+            continue
+        countries = [child for child in node["children"] if child["children"]]
+        if len(countries) >= 2:
+            sections.append({"region": node["page"], "here": node["here"], "count": node["count"],
+                             "countries": countries, "loose": [c for c in node["children"] if not c["children"]],
+                             "loose_here": any(c["here"] for c in node["children"] if not c["children"])})
+        else:
+            sections.append({"region": None, "here": node["here"], "countries": [node], "loose": [], "loose_here": False})
+    if loose:
+        sections.append({"region": None, "here": any(n["here"] for n in loose), "countries": [], "loose": loose,
+                         "loose_here": any(n["here"] for n in loose)})
+    return sections
+
+
 class WorldMixin(CampaignMemberMixin):
     def sidebar(self, current=None, category=None):
         """The left menu, one foldable section per category. Open: the section of the page
@@ -113,7 +136,9 @@ class WorldMixin(CampaignMemberMixin):
                 continue
             here = (current is not None and current.category == key) or category == key
             groups.append({"key": key, "label": label, "items": items, "nodes": nodes, "here": here,
-                           "open": here or bool(query), "count": count})
+                           "open": here or bool(query), "count": count,
+                           # Places, by regions and countries (supergroups); the rest of the sections, a plain tree.
+                           "regions": place_regions(nodes) if key == "lugar" and nodes else None})
         return {"world_groups": groups, "q": self.request.GET.get("q", ""), "current_page": current,
                 "no_results": bool(query) and not groups}
 

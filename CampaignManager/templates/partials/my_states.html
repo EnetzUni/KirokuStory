@@ -1,0 +1,16 @@
+{% load i18n %}{% comment %}
+The reminder of what a player's characters suffer (game rule 31): each state with its GIF over a figure, its intensity,
+the rounds left and what it does. Under the header on every page of the campaign (base.html) and, in «Turnos», at the
+top of the part that refreshes itself. Needs `states` (context_processors.my_states).
+{% endcomment %}<aside class="recordatorio-estados" aria-label="{% translate 'Lo que sufren tus personajes' %}">
+    <div class="recordatorio-estados-inner">
+        {% for s in states %}
+        <p class="recordatorio-estado">
+            <span class="gif-muestra" aria-hidden="true">{% for l in s.layers %}<img class="fx-capa mezcla-{{ l.blend }}" src="{{ l.src }}" alt="">{% endfor %}</span>
+            <span><b>{% blocktranslate with name=s.character.name state=s.name %}{{ name }} sufre {{ state }}{% endblocktranslate %}{% if s.value %} {{ s.value }}{% endif %}</b>
+                · {% blocktranslate count n=s.rounds %}{{ n }} ronda más{% plural %}{{ n }} rondas más{% endblocktranslate %}.
+                {% if s.toll %}{{ s.toll }} {% endif %}{{ s.description|truncatechars:240 }}</span>
+        </p>
+        {% endfor %}
+    </div>
+</aside>

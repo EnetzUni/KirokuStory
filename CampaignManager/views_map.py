@@ -232,15 +232,28 @@ def move_path(request, campaign, pk):
 @require_POST
 @campaign_member
 def move_color(request, campaign, pk):
-    """The master gives a stretch of the route its own colour, to tell it from the others."""
+    """The master gives a stretch of the route its own colour, to tell it from the others; or makes it invisible (a
+    teleport, a hazy journey): not drawn on the map, its stops still are."""
     master_only(request)
     move = get_object_or_404(PartyMove.objects.select_related("location"), pk=pk, map__campaign=campaign)
+    fields, msg = [], ""
+    if "invisible" in request.POST:
+        invisible = request.POST.getlist("invisible")[-1] == "1"  # a box: its hidden "0", or the "1" after it when ticked
+        if invisible != move.invisible:
+            move.invisible = invisible
+            fields.append("invisible")
+            msg = f"Tramo a {move.location.name}: " + ("invisible." if invisible else "se ve otra vez.")
     color = request.POST.get("color", "").strip()
-    if not COLOR_RE.match(color):
-        return _map_response(request, campaign, move.map_id, msg="Elige un color (#RRGGBB).", error=True, editing=True)
-    move.color = color.upper()
-    move.save(update_fields=["color"])
-    return _map_response(request, campaign, move.map_id, msg=f"Tramo a {move.location.name}: color cambiado.", editing=True)
+    if color or not fields:
+        if not COLOR_RE.match(color):
+            return _map_response(request, campaign, move.map_id, msg="Elige un color (#RRGGBB).", error=True, editing=True)
+        if color.upper() != move.color:
+            move.color = color.upper()
+            fields.append("color")
+            msg = msg or f"Tramo a {move.location.name}: color cambiado."
+    if fields:
+        move.save(update_fields=fields)
+    return _map_response(request, campaign, move.map_id, msg=msg, editing=True)
 
 
 @require_POST

@@ -49,9 +49,10 @@
         <article id="personaje-{{ c.pk }}" class="tarjeta sin-relleno personaje{% if c.hidden %} oculto-jugadores{% endif %}" data-buscar="{{ c.search }}">
             <a class="retrato" href="{% url 'sheet' campaign.pk c.pk %}" style="background:{{ c|avatar_color }}">
                 {% if c.portrait %}<img src="{{ c.portrait }}" referrerpolicy="no-referrer" style="{{ c.portrait|encuadre }}" alt="" loading="lazy" decoding="async">{% else %}<span class="retrato-inicial" aria-hidden="true">{{ c.name|initial }}</span>{% endif %}
-                <h3 class="retrato-nombre">{{ c.name }}</h3>
+                <h3 class="retrato-nombre">{{ c.name }}{% if c.subtitle %}<small class="retrato-subtitulo">{{ c.subtitle }}</small>{% endif %}</h3>
                 <span class="nivel">{% translate "Nivel" %} {{ c.level }}</span>
             </a>
+            {% if c.portrait %}<button type="button" class="ver-imagen-esquina" data-ver-imagen="{{ c.portrait }}" data-pie="{{ c.name }}" title="{% translate 'Ver la imagen entera' %}" aria-label="{% blocktranslate with name=c.name %}Ver el retrato entero de {{ name }}{% endblocktranslate %}"><span aria-hidden="true">⤢</span></button>{% endif %}
             <div class="personaje-datos">
                 <span class="fila-s" style="justify-content:space-between">
                     <span class="pequeno atenuado">{{ c.race.name }}{% if c.subrace %} ({{ c.subrace.name }}){% endif %} · {{ c.char_class.name }}{% if c.subclass %} ({{ c.subclass.name }}){% endif %}{% if c.player %} · {{ c.player.username }}{% endif %}</span>

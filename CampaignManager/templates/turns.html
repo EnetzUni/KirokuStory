@@ -7,4 +7,23 @@
     {% include "partials/turns_list.html" %}
     <p id="mensaje-ajax" class="mensaje flotante" role="status" hidden></p>
 </section>
+{# The silhouette of a character hidden from the players (game rule 24, mesa.css .silueta): its picture in grey, darkened #}
+{# almost to black but for its brightest parts (a steep curve), tinted violet; and its strong edges (found on a softened #}
+{# copy, so fine textures do not count) lit in a pale glow. With the vignette of .silueta, the figure in the middle stands #}
+{# out of the shadow. #}
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <filter id="silueta" color-interpolation-filters="sRGB" x="0" y="0" width="100%" height="100%">
+        <feColorMatrix type="saturate" values="0" result="gris"/>
+        <feComponentTransfer in="gris" result="sombra">
+            <feFuncR type="gamma" amplitude="0.55" exponent="2.6" offset="0.02"/>
+            <feFuncG type="gamma" amplitude="0.45" exponent="2.6" offset="0.01"/>
+            <feFuncB type="gamma" amplitude="0.85" exponent="2.6" offset="0.05"/>
+        </feComponentTransfer>
+        <feGaussianBlur in="gris" stdDeviation="2.2" result="suave"/>
+        <feConvolveMatrix in="suave" order="3" kernelMatrix="-1 -1 -1 -1 8 -1 -1 -1 -1" preserveAlpha="true" result="bordes"/>
+        <feColorMatrix in="bordes" type="matrix" values="0 0 0 0 0.8  0 0 0 0 0.75  0 0 0 0 1  6 0 0 0 -0.25" result="luz"/>
+        <feGaussianBlur in="luz" stdDeviation="1.6" result="halo"/>
+        <feMerge><feMergeNode in="sombra"/><feMergeNode in="halo"/></feMerge>
+    </filter>
+</svg>
 {% endblock %}

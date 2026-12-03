@@ -109,14 +109,15 @@ route and its controls: that view is about the weather, not about where the part
             </form>
             {% elif editing_route %}
             <h2 style="font-size:22px">{% translate "Tramos del camino" %}</h2>
-            <p class="ayuda">{% translate "Dale a cada tramo su color para distinguirlos en el mapa: los nuevos siguen con el del anterior. Quita un tramo añadido por error: el camino irá directo de la parada anterior a la siguiente." %}</p>
+            <p class="ayuda">{% translate "Dale a cada tramo su color para distinguirlos en el mapa: los nuevos siguen con el del anterior. «Invisible» no lo dibuja (un teletransporte, un viaje difuso): solo tú lo ves, tenue, mientras editas. Quita un tramo añadido por error: el camino irá directo de la parada anterior a la siguiente." %}</p>
             <datalist id="colores-ruta">{% for value, label in route_palette %}<option value="{{ value|lower }}">{% translate label %}</option>{% endfor %}</datalist>
             <ol class="lista-limpia pila-s" style="gap:6px">
                 {% for seg in md.segments %}
                 <li class="fila-s" style="justify-content:space-between;flex-wrap:nowrap">
                     <form method="post" action="{% url 'map_move_color' campaign.pk seg.move.pk %}" data-ajax data-auto data-target="#mapa-seccion" class="fila-s" style="gap:4px;flex-wrap:nowrap">{% csrf_token %}
                         <label class="sr-only" for="color-tramo-{{ seg.move.pk }}">{% blocktranslate with a=seg.start.name b=seg.move.location.name %}Color del tramo {{ a }} → {{ b }}{% endblocktranslate %}</label>
-                        <input id="color-tramo-{{ seg.move.pk }}" class="color-tramo" type="color" name="color" value="{{ seg.move.color|lower }}" list="colores-ruta">
+                        <input id="color-tramo-{{ seg.move.pk }}" class="color-tramo" type="color" name="color" value="{{ seg.move.color|lower }}" list="colores-ruta"{% if seg.move.invisible %} disabled{% endif %}>
+                        <label class="chip chip-invisible" title="{% translate 'Sin dibujar: un teletransporte o un viaje difuso' %}"><input type="hidden" name="invisible" value="0"><input type="checkbox" name="invisible" value="1"{% if seg.move.invisible %} checked{% endif %}> {% translate "Invisible" %}</label>
                         <button class="btn btn-pequeno sin-js">{% translate "Guardar" %}</button>
                     </form>
                     <span class="pequeno" style="flex:1 1 auto;min-width:0">{{ seg.start.name }} → <b>{{ seg.move.location.name }}</b>{% if seg.move.session %} <span class="atenuado">· {% translate "Sesión" %} {{ seg.move.session.number }}</span>{% endif %}</span>
@@ -159,10 +160,16 @@ route and its controls: that view is about the weather, not about where the part
             <p class="atenuado">{% translate "Pulsa un lugar del mapa." %}</p>
             {% endif %}
         </div>
-        <div class="tarjeta compacta" style="gap:2px">
-            <span class="rotulo" style="padding:4px 6px">{% translate "Lugares de" %} {{ current_map.name }}</span>
-            {% for loc in places %}{% include "partials/map_place_row.html" %}
-            {% empty %}{% if not minor_places %}<p class="pequeno atenuado">{% translate "Todavía no hay lugares." %}</p>{% endif %}{% endfor %}
+        {# The places of the map: the whole list folds, and so do the main ones and the secondary ones apart. Each device #}
+        {# remembers how it left them (data-recordar); the secondary ones fold by themselves while the map hides them. #}
+        <details class="tarjeta compacta lugares-lista" style="gap:2px" data-recordar="mapa-lugares-{{ campaign.pk }}" open>
+            <summary class="lugares-cabeza"><span class="flecha" aria-hidden="true">›</span><span class="rotulo">{% translate "Lugares de" %} {{ current_map.name }}</span> <span class="atenuado pequeno">{{ md.locations|length }}</span></summary>
+            {% if places %}
+            <details class="lugares-secundarios lugares-principales" data-recordar="mapa-principales-{{ campaign.pk }}" open>
+                <summary><span class="flecha" aria-hidden="true">›</span>{% translate "Principales" %} <span class="atenuado">({{ places|length }})</span></summary>
+                {% for loc in places %}{% include "partials/map_place_row.html" %}{% endfor %}
+            </details>
+            {% endif %}
             {% if minor_places %}
             {# Folded by mesa.js while the map hides the secondary places (unless the chosen one is among them). #}
             <details class="lugares-secundarios" data-secundarios open>
@@ -171,6 +178,7 @@ route and its controls: that view is about the weather, not about where the part
                 {% endfor %}
             </details>
             {% endif %}
-        </div>
+            {% if not places and not minor_places %}<p class="pequeno atenuado">{% translate "Todavía no hay lugares." %}</p>{% endif %}
+        </details>
     </aside>
 </div>

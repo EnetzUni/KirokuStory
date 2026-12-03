@@ -3,3 +3,7 @@ Pillow==13.0.0
 # Installed by Django
 asgiref==3.13.0
 sqlparse==0.6.1
+# The silhouettes of hidden characters in fights (CampaignManager/silueta.py) and the GIFs of the states
+# (gifs_estados). Without them the silhouette falls back to a CSS filter.
+numpy>=2.1
+opencv-python-headless>=4.10

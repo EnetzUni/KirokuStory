@@ -5191,3 +5191,393 @@ msgid "%(n)s mensaje"
 msgid_plural "%(n)s mensajes"
 msgstr[0] "%(n)s message"
 msgstr[1] "%(n)s messages"
+
+#: CampaignManager/templates/partials/timeline.html
+msgid "Tamaño normal"
+msgstr "Normal size"
+
+msgid "actúa en bloque"
+msgstr "acts as a block"
+
+msgid "Ha actuado: siguiente bando"
+msgstr "Done: next side"
+
+msgid "Recordatorio: acciones gratis"
+msgstr "Reminder: free actions"
+
+msgid "Cada ronda, la iniciativa más alta tiene 2 acciones gratis y la segunda, 1."
+msgstr "Every round, the highest initiative has 2 free actions and the second, 1."
+
+msgid "Apunta la iniciativa para saber de quién son."
+msgstr "Note the initiatives to know whose they are."
+
+msgid "en bloque"
+msgstr "as a block"
+
+msgid "Le toca a su bando"
+msgstr "Its side's turn"
+
+msgid "Ver su carta"
+msgstr "See its card"
+
+msgid "Colores de bando"
+msgstr "Side colours"
+
+msgid "Cómo juega su fase"
+msgstr "How it plays its phase"
+
+msgid "En bloque"
+msgstr "As a block"
+
+msgid "Un PNJ genérico entra tantas veces como pidas («Bandido 1», «Bandido 2»…): cada uno vive solo en este combate, con su vida, su AP y sus estados, sin copiar la ficha. Una persona con nombre entra una vez."
+msgstr "A generic NPC comes in as many times as you ask («Bandido 1», «Bandido 2»…): each one lives only in this fight, with its hit points, AP and states, without copying the sheet. A person with a name comes in once."
+
+msgid "genérico"
+msgstr "generic"
+
+msgid "Cuántos"
+msgstr "How many"
+
+msgid "Cuántos, si es un PNJ genérico"
+msgstr "How many, if it is a generic NPC"
+
+msgid "Añadir del bestiario"
+msgstr "Add from the bestiary"
+
+msgid "Estados propios"
+msgstr "Your own states"
+
+msgid "Un estado tuyo para esta campaña, con su GIF sobre la carta. Si quita vida, lo hace al empezar cada activación de quien lo sufre, una vez por ronda; se va cuando se acaban sus rondas."
+msgstr "A state of your own for this campaign, with its GIF over the card. If it takes hit points, it does so at the start of each activation of whoever suffers it, once a round; it goes when its rounds run out."
+
+msgid "contra AP"
+msgstr "against AP"
+
+msgid "No quita vida"
+msgstr "Takes no hit points"
+
+msgid "Sangrado maldito"
+msgstr "Cursed bleeding"
+
+msgid "Quita cada activación"
+msgstr "Takes each activation"
+
+msgid "Ignora AP"
+msgstr "Ignores AP"
+
+msgid "Su GIF"
+msgstr "Its GIF"
+
+msgid "Crear estado"
+msgstr "Create state"
+
+msgid "Cada bando actúa en bloque, sin turnos personaje a personaje"
+msgstr "Each side acts as a block, with no turns character by character"
+
+msgid "El grupo, cada uno su turno; los enemigos, en bloque"
+msgstr "The party, each their own turn; the enemies, as a block"
+
+msgid "Grupo uno a uno, enemigos en bloque"
+msgstr "Party one by one, enemies as a block"
+
+msgid "Cada combatiente en el orden del combate, como en D&D"
+msgstr "Each fighter in the order of the fight, as in D&D"
+
+msgid "Uno a uno (D&D)"
+msgstr "One by one (D&D)"
+
+#, python-format
+msgid "Color de %(name)s"
+msgstr "Colour of %(name)s"
+
+#, python-format
+msgid "Quita %(dice)s cada activación"
+msgstr "Takes %(dice)s each activation"
+
+#, python-format
+msgid "¿Borrar el estado «%(name)s»? Se quita de todas las cartas."
+msgstr "Delete the state «%(name)s»? It goes from every card."
+
+msgid "Pifia"
+msgstr "Fumble"
+
+msgid "Crítico"
+msgstr "Critical"
+
+msgid "Fuera de combate"
+msgstr "Out of the fight"
+
+msgid "Ver la imagen entera"
+msgstr "See the whole picture"
+
+msgid "Los jugadores ven su silueta y «???»"
+msgstr "Players see its silhouette and «???»"
+
+msgid "Uno de un PNJ genérico: vive solo en este combate, con su vida, su AP y sus estados; su ficha no cambia"
+msgstr "One of a generic NPC: it lives only in this fight, with its hit points, AP and states; its sheet does not change"
+
+msgid "Solo en este combate"
+msgstr "Only in this fight"
+
+msgid "Que los jugadores lo vean"
+msgstr "Let the players see it"
+
+msgid "Revelar"
+msgstr "Reveal"
+
+msgid "Intensidad, si tiene (Sangrado 3: quita 3 cada activación)"
+msgstr "Intensity, if it has one (Sangrado 3: takes 3 each activation)"
+
+msgid "intens."
+msgstr "intens."
+
+#, python-format
+msgid "Pifia de %(name)s"
+msgstr "Fumble by %(name)s"
+
+#, python-format
+msgid "Crítico de %(name)s"
+msgstr "Critical by %(name)s"
+
+#, python-format
+msgid "Ver el retrato entero de %(name)s"
+msgstr "See the whole portrait of %(name)s"
+
+msgid "Lo que sufren tus personajes"
+msgstr "What your characters suffer"
+
+#, python-format
+msgid "%(name)s sufre %(state)s"
+msgstr "%(name)s suffers %(state)s"
+
+msgid "Todavía no hay mensajes. Escribe el primero."
+msgstr "No messages yet. Write the first one."
+
+msgid "Escribe… (Intro envía, Mayús+Intro salta de línea; /tirar 1d20+3 tira dados)"
+msgstr "Write… (Enter sends, Shift+Enter starts a new line; /tirar 1d20+3 rolls dice)"
+
+msgid "Galería"
+msgstr "Gallery"
+
+msgid "Subtítulo"
+msgstr "Subtitle"
+
+msgid "Una frase corta: sale bajo su imagen en «Personajes»"
+msgstr "A short line: it shows under its picture in «Characters»"
+
+msgid "Retratos"
+msgstr "Portraits"
+
+msgid "Lo lleva"
+msgstr "Worn"
+
+msgid "Llevar"
+msgstr "Wear"
+
+msgid "Quitar de la galería"
+msgstr "Remove from the gallery"
+
+msgid "¿Quitar este retrato de su galería?"
+msgstr "Remove this portrait from its gallery?"
+
+msgid "Todavía no tiene retrato."
+msgstr "No portrait yet."
+
+msgid "Se guarda con su encuadre; «Llevar» lo pone de retrato."
+msgstr "It is kept with its framing; «Wear» makes it the portrait."
+
+msgid "Su historia"
+msgstr "Its story"
+
+msgid "¿Quitar esta imagen de su galería?"
+msgstr "Remove this picture from its gallery?"
+
+msgid "Sin imágenes de su historia."
+msgstr "No pictures of its story."
+
+msgid "Pie de foto"
+msgstr "Caption"
+
+msgid "Qué se ve (opcional)"
+msgstr "What it shows (optional)"
+
+msgid "Añadir a su historia"
+msgstr "Add to its story"
+
+msgid "Un PNJ genérico no muere: a 0 de vida queda fuera de combate"
+msgstr "A generic NPC does not die: at 0 hit points it is out of the fight"
+
+msgid "Cambia el arma en el catálogo: todas sus copias cambian"
+msgstr "Change the weapon in the catalog: all its copies change"
+
+msgid "Mejoras"
+msgstr "Upgrades"
+
+msgid "su daño no se mejora"
+msgstr "its damage is not upgraded"
+
+msgid "Maniobrabilidad"
+msgstr "Handling"
+
+msgid "Quitar una mejora de maniobrabilidad"
+msgstr "Remove a handling upgrade"
+
+msgid "+1 al golpe"
+msgstr "+1 to hit"
+
+msgid "Golpe +1"
+msgstr "Hit +1"
+
+msgid "Quitar una mejora de daño"
+msgstr "Remove a damage upgrade"
+
+msgid "Cambia la pieza en el catálogo: todas sus copias cambian"
+msgstr "Change the piece in the catalog: all its copies change"
+
+#, python-format
+msgid "Maniobrabilidad +%(h)s de %(m)s"
+msgstr "Handling +%(h)s of %(m)s"
+
+#, python-format
+msgid "daño %(n)s (+%(plus)s; +%(step)s cada una)"
+msgstr "damage %(n)s (+%(plus)s; +%(step)s each)"
+
+#, python-format
+msgid "Daño +%(step)s"
+msgstr "Damage +%(step)s"
+
+msgid "Un PNJ que el máster ha unido al grupo"
+msgstr "An NPC the master has added to the party"
+
+msgid "temporal"
+msgstr "for a while"
+
+msgid "Los demás jugadores no lo ven en ninguna lista"
+msgstr "The other players do not see it in any list"
+
+msgid "En el grupo por un tiempo"
+msgstr "In the party for a while"
+
+msgid "En el grupo para siempre"
+msgstr "In the party for good"
+
+msgid "Sacar del grupo"
+msgstr "Take out of the party"
+
+msgid "Oculto a los jugadores"
+msgstr "Hidden from the players"
+
+msgid "En el grupo"
+msgstr "In the party"
+
+msgid "Fuera del grupo"
+msgstr "Out of the party"
+
+msgid "Una persona con nombre propio: puede morir y guarda sus heridas. Sin marcar, un PNJ genérico (Bandido): no muere y entra en cada combate a tope."
+msgstr "A person with a name of their own: they can die and keep their wounds. Unticked, a generic NPC (Bandido): it does not die and comes into every fight whole."
+
+msgid "Persona única"
+msgstr "Unique person"
+
+msgid "Cada copia lleva su propia arma y armadura y entra en el combate a tope. Una persona única no se copia: entra ella misma. Las plantillas con una habilidad única no se copian."
+msgstr "Each copy carries its own weapon and armor and comes into the fight whole. A unique person is not copied: it comes in itself. Templates with a unique skill are not copied."
+
+msgid "Añadir a la campaña"
+msgstr "Add to the campaign"
+
+msgid "Añadir a los turnos"
+msgstr "Add to the turns"
+
+#, python-format
+msgid "%(name)s en el grupo"
+msgstr "%(name)s in the party"
+
+msgid "Lore"
+msgstr "Lore"
+
+#, python-format
+msgid "El lore de %(name)s"
+msgstr "The lore of %(name)s"
+
+msgid "Otros lugares"
+msgstr "Other places"
+
+#, python-format
+msgid "Otros lugares de %(name)s"
+msgstr "Other places of %(name)s"
+
+msgid "Dale a cada tramo su color para distinguirlos en el mapa: los nuevos siguen con el del anterior. «Invisible» no lo dibuja (un teletransporte, un viaje difuso): solo tú lo ves, tenue, mientras editas. Quita un tramo añadido por error: el camino irá directo de la parada anterior a la siguiente."
+msgstr "Give each stretch its colour to tell them apart on the map: new ones take the previous one's. «Invisible» does not draw it (a teleport, a hazy journey): only you see it, faint, while editing. Remove a stretch added by mistake: the route will go straight from the previous stop to the next."
+
+msgid "Sin dibujar: un teletransporte o un viaje difuso"
+msgstr "Not drawn: a teleport or a hazy journey"
+
+msgid "Invisible"
+msgstr "Invisible"
+
+msgid "Sangre que gotea"
+msgstr "Dripping blood"
+
+msgid "Llamas"
+msgstr "Flames"
+
+msgid "Hielo y nieve"
+msgstr "Ice and snow"
+
+msgid "Veneno morado"
+msgstr "Purple poison"
+
+msgid "Convulsiones"
+msgstr "Convulsions"
+
+msgid "Aureola de estrellas"
+msgstr "Halo of stars"
+
+msgid "Estrellas e interrogaciones"
+msgstr "Stars and question marks"
+
+msgid "Rayos"
+msgstr "Lightning"
+
+msgid "Venda en los ojos"
+msgstr "Blindfold"
+
+msgid "Sombras de miedo"
+msgstr "Shadows of fear"
+
+msgid "Cuerdas"
+msgstr "Ropes"
+
+msgid "Hilos que lo alzan"
+msgstr "Threads that lift it"
+
+msgid "Corazones"
+msgstr "Hearts"
+
+msgid "Zetas de sueño"
+msgstr "Sleepy Zs"
+
+msgid "Espejismo"
+msgstr "Mirage"
+
+msgid "Piedra agrietada"
+msgstr "Cracked stone"
+
+msgid "?"
+msgstr "?"
+
+msgid "Narración"
+msgstr "Narration"
+
+#, python-format
+msgid "Pierde %(n)s de vida al empezar cada activación%(ap)s."
+msgstr "Loses %(n)s hit points at the start of each activation%(ap)s."
+
+msgid "(contra sus AP)"
+msgstr "(against its AP)"
+
+#, python-format
+msgid "%(n)s ronda más"
+msgid_plural "%(n)s rondas más"
+msgstr[0] "%(n)s more round"
+msgstr[1] "%(n)s more rounds"

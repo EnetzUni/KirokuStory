@@ -26,17 +26,37 @@
     }
   });
 
-  // ---- Menú plegable en el móvil ----
-  $(document).on("click", ".boton-menu", function () {
-    var nav = $("#" + $(this).attr("aria-controls"));
-    var open = !nav.hasClass("abierta");
-    nav.toggleClass("abierta", open);
-    $(this).attr("aria-expanded", open ? "true" : "false");
-  });
+  // ---- Menú de teléfonos y tabletas (partials/menu_movil.html) ----
+  // A <details>: it opens by itself. Here: the page behind is dimmed while it is open, and it closes on tapping
+  // outside it, with Escape, on choosing something in it, and when the screen grows into a computer's (where the
+  // menu does not show). Opening it brings the header into view if the page was scrolled a little.
+  var menu = document.querySelector("[data-menu-movil]");
+  var velo = document.querySelector("[data-menu-velo]");
+  if (menu && velo) {
+    var closeMenu = function () { menu.open = false; };
+    menu.addEventListener("toggle", function () {
+      velo.hidden = !menu.open;
+      if (menu.open && menu.getBoundingClientRect().top < 0) { window.scrollTo(window.scrollX, 0); }
+    });
+    velo.addEventListener("click", closeMenu);
+    $(document).on("keydown", function (event) {
+      if (event.key === "Escape" && menu.open) {
+        closeMenu();
+        menu.querySelector("summary").focus();
+      }
+    });
+    $(menu).on("click", "a", closeMenu);
+    var compact = window.matchMedia ? window.matchMedia("(max-width:1100px),(hover:none) and (pointer:coarse)") : null;
+    if (compact) {
+      var onChange = function () { if (!compact.matches) { closeMenu(); } };
+      if (compact.addEventListener) { compact.addEventListener("change", onChange); } else { compact.addListener(onChange); }
+    }
+  }
 
   // ---- Secciones plegables que se recuerdan (menú del Mundo, aventuras terminadas) ----
   // <details data-recordar="key">: the browser keeps whether it was left open. The section
   // being read (data-aqui) always opens. Storage can fail (private mode): then nothing is kept.
+  // Without a key (data-recordar alone) it goes by its id, page by page: restoreGroupFolds, further down.
   function remembered(key) {
     try { return window.localStorage.getItem("plegable:" + key); } catch (e) { return null; }
   }
@@ -44,7 +64,7 @@
     try { window.localStorage.setItem("plegable:" + key, open ? "1" : "0"); } catch (e) { /* not kept */ }
   }
   function restoreFolds(root) {
-    $(root).find("details[data-recordar]").each(function () {
+    $(root).find("details[data-recordar]:not([data-recordar=''])").each(function () {
       var saved = remembered($(this).data("recordar"));
       if (saved !== null && !this.hasAttribute("data-aqui")) {
         this.open = saved === "1";
@@ -52,11 +72,12 @@
     });
   }
   restoreFolds(document);
+  $(document).on("mesa:actualizado", function (event) { restoreFolds(event.target); });
   $("[data-plegar-todo]").prop("hidden", false);
   // «toggle» does not bubble, so it is caught on its way down (capture), also for parts sent by AJAX.
   document.addEventListener("toggle", function (event) {
     var target = event.target;
-    if (target.matches && target.matches("details[data-recordar]")) {
+    if (target.matches && target.matches("details[data-recordar]:not([data-recordar=''])")) {
       remember(target.getAttribute("data-recordar"), target.open);
     }
   }, true);
@@ -183,6 +204,29 @@
   $(window).on("resize load", function () { markOverflow(document); });
   markOverflow(document);
 
+  // A floating message (.mensaje.flotante: «¡Crítico de …!») stays at the foot of what is seen, also when the page is
+  // zoomed with the fingers: there position:fixed goes by the whole page, so it is placed on the visual viewport, and
+  // scaled back so it keeps its size.
+  function placeFloating() {
+    var view = window.visualViewport;
+    $(".mensaje.flotante").each(function () {
+      if (!view || view.scale === 1 && !view.offsetLeft && !view.offsetTop) {
+        this.style.left = this.style.top = this.style.bottom = this.style.transform = "";
+        return;
+      }
+      var s = 1 / view.scale;
+      this.style.left = "0";
+      this.style.top = "0";
+      this.style.bottom = "auto";
+      this.style.transform = "translate(" + (view.offsetLeft + view.width / 2) + "px," +
+        (view.offsetTop + view.height - 16 * s) + "px) scale(" + s + ") translate(-50%,-100%)";
+    });
+  }
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", placeFloating);
+    window.visualViewport.addEventListener("scroll", placeFloating);
+  }
+
   function applyResponse(data, $form) {
     if (data.redirect) { window.location.href = data.redirect; return; }
     var target = data.target || $form.data("target");
@@ -195,6 +239,7 @@
       putBack();
       highlightChanges($new, before);
       $new.trigger("mesa:actualizado");
+      putBack(); // again, once the part has laid itself out (the cards of a side, packed): its boxes as far down as they were
       // The sheet: remember what this version shows, so the refresh below knows when it changes.
       if (data.version) { $("#ficha-marco").attr("data-version", data.version); }
     }
@@ -207,6 +252,7 @@
         $msg.stop(true, true);
         if (data.msg) {
           $msg.prop("hidden", false).hide().fadeIn(200);
+          placeFloating();
           $msg.data("timer", setTimeout(function () {
             $msg.fadeOut(400, function () { $msg.prop("hidden", true).css("display", ""); });
           }, 5000));
@@ -295,15 +341,108 @@
     $(event.target).find("[data-doble-rango]").addBack("[data-doble-rango]").each(function () { paintRange($(this)); });
   });
 
-  // Timeline: show an event's detail without reloading.
+  // Timeline: show an event's detail without reloading. In full screen the detail is under the line: it comes into view.
   $(document).on("click", "a[data-detalle]", function (event) {
     event.preventDefault();
     var $root = $(this).closest("#linea");
     $root.find(".tl-detalle").prop("hidden", true);
     $root.find(".tl-tarjeta").removeAttr("aria-current");
     $(this).attr("aria-current", "true");
-    $($(this).data("detalle")).prop("hidden", false);
+    var detail = $($(this).data("detalle")).prop("hidden", false)[0];
+    if (detail && $(this).closest(".zoom-pantalla").length) { detail.scrollIntoView({ block: "nearest" }); }
   });
+
+  // ---- Línea del tiempo: across on every screen, with zoom and full screen ----
+  // The line scrolls sideways in its box (the browser's own scrolling, smooth with a finger). Zoom is the CSS zoom of
+  // the line, so its text stays sharp: «−» / «+» (and the size between them, which goes back to 100 %), two fingers
+  // pinching on a touch screen, Ctrl + wheel or a trackpad's pinch. Whatever is in the middle stays there. The full
+  // screen is the map's (enterFullscreen). The zoom and where the line was survive its part being reloaded; the first
+  // time, the line opens on the event chosen (the last one), not on the first session.
+  var LINE_MIN = 0.25, LINE_MAX = 2.5, LINE_STEP = 1.25;
+  var lineState = null; // {z, fx, fy}: the zoom and the point in the middle, as a part of the line
+
+  function initTimeline(root) {
+    $(root).find("[data-linea-ventana]").addBack("[data-linea-ventana]").each(function () {
+      var win = this;
+      if (win.lineaLista) { return; }
+      win.lineaLista = true;
+      var box = win.querySelector(".tl-marco"), line = box && box.querySelector(".tl");
+      if (!line) { return; }
+      var z = 1, value = win.querySelector("[data-linea-valor]");
+      // Reloaded while in full screen: still in it. («pantalla» is set further down: not yet on the first run.)
+      if (pantalla && pantalla.key === win.getAttribute("data-pantalla")) { showFullscreen(win, true); }
+
+      function remember() {
+        lineState = { z: z, fx: (box.scrollLeft + box.clientWidth / 2) / box.scrollWidth,
+                      fy: (box.scrollTop + box.clientHeight / 2) / Math.max(1, box.scrollHeight) };
+      }
+      function show() {
+        value.textContent = Math.round(z * 100) + " %";
+        $(win).find("[data-linea-accion=menos]").prop("disabled", z <= LINE_MIN + 0.001);
+        $(win).find("[data-linea-accion=mas]").prop("disabled", z >= LINE_MAX - 0.001);
+      }
+      // Zoom keeping the point (cx, cy) of the box (the middle, if not given) where it is.
+      function zoomTo(next, cx, cy) {
+        next = Math.max(LINE_MIN, Math.min(LINE_MAX, next));
+        if (cx === undefined) { cx = box.clientWidth / 2; cy = box.clientHeight / 2; }
+        var x = (box.scrollLeft + cx) / z, y = (box.scrollTop + cy) / z;
+        z = next;
+        line.style.zoom = z;
+        box.scrollLeft = x * z - cx;
+        box.scrollTop = y * z - cy;
+        show();
+        remember();
+      }
+
+      if (lineState) {
+        z = lineState.z;
+        line.style.zoom = z;
+        box.scrollLeft = lineState.fx * box.scrollWidth - box.clientWidth / 2;
+        box.scrollTop = lineState.fy * box.scrollHeight - box.clientHeight / 2;
+      } else {
+        var chosen = line.querySelector(".tl-tarjeta[aria-current]");
+        if (chosen) { box.scrollLeft = chosen.offsetLeft + chosen.offsetWidth / 2 - box.clientWidth / 2; }
+      }
+      show();
+      box.addEventListener("scroll", remember, { passive: true });
+
+      $(win).on("click", "[data-linea-accion]", function () {
+        var action = $(this).data("linea-accion");
+        if (action === "pantalla") { enterFullscreen(win); return; }
+        if (action === "salir") { exitFullscreen(false); return; }
+        if (action === "normal") { zoomTo(1); return; }
+        zoomTo(action === "mas" ? z * LINE_STEP : z / LINE_STEP);
+      });
+
+      // Ctrl + wheel, and a trackpad's pinch (which arrives as wheel + ctrlKey). The plain wheel scrolls as always.
+      box.addEventListener("wheel", function (e) {
+        if (!e.ctrlKey) { return; }
+        e.preventDefault();
+        var r = box.getBoundingClientRect();
+        // A trackpad sends small steps; a mouse wheel's notch (100) would jump: no more than a button's step each time.
+        var step = Math.max(-Math.log(LINE_STEP), Math.min(Math.log(LINE_STEP), -e.deltaY * 0.01));
+        zoomTo(z * Math.exp(step), e.clientX - r.left, e.clientY - r.top);
+      }, { passive: false });
+
+      // Two fingers: pinch. The box lets the browser scroll with one finger but not zoom the page (touch-action).
+      var pinch = null;
+      function spread(t) { return Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY); }
+      box.addEventListener("touchstart", function (e) {
+        if (e.touches.length === 2) { pinch = { d: spread(e.touches), z: z }; }
+      }, { passive: true });
+      box.addEventListener("touchmove", function (e) {
+        if (!pinch || e.touches.length !== 2) { return; }
+        if (e.cancelable) { e.preventDefault(); }
+        var r = box.getBoundingClientRect();
+        zoomTo(pinch.z * spread(e.touches) / pinch.d,
+               (e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left, (e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top);
+      }, { passive: false });
+      box.addEventListener("touchend", function (e) { if (e.touches.length < 2) { pinch = null; } });
+      box.addEventListener("touchcancel", function () { pinch = null; });
+    });
+  }
+  initTimeline(document);
+  $(document).on("mesa:actualizado", function (e) { initTimeline(e.target); });
 
   // Inputs that save on change (notes, initiative...).
   $(document).on("change", "form[data-ajax][data-auto] :input", function () {
@@ -378,16 +517,16 @@
   //    (without will-change, so the text is redrawn sharp at each zoom level).
   var ZOOM_STEP = 1.6;
 
-  // ---- Pantalla completa (mapa y pizarra) ----
+  // ---- Pantalla completa (mapa, pizarra y línea del tiempo) ----
   // The whole page goes into the browser's full screen (when there is one: not on
-  // iPhone) and the window is stretched over it with a class. So the full screen
+  // iPhone) and the window ([data-zoom] or [data-pantalla]) is stretched over it with a class. So the full screen
   // survives when a click on a pin or a note re-renders the section: the new window
   // gets the class again (initZoom). It closes with «✕ Salir», the button, Esc, or
   // the phone's «back»: entering adds a history entry, and going back closes it.
   var pantalla = { key: null };
 
   function fullscreenView() {
-    return pantalla.key ? document.querySelector('[data-zoom="' + pantalla.key + '"]') : null;
+    return pantalla.key ? document.querySelector('[data-zoom="' + pantalla.key + '"], [data-pantalla="' + pantalla.key + '"]') : null;
   }
 
   function showFullscreen(view, on) {
@@ -399,7 +538,7 @@
 
   function enterFullscreen(view) {
     if (pantalla.key) { return; }
-    pantalla.key = view.getAttribute("data-zoom");
+    pantalla.key = view.getAttribute("data-zoom") || view.getAttribute("data-pantalla");
     document.documentElement.classList.add("pantalla-abierta");
     showFullscreen(view, true);
     var root = document.documentElement;
@@ -1521,11 +1660,11 @@
     });
     $(box).find("[data-filtro-cuenta]").prop("hidden", words.length > 0);
   }
-  // Groups that fold and are remembered (details[data-recordar] with an id: «Personajes»' factions): each device keeps
-  // which ones were open, page by page. Not what a search opens or closes by itself.
+  // Groups that fold and are remembered (details[data-recordar] with no key and an id: «Personajes»' factions, the groups
+  // of «Catálogo»): each device keeps which ones were open, page by page. Not what a search opens or closes by itself.
   function rememberKey(details) { return "kiroku:abierto:" + window.location.pathname + "#" + details.id; }
-  function restoreFolds(root) {
-    $(root).find("details[data-recordar][id]").each(function () {
+  function restoreGroupFolds(root) {
+    $(root).find("details[data-recordar=''][id]").each(function () {
       var stored = null;
       try { stored = window.localStorage.getItem(rememberKey(this)); } catch (e) { /* no storage: as the page says */ }
       if (stored !== null) { this.open = stored === "1"; }
@@ -1533,11 +1672,13 @@
   }
   document.addEventListener("toggle", function (event) {
     var details = event.target;
-    if (!details.matches || !details.matches("details[data-recordar][id]")) { return; }
+    if (!details.matches || !details.matches("details[data-recordar=''][id]")) { return; }
     if (document.documentElement.classList.contains("filtrando") || details.hasAttribute("data-antes")) { return; }
     try { window.localStorage.setItem(rememberKey(details), details.open ? "1" : "0"); } catch (e) { /* no storage */ }
   }, true);
-  restoreFolds(document);
+  restoreGroupFolds(document);
+  // A part reloaded (a tab of «Catálogo»): its groups as this device left them.
+  $(document).on("mesa:actualizado", function (e) { restoreGroupFolds(e.target); });
 
   // ---- A search for a list to choose from (<select>): the fighters to add in «Turnos» ----
   // input[data-filtrar-opciones="#a, #b"] leaves in those lists only the options with every word typed (by their
@@ -1721,6 +1862,7 @@
   var CARD_ROW = 8, MIN_HALF_CARD = 240;
   function packCards(grid) {
     var items = $(grid).children().get();
+    var scrolled = grid.scrollTop; // the side scrolls inside itself: laying it out again must not move it
     // The columns of tiles as the CSS lays them out («Auto» fits them to the width, «Columnas por bando» fixes them),
     // measured on the plain grid: without the two tracks per column and without spans that would add columns.
     grid.style.gridTemplateColumns = "";
@@ -1780,6 +1922,7 @@
         return;
       }
     });
+    grid.scrollTop = scrolled;
   }
   var cardWatcher = window.ResizeObserver ? new ResizeObserver(function (entries) {
     var grids = [];
@@ -1828,6 +1971,225 @@
   $(document).on("mesa:actualizado", applyCardColumns);
   applyCardColumns();
 
+  // ---- Ver imagen ----
+  // [data-ver-imagen]: the whole picture over the page, without its framing (the URL without #encuadre), with its caption
+  // (data-pie). A press outside the picture, ✕ or Escape close it, and the focus goes back where it was.
+  var $viewer = null;
+  function closeViewer() {
+    if (!$viewer || $viewer.prop("hidden")) { return; }
+    $viewer.prop("hidden", true).find("img").attr("src", "");
+    var opener = $viewer.data("opener");
+    if (opener && document.body.contains(opener)) { opener.focus(); }
+  }
+  function openViewer(src, caption, opener) {
+    if (!$viewer) {
+      $viewer = $('<div class="visor" role="dialog" aria-modal="true" hidden>' +
+                  '<button type="button" class="visor-cerrar" aria-label="Cerrar">✕</button>' +
+                  '<figure><img alt="" referrerpolicy="no-referrer"><figcaption></figcaption></figure></div>').appendTo(document.body);
+      $viewer.on("click", function (event) { if (!$(event.target).is("img")) { closeViewer(); } });
+    }
+    $viewer.find("img").attr({ src: String(src).split("#")[0], alt: caption || "" });
+    $viewer.find("figcaption").text(caption || "").prop("hidden", !caption);
+    $viewer.data("opener", opener).prop("hidden", false);
+    $viewer.find(".visor-cerrar").trigger("focus");
+  }
+  $(document).on("click", "[data-ver-imagen]", function (event) {
+    event.preventDefault();
+    event.stopPropagation();
+    openViewer(this.getAttribute("data-ver-imagen"), this.getAttribute("data-pie"), this);
+  });
+  $(document).on("keydown", function (event) { if (event.key === "Escape") { closeViewer(); } });
+
+  // ---- Escenas (partials/scene_thread.html) ----
+  // The messages start at the bottom, the latest in view; Enter sends (Shift+Enter, a new line); the box grows with what
+  // is written. Choosing who to write as puts their picture on the button and closes the list; a press outside closes it.
+  function initChat(root) {
+    $(root).find("[data-chat-lista]").addBack("[data-chat-lista]").each(function () { this.scrollTop = this.scrollHeight; });
+  }
+  function growChat(box) {
+    box.style.height = "auto";
+    box.style.height = Math.min(box.scrollHeight, window.innerHeight * 0.4) + "px";
+  }
+  $(document).on("keydown", "[data-chat-texto]", function (event) {
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+      event.preventDefault();
+      if ($.trim(this.value)) { $(this).closest("form").trigger("submit"); }
+    }
+  });
+  $(document).on("input", "[data-chat-texto]", function () { growChat(this); });
+  $(document).on("change", "[data-hablante] input[name=as_who]", function () {
+    var $picker = $(this).closest("[data-hablante]");
+    $picker.find("[data-hablante-avatar]").replaceWith(
+      $(this).siblings(".avatar").clone().attr("data-hablante-avatar", ""));
+    $picker.find("[data-hablante-nombre]").text($(this).data("nombre"));
+    $picker.prop("open", false);
+    $picker.closest("form").find("[data-chat-texto]").trigger("focus");
+  });
+  $(document).on("click", function (event) {
+    if (!$(event.target).closest("[data-hablante]").length) { $("[data-hablante][open]").prop("open", false); }
+  });
+  $(document).on("mesa:actualizado", function (event) {
+    if (!$(event.target).is("#escena")) { return; }
+    initChat(event.target);
+    $(event.target).find("[data-chat-texto]").trigger("focus");
+  });
+  initChat(document);
+
+  // ---- Barra de turnos (turnos_list.html) ----
+  // The master presses a picture for its menu (a <details>: give it the turn, move it, see its card), or drags it to
+  // another place: within its side (by sides) or anywhere (one by one). A bar marks where it would go; on letting go it is
+  // sent as «mover» (before which fighter; none: at the end). A press that does not move is a click: it opens the menu.
+  var pistaDrag = null;
+  function clearPistaMarks() { $(".pista-ficha").removeClass("destino-antes destino-despues"); }
+  $(document).on("pointerdown", "[data-pista-mover] .pista-menu>summary", function (event) {
+    if (event.button !== 0) { return; }
+    pistaDrag = { item: this.closest(".pista-ficha"), summary: this, x: event.clientX, y: event.clientY, moving: false,
+                  pointer: event.pointerId, target: null, before: true };
+  });
+  document.addEventListener("pointermove", function (event) {
+    var d = pistaDrag;
+    if (!d || event.pointerId !== d.pointer) { return; }
+    if (!d.moving) {
+      if (Math.abs(event.clientX - d.x) + Math.abs(event.clientY - d.y) < 8) { return; }
+      d.moving = true;
+      d.ghost = d.item.querySelector(".avatar").cloneNode(true);
+      d.ghost.classList.add("pista-arrastre");
+      document.body.appendChild(d.ghost);
+      d.item.classList.add("arrastrando");
+      document.body.classList.add("arrastrando-pista");
+    }
+    event.preventDefault();
+    d.ghost.style.left = event.clientX + "px";
+    d.ghost.style.top = event.clientY + "px";
+    var over = document.elementFromPoint(event.clientX, event.clientY);
+    var target = over && over.closest(".pista-ficha");
+    clearPistaMarks();
+    d.target = null;
+    if (target && target !== d.item && target.parentNode === d.item.parentNode) {
+      var box = target.getBoundingClientRect();
+      d.before = event.clientX < box.left + box.width / 2;
+      target.classList.add(d.before ? "destino-antes" : "destino-despues");
+      d.target = target;
+    }
+  }, { passive: false });
+  function endPistaDrag(event, cancelled) {
+    var d = pistaDrag;
+    if (!d || (event && event.pointerId !== d.pointer)) { return; }
+    pistaDrag = null;
+    if (!d.moving) { return; } // a click: the summary opens its menu
+    d.ghost.remove();
+    d.item.classList.remove("arrastrando");
+    document.body.classList.remove("arrastrando-pista");
+    clearPistaMarks();
+    // The click that follows a drag must not open the menu.
+    var stop = function (e) { e.preventDefault(); e.stopPropagation(); d.summary.removeEventListener("click", stop, true); };
+    d.summary.addEventListener("click", stop, true);
+    setTimeout(function () { d.summary.removeEventListener("click", stop, true); }, 400);
+    if (cancelled || !d.target) { return; }
+    var before = d.target;
+    if (!d.before) {
+      before = d.target.nextElementSibling;
+      if (before === d.item) { before = before.nextElementSibling; }
+    }
+    var url = d.item.closest("[data-pista-mover]").getAttribute("data-pista-mover");
+    $.post(url, { accion: "mover", combatiente: d.item.getAttribute("data-combatiente"),
+                  antes_de: before ? before.getAttribute("data-combatiente") : "" })
+      .done(function (response) { applyResponse(response, $()); });
+  }
+  document.addEventListener("pointerup", function (event) { endPistaDrag(event, false); });
+  document.addEventListener("pointercancel", function (event) { endPistaDrag(event, true); });
+  // One menu open at a time; a press outside or Escape closes it.
+  document.addEventListener("toggle", function (event) {
+    var menu = event.target;
+    if (menu.classList && menu.classList.contains("pista-menu") && menu.open) {
+      $(".pista-menu[open]").not(menu).prop("open", false);
+    }
+  }, true);
+  $(document).on("click", function (event) {
+    if (!$(event.target).closest(".pista-menu").length) { $(".pista-menu[open]").prop("open", false); }
+  });
+  $(document).on("keydown", function (event) {
+    if (event.key === "Escape") { $(".pista-menu[open]").prop("open", false); }
+  });
+  $(document).on("click", ".pista-pop a[href^='#']", function () { $(this).closest(".pista-menu").prop("open", false); });
+
+  // ---- Pifia y crítico (turnos) ----
+  // The master's two buttons are on the picture, inside the card's <summary>: pressed, they send their form (out of the
+  // summary) without unfolding the card. A fresh flash (data-destello, its id) plays once on each screen: the card gets
+  // .juega-pifia or .juega-critico for as long as it lasts; the ids already played are kept for the session.
+  var FLASHES_KEY = "turnos:destellos";
+  var FLASH_TIME = { pifia: 2700, critico: 2100 };
+  $(document).on("click", ".destello-boton", function (event) {
+    event.preventDefault();
+    event.stopPropagation();
+    var form = document.getElementById(this.getAttribute("form"));
+    if (form) { $(form).data("submitter", this).trigger("submit"); }
+  });
+  function playedFlashes() {
+    try { return JSON.parse(window.sessionStorage.getItem(FLASHES_KEY) || "[]"); } catch (e) { return []; }
+  }
+  function playFlashes(root) {
+    var played = playedFlashes(), changed = false;
+    $(root).find("[data-destello]").each(function () {
+      var id = this.getAttribute("data-destello"), kind = this.getAttribute("data-tipo");
+      if (played.indexOf(id) >= 0) { return; }
+      played.push(id);
+      changed = true;
+      var card = this.closest(".carta");
+      if (!card) { return; }
+      $(this).find("img").each(function () { var src = this.src; this.src = ""; this.src = src; }); // from its first frame
+      card.classList.add("juega-" + kind);
+      setTimeout(function () {
+        var now = document.getElementById(card.id);
+        if (now) { now.classList.remove("juega-" + kind); }
+      }, FLASH_TIME[kind] || 2000);
+    });
+    if (changed) {
+      try { window.sessionStorage.setItem(FLASHES_KEY, JSON.stringify(played.slice(-60))); } catch (e) { /* not kept */ }
+    }
+  }
+  $(document).on("mesa:actualizado", function (event) { playFlashes(event.target); });
+  playFlashes(document);
+
+  // ---- Colores de bando (turnos) ----
+  // A glow of colour behind each side, mixed where two meet (mesa.css .con-colores-bando): each device keeps whether it
+  // is on and the colours chosen, on <html>, which the refresh of #turnos does not replace.
+  var SIDE_COLORS_KEY = "turnos:colores";
+  function sideColors() {
+    try { return JSON.parse(window.localStorage.getItem(SIDE_COLORS_KEY) || "{}") || {}; } catch (e) { return {}; }
+  }
+  function keepSideColors(saved) {
+    try { window.localStorage.setItem(SIDE_COLORS_KEY, JSON.stringify(saved)); } catch (e) { /* not kept */ }
+  }
+  function applySideColors() {
+    var saved = sideColors(), root = document.documentElement, colors = saved.colors || {};
+    root.classList.toggle("con-colores-bando", !!saved.on);
+    Object.keys(colors).forEach(function (key) {
+      if (/^#[0-9a-f]{6}$/i.test(colors[key])) { root.style.setProperty("--color-" + key, colors[key]); }
+    });
+    $("[data-colores-activar]").prop("checked", !!saved.on);
+    $("[data-color-bando]").each(function () {
+      var key = this.getAttribute("data-color-bando");
+      var value = colors[key] || window.getComputedStyle(root).getPropertyValue("--color-" + key).trim();
+      if (/^#[0-9a-f]{6}$/i.test(value)) { this.value = value.toLowerCase(); }
+    });
+  }
+  $(document).on("change", "[data-colores-activar]", function () {
+    var saved = sideColors();
+    saved.on = this.checked;
+    keepSideColors(saved);
+    applySideColors();
+  });
+  $(document).on("input change", "[data-color-bando]", function () {
+    var saved = sideColors();
+    saved.colors = saved.colors || {};
+    saved.colors[this.getAttribute("data-color-bando")] = this.value;
+    keepSideColors(saved);
+    applySideColors();
+  });
+  $(document).on("mesa:actualizado", applySideColors);
+  applySideColors();
+
   // ---- Refresco periódico (turnos) ----
   $("[data-refrescar]").each(function () {
     var $box = $(this);
@@ -1836,6 +2198,8 @@
     setInterval(function () {
       // Not while typing in a field (a pressed tile or button keeps the focus, and that must not stop it).
       if (document.hidden || $box.find("input:focus, select:focus, textarea:focus").length) { return; }
+      // Nor while the master has a menu of the order strip open or drags a picture, nor while a flash plays.
+      if ($box.find(".pista-menu[open], .juega-pifia, .juega-critico").length || pistaDrag) { return; }
       $.get(url).done(function (data) {
         if (data.html === undefined) { return; }
         var $current = $("#" + $box.attr("id"));
@@ -1852,6 +2216,7 @@
         putBack();
         highlightChanges($new, before);
         $new.trigger("mesa:actualizado");
+        putBack(); // again, with the cards of each side packed: each side as far down as it was
         $box = $new;
       });
     }, seconds * 1000);

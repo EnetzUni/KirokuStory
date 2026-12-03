@@ -161,6 +161,11 @@ class Character(models.Model):
     wisdom = models.IntegerField()
     charisma = models.IntegerField()
     portrait = ImagenURLField(encuadre="personaje", help_text="URL of the portrait (the image store's or another site's)")
+    # A short line of its own under its picture in «Personajes» («La espada más rápida de Iga»).
+    subtitle = models.CharField(max_length=120, blank=True, help_text="A short line shown under its picture")
+    # Hidden from the players (game rule 24): its portrait as a silhouette (silueta.py), and the portrait it was made from.
+    silhouette = ImagenURLField(encuadre="personaje", help_text="Its silhouette, while hidden (made from its portrait)")
+    silhouette_source = models.CharField(max_length=1000, blank=True)
     background = models.TextField(blank=True)
     notes = models.TextField(blank=True, help_text="The player's own notes")
     # Characters made by a player wait for a master's approval.
@@ -1007,10 +1012,12 @@ class ArmorDamage(models.Model):
 # ---------------------------------------------------------------------------
 
 class EffectQuerySet(models.QuerySet):
-    def conditions(self):
+    def conditions(self, campaign=None):
         """The states a fighter can suffer (Agarrado, Quemado...): not the traits of weapons and armor
-        (SANGRADO, PESADA...), which the house writes in capitals."""
-        return (self.filter(itemeffect__isnull=True, armortype__isnull=True).exclude(name=Upper("name"))
+        (SANGRADO, PESADA...), which the house writes in capitals. A master's own states (game rule 31) only in
+        their campaign."""
+        mine = models.Q(campaign__isnull=True) | models.Q(campaign=campaign) if campaign is not None else models.Q(campaign__isnull=True)
+        return (self.filter(itemeffect__isnull=True, armortype__isnull=True).filter(mine).exclude(name=Upper("name"))
                 .distinct().order_by("name"))
 
     def traits(self):
@@ -1023,6 +1030,16 @@ class Effect(models.Model):
     description = models.TextField(blank=True)
     # Optional: conditions such as "Agarrado" have no duration of their own.
     duration = models.CharField(max_length=50, blank=True)
+    # Its animation over a fighter's picture: one GIF of the library (fx.py). Empty: found by its name.
+    gif = models.CharField(max_length=20, blank=True, help_text="Its GIF over the fighter's picture (fx.py). Empty: by name")
+    # What it takes away at the start of each activation of whoever suffers it (once a round): dice or a number
+    # («1d6», «2»), or nothing. A state put with an intensity (Sangrado 3) takes that many instead.
+    tick_dice = models.CharField(max_length=20, blank=True,
+                                 help_text="Hit points it takes at the start of each activation: «1d6», «2»… Empty: none")
+    tick_ignores_ap = models.BooleanField(default=True, help_text="Its damage each activation ignores AP")
+    # A master's own state (game rule 31), only in their campaign: a special bleeding, a cursed fire...
+    campaign = models.ForeignKey("Campaign", on_delete=models.CASCADE, null=True, blank=True, related_name="effects",
+                                 help_text="Only for a master's own state: the campaign it belongs to")
 
     objects = EffectQuerySet.as_manager()
 
@@ -1038,6 +1055,10 @@ class ActiveEffect(models.Model):
                                   help_text="Only for an enemy without a sheet or one of a generic NPC, in its fight")
     effect = models.ForeignKey("Effect", on_delete=models.CASCADE)
     remaining_turns = models.IntegerField()
+    # Its intensity, when it has one (Sangrado 3: 3 hit points each activation). Empty: the state's own damage.
+    value = models.PositiveSmallIntegerField(null=True, blank=True, help_text="Intensity (Sangrado 3). Empty: none")
+    # The fight and round it last took its toll («12-3»), so it does it once a round however the turns go.
+    ticked = models.CharField(max_length=20, blank=True)
 
     class Meta:
         constraints = [
@@ -1588,6 +1609,6 @@ def check_unique_abilities_on_gain(sender, instance, action, reverse, pk_set, **
 # ---------------------------------------------------------------------------
 # At the end because they refer to the models above.
 from .campaign_models import (  # noqa: E402,F401
-    BoardCard, BoardLink, Combatant, Encounter, Map, MapLocation, Page, PartyMove,
+    BoardCard, BoardLink, CharacterImage, Combatant, Encounter, Map, MapLocation, Page, PartyMove,
     Post, Quest, QuestObjective, Rumour, RumourCategory, Scene, Session, TimelineEvent, WeatherRegion,
 )

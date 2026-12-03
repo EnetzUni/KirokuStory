@@ -5,10 +5,11 @@
     <article class="tarjeta sin-relleno" aria-labelledby="h-ficha">
         <div class="ficha-franja" style="background:{{ character|avatar_color }}"></div>
         <div class="ficha-cabeza">
-            <span class="avatar grande" style="background:{{ character|avatar_color }}">{% if character.portrait %}<img src="{{ character.portrait }}" referrerpolicy="no-referrer" style="{{ character.portrait|encuadre }}" alt="">{% else %}{{ character.name|initial }}{% endif %}</span>
+            {% if character.portrait %}<button type="button" class="avatar grande ver-imagen" style="background:{{ character|avatar_color }}" data-ver-imagen="{{ character.portrait }}" data-pie="{{ character.name }}" title="{% translate 'Ver la imagen entera' %}"><img src="{{ character.portrait }}" referrerpolicy="no-referrer" style="{{ character.portrait|encuadre }}" alt="{% blocktranslate with name=character.name %}Retrato de {{ name }}{% endblocktranslate %}"></button>
+            {% else %}<span class="avatar grande" style="background:{{ character|avatar_color }}">{{ character.name|initial }}</span>{% endif %}
             <div class="ficha-datos">
                 <div class="fila-s" style="justify-content:space-between">
-                    <h1 id="h-ficha" style="font-size:30px">{{ character.name }}</h1>
+                    <h1 id="h-ficha" style="font-size:30px">{{ character.name }}{% if character.subtitle %}<span class="subtitulo-ficha">{{ character.subtitle }}</span>{% endif %}</h1>
                     {% if my_turn %}<a class="pastilla p-acento" href="{% url 'turns' campaign.pk %}">{% translate "Te toca" %}</a>{% endif %}
                     {% if character.status == "pendiente" %}<span class="pastilla p-ambar">{% translate "Pendiente de aprobar" %}</span>{% endif %}
                 </div>
@@ -451,6 +452,7 @@
         {% else %}
         <div class="tarjeta compacta"><h2 class="rotulo">{% translate "Trasfondo" %}</h2><p style="white-space:pre-line">{{ character.background|default:_("Sin trasfondo.") }}</p></div>
         {% endif %}
+        {% include "partials/sheet_gallery.html" %}
         <div class="tarjeta compacta">
             <h2 class="rotulo">{% translate "En el diario" %}</h2>
             <ul id="caja-diario" class="lista-limpia caja-scroll">

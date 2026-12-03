@@ -483,6 +483,31 @@ class Post(models.Model):
 
 
 # ---------------------------------------------------------------------------
+# A character's pictures
+# ---------------------------------------------------------------------------
+
+class CharacterImage(models.Model):
+    """One more picture of a character: a portrait it can wear (one at a time is its `portrait`, the active one) or a
+    picture of its story. Each keeps its own framing in its URL (#encuadre=x,y,zoom), worn or not."""
+
+    class Kind(models.TextChoices):
+        RETRATO = "retrato", "Retrato"
+        HISTORIA = "historia", "Historia"
+
+    character = models.ForeignKey(Character, on_delete=models.CASCADE, related_name="images")
+    url = ImagenURLField(encuadre="personaje")
+    kind = models.CharField(max_length=10, choices=Kind.choices, default=Kind.HISTORIA)
+    caption = models.CharField(max_length=200, blank=True)
+    order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["character", "kind", "order", "id"]
+
+    def __str__(self):
+        return f"{self.character} · {self.get_kind_display()}"
+
+
+# ---------------------------------------------------------------------------
 # Maps
 # ---------------------------------------------------------------------------
 
@@ -551,6 +576,8 @@ class PartyMove(models.Model):
     path = models.JSONField(default=list, blank=True)
     # The colour of the stretch's arrows on the map, so the master can tell stretches apart.
     color = models.CharField(max_length=7, default=ROUTE_COLOR, validators=[validate_color])
+    # A stretch not drawn on the map (a teleport, a journey nobody remembers well): the stops stay.
+    invisible = models.BooleanField(default=False, help_text="Not drawn: a teleport or a hazy journey")
 
     class Meta:
         ordering = ["map", "order", "id"]
@@ -715,6 +742,10 @@ class Encounter(models.Model):
     # («bando-3») and its name, in the order the master added them. [{"key": "bando-3", "name": "Bandidos"}, …]
     extra_sides = models.JSONField(default=list, blank=True,
                                    help_text="The sides beyond the party and its enemies: [{key, name}], in order")
+    # By sides: how each side plays its phase (game rule 22). «bloque»: the whole side at once, one step of the fight;
+    # «individual»: one fighter after another, as the table decides. A side not here plays in block (Aegis).
+    side_modes = models.JSONField(default=dict, blank=True,
+                                  help_text="By sides: {side key: «bloque» or «individual»}. Missing: in block")
 
     objects = CampaignQuerySet.as_manager()
 
@@ -762,6 +793,9 @@ class Combatant(models.Model):
     # this round (the highest initiative of the fight has 2, the second 1: rules.FREE_ACTIONS). A new round clears both.
     acted = models.BooleanField(default=False, help_text="By sides: it has acted this round")
     free_actions_used = models.PositiveSmallIntegerField(default=0, help_text="By sides: free actions spent this round")
+    # The master's «Pifia» or «Crítico» on its card (game rule 31): every screen plays it once, while it is fresh.
+    flash = models.CharField(max_length=10, blank=True, help_text="«pifia» or «critico»: the last one, and when")
+    flash_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["encounter", "order", "id"]

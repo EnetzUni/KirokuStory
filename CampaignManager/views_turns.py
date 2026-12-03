@@ -1,29 +1,38 @@
 """Turnos: the combat order, whose turn it is and the end of each round.
 
-The master runs the fight and decides who acts: the order (by initiative or by hand)
-and whose turn it is. Players see the order and whose turn it is (the page refreshes
-itself by AJAX every few seconds) and can change the hit points, AP and states of their
-own characters; the numbers of the enemy side are not sent to them, only how wounded each
-one looks (a red veil over its picture, in four steps) and the states it suffers (a tag,
-and an animation over its picture: it burns, it bleeds, it is frozen...).
+The master runs the fight and decides who acts: the order (by initiative, by hand, or dragging the pictures of the
+order strip) and whose turn it is. Players see the order and whose turn it is (the page refreshes itself by AJAX every
+few seconds) and can change the hit points, AP and states of their own characters; the numbers of the enemy side are not
+sent to them, only how wounded each one looks (a red veil over its picture, in ten steps) and the states it suffers (a
+tag, and a GIF over its picture: it burns, it bleeds, it is frozen…, fx.py).
 
 Two ways of taking turns (`Encounter.by_sides`):
-- By sides (Aegis, game rule 22; what a fight of an Aegis campaign starts with): each round one
-  side plays its whole phase and then the other. The side of the highest initiative goes first,
-  unless the master chooses the other one. Inside a side nothing is fixed: whoever the table
-  decides acts next («Le toca»), and «Siguiente» goes on with whoever of the side has not acted
-  yet, then the other side, then a new round. The highest initiative of the fight has 2 free
-  actions every round and the second highest 1.
-- One by one (SRD): each fighter in the order of the fight.
+- By sides (Aegis, game rule 22; what a fight of an Aegis campaign starts with): each round one side plays its whole
+  phase and then the next. The side of the highest initiative goes first, unless the master chooses another. Each side
+  plays its phase in its own way (`Encounter.side_modes`): in block (the Aegis default), the whole side at once, a single
+  step of the fight («El grupo ha actuado»), with no numbers on its pictures; or one by one, each fighter when the table
+  decides («Le toca»), and «Siguiente» goes on with whoever of the side has not acted yet. «Grupo uno a uno, enemigos en
+  bloque» is that: the party one by one, the rest in block. All in block, a reminder keeps the free actions of the two
+  highest initiatives (2 and 1 every round).
+- One by one (D&D): each fighter in the order of the fight.
+
+States take their toll at the start of each activation of whoever suffers them (game rule 31), once a round: «Quemado»
+1d6 that ignores AP, «Sangrando 3» 3 hit points…; they go when their rounds run out (services.end_round). The master
+makes states of their own for the campaign, with any GIF of the library. And has «Pifia» and «Crítico» on every card:
+every screen plays it once.
 
 A fight has two sides, the party and its enemies, and the master can add more (game rule 30): a third, a fourth… up to
 six, each with its name. The table shows them two by two, in rows; by sides, the phases go from one side to the next,
 starting with the one that attacks first.
 
-A pair of the bestiary (Shayne and Aurox, `Character.acts_with`) side by side in the order
-takes one turn: both act at once, as if they were one.
+A pair of the bestiary (Shayne and Aurox, `Character.acts_with`) side by side in the order takes one turn: both act at
+once, as if they were one. A character hidden from the players (game rule 24) can be in a fight: they see its picture as
+a dark silhouette and «???» for its name, until the master reveals it.
 """
 import math
+import random
+import re
+from datetime import timedelta
 
 from django.db import IntegrityError, transaction
 from django.db.models import F, Prefetch, Q
@@ -31,13 +40,15 @@ from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.template.loader import render_to_string
 from django.urls import reverse
-from django.views.decorators.http import require_POST
+from django.utils import timezone
 from django.utils.translation import gettext_noop
+from django.views.decorators.http import require_POST
 from django.views.generic import TemplateView
 
-from . import rules
+from . import fx, rules, silueta
 from .ajax import is_ajax, respond
 from .catalog_images import name_key
+from .context_processors import my_states
 from .factions import by_faction, campaign_factions
 from .models import ActiveEffect, Armor, ArmorDamage, Character, Combatant, Effect, Encounter, armor_max_ap
 from .permissions import CampaignMemberMixin, campaign_member, master_only, npc_templates_for
@@ -50,13 +61,26 @@ from .views_characters import HP_FIELDS, SheetError, armor_damage_amount, change
 
 HP_ACTIONS = ("vida_menos", "vida_mas", "dano", "curar", "ap_menos", "ap_mas")
 STATE_ACTIONS = ("estado_anadir", "estado_quitar")
-FREE_ACTION_ACTIONS = ("gratis_usar", "gratis_devolver")
 # After these, a fight by sides lays its order out again and, while nobody has acted yet this round, gives the turn
 # to the first of the side that starts: initiatives, fighters or the master's choice may have changed which one it is.
-RESTART_ACTIONS = ("empezar", "anadir", "iniciativa", "primero", "ordenar", "lado", "bando_quitar")
+RESTART_ACTIONS = ("empezar", "anadir", "iniciativa", "primero", "ordenar", "lado", "bando_quitar", "modo", "modo_bando")
 SIDE_ACTIONS = ("bando_anadir", "bando_quitar", "bando_nombre")
+OWN_STATE_ACTIONS = ("estado_crear", "estado_borrar")
 MAX_STATE_ROUNDS = 99
+MAX_STATE_VALUE = 99
 GRUPO, ENEMIGOS = Combatant.Side.GRUPO, Combatant.Side.ENEMIGOS
+BLOQUE, INDIVIDUAL = "bloque", "individual"
+# The three ways of taking turns the master chooses from: all by sides in block (Aegis), the party one by one and the
+# rest in block, and one by one in the order of the fight (D&D).
+MODES = {"bandos": (True, {}), "mixto": (True, {GRUPO: INDIVIDUAL}), "uno": (False, {})}
+MODE_TEXT = {
+    "bandos": "Turnos por bandos: cada bando actúa en bloque, primero el de la iniciativa más alta.",
+    "mixto": "El grupo actúa uno a uno y los demás bandos, en bloque.",
+    "uno": "Turnos uno a uno, por el orden del combate.",
+}
+# How long a «Pifia» or a «Crítico» is fresh: the screens that see it within this time play it, once.
+FLASH_FRESH = timedelta(seconds=12)
+FLASHES = {"pifia": "¡Pifia de {name}!", "critico": "¡Crítico de {name}!"}
 # By sides: whose phase it is, which side attacks first and which one comes after (said on the page)...
 PHASE_LABEL = {GRUPO: gettext_noop("Turno del grupo"), ENEMIGOS: gettext_noop("Turno de los enemigos")}
 SIDE_LABEL = {GRUPO: gettext_noop("El grupo"), ENEMIGOS: gettext_noop("Los enemigos")}
@@ -64,7 +88,9 @@ AFTER_LABEL = {GRUPO: gettext_noop("el grupo"), ENEMIGOS: gettext_noop("los enem
 # ...and in the messages of the actions (Spanish, like the others).
 PHASE_TEXT = {GRUPO: "Turno del grupo", ENEMIGOS: "Turno de los enemigos"}
 FIRST_TEXT = {GRUPO: "Ataca primero el grupo", ENEMIGOS: "Atacan primero los enemigos"}
+DONE_TEXT = {GRUPO: "El grupo ha actuado", ENEMIGOS: "Los enemigos han actuado"}
 MAX_SIDES = Encounter.MAX_SIDES
+DICE = re.compile(r"^\s*(\d*)\s*d\s*(\d+)\s*(?:([+-])\s*(\d+))?\s*$", re.IGNORECASE)
 
 
 # ---- The sides of the table (game rule 30): the party, its enemies and the extra ones, by their names ----
@@ -90,22 +116,43 @@ def first_text(encounter, key):
     return FIRST_TEXT.get(key) or f"Ataca primero {encounter.extra_side_name(key)}"
 
 
+def done_text(encounter, key):
+    return DONE_TEXT.get(key) or f"{encounter.extra_side_name(key)} ha actuado"
+
+
 def side_order(encounter, combatants):
     """The sides in the order they play their phases: the one that attacks first, then the others as the table
     has them."""
     first = first_side(encounter, combatants)
     return [first] + [key for key in encounter.side_keys() if key != first]
+
+
+def side_mode(encounter, key):
+    """How a side plays its phase: in block (the Aegis default) or one by one."""
+    return INDIVIDUAL if (encounter.side_modes or {}).get(key) == INDIVIDUAL else BLOQUE
+
+
+def in_block(encounter, key):
+    """By sides, a side that plays its whole phase at once: one step of the fight."""
+    return encounter.by_sides and side_mode(encounter, key) == BLOQUE
+
+
+def mode_of(encounter):
+    """Which of the three ways the fight takes its turns: «bandos», «mixto», «uno», or «otro» (sides chosen one by one)."""
+    if not encounter.by_sides:
+        return "uno"
+    modes = {key: side_mode(encounter, key) for key in encounter.side_keys()}
+    if all(mode == BLOQUE for mode in modes.values()):
+        return "bandos"
+    if modes == {key: (INDIVIDUAL if key == GRUPO else BLOQUE) for key in modes}:
+        return "mixto"
+    return "otro"
+
+
 # How wounded a fighter looks, for everyone: a red veil over its picture that thickens a little with each tenth of its
 # hit points lost (WOUND_STEPS), from barely a tint to strong. Said in words for screen readers, in four.
 WOUND_STEPS = 10
 WOUNDS = ["", gettext_noop("Rasguños"), gettext_noop("Herido"), gettext_noop("Malherido"), gettext_noop("Al límite")]
-# The animation over a card's picture for each kind of state (mesa.css, .fx-*), found by the words of
-# its name: the catalog's states and the master's own («Quemado», «Sangrando», «Congelado»...).
-FX = [("sangr", "sangrado"), ("quem", "quemado"), ("ardiend", "quemado"), ("congel", "helado"), ("helad", "helado"),
-      ("envenen", "envenenado"), ("aturd", "aturdido"), ("paraliz", "paralizado"), ("cegad", "cegado"),
-      ("aterr", "aterrado"), ("asust", "aterrado"), ("atad", "atado"), ("apresad", "atado"), ("agarrad", "atado"),
-      ("suspend", "suspendido"), ("hechiz", "hechizado"), ("inconscien", "dormido"), ("invisib", "invisible"),
-      ("petrific", "petrificado")]
 
 
 def wound_level(hp, hp_max):
@@ -125,14 +172,80 @@ def wound_label(level):
     return WOUNDS[math.ceil(level * (len(WOUNDS) - 1) / WOUND_STEPS)] if level else ""
 
 
-def effect_kind(name):
-    """The animation of a state, by its name ("" for those with none: Cansancio, Ensordecido...)."""
-    low = name.lower()
-    return next((kind for word, kind in FX if word in low), "")
+def effect_kind(name, gif=""):
+    """The GIF of a state over a fighter's picture, by its own choice or by its name ("" for those with none:
+    Cansancio, Ensordecido...). See fx.py."""
+    return fx.kind_for(name, gif)
 
 
 def _max_ap(armor, character):
     return armor_max_ap(armor, character.ap_bonus)
+
+
+# ---- States that take their toll (game rule 31) ----
+
+def roll(text):
+    """A state's damage: «1d6», «2d4+1» or «3». (total, the dice said) — 0 when it says nothing a roll can read."""
+    text = (text or "").strip()
+    if text.isdigit():
+        return int(text), ""
+    match = DICE.match(text)
+    if not match:
+        return 0, ""
+    count, sides = min(int(match.group(1) or 1), 20), max(2, int(match.group(2)))
+    bonus = int(match.group(4) or 0) * (-1 if match.group(3) == "-" else 1)
+    return max(0, sum(random.randint(1, sides) for _ in range(count)) + bonus), text
+
+
+def _toll(combatant, effect, amount, dice, encounter):
+    """One state's damage on one fighter: through its AP or not, as the state says."""
+    name = combatant.display_name
+    how = f"{amount}" + (f" ({dice})" if dice else "")
+    if combatant.on_sheet:
+        character = combatant.character
+        try:
+            if effect.tick_ignores_ap:
+                before, event = change_hp(character, -amount, encounter)
+                text = (f"{effect.name}: {name} pierde {how} de vida ({before} → {character.temp_hp})."
+                        + hp_event_text(character, event, True))
+            else:
+                text = f"{effect.name}: " + take_damage(character, amount, 0, 0, encounter)
+        except SheetError:
+            return ""
+        character.save(update_fields=HP_FIELDS)
+        return text
+    if combatant.instance and not effect.tick_ignores_ap:
+        text = f"{effect.name}: " + _instance_damage(combatant, amount)
+        combatant.save(update_fields=["hp", "ap"])
+        return text
+    if combatant.hp is None:
+        return ""
+    before = combatant.hp
+    combatant.hp = max(0, before - amount)
+    combatant.save(update_fields=["hp"])
+    return (f"{effect.name}: {name} pierde {how} de vida ({before} → {combatant.hp})."
+            + (" ¡Fuera de combate!" if before > 0 >= combatant.hp else ""))
+
+
+def take_toll(encounter, fighters):
+    """At the start of an activation (a fighter's, or a whole side's in block): the states that take hit points do it,
+    once a round each («Quemado» 1d6, «Sangrando 3» 3…). Says what happened, for the master's message."""
+    key = f"{encounter.pk}-{encounter.round}"
+    texts = []
+    for combatant in fighters:
+        if out_of_fight(combatant):
+            continue
+        rows = (ActiveEffect.objects.filter(character_id=combatant.character_id) if combatant.on_sheet
+                else ActiveEffect.objects.filter(combatant=combatant)).select_related("effect")
+        for row in rows:
+            if row.ticked == key or not row.effect.tick_dice:
+                continue
+            row.ticked = key
+            row.save(update_fields=["ticked"])
+            amount, dice = (row.value, "") if row.value else roll(row.effect.tick_dice)
+            if amount > 0:
+                texts.append(_toll(combatant, row.effect, amount, dice, encounter))
+    return " ".join(t for t in texts if t)
 
 
 # ---- By sides (Aegis, game rule 22) ----
@@ -153,7 +266,7 @@ def initiative_ranking(combatants):
 
 def free_actions(combatants):
     """The free actions each fighter has every round, by its pk: 2 the highest initiative of the fight and 1 the
-    second highest (rules.FREE_ACTIONS); nobody else has any."""
+    second highest (rules.FREE_ACTIONS); nobody else has any. A reminder, in a fight all in block."""
     return {c.pk: n for c, n in zip(initiative_ranking(combatants), rules.FREE_ACTIONS)}
 
 
@@ -210,6 +323,10 @@ def _renumber(combatants):
             combatant.save(update_fields=["order"])
 
 
+def _side_members(combatants, key):
+    return [c for c in combatants if side_of(c) == key]
+
+
 def _settle_sides(encounter, restart=False):
     """A fight by sides keeps its order by sides (the side that goes first, then the other), with the turn where it
     was. With `restart`, while nobody has acted yet this round, the turn goes to the first of the side that starts:
@@ -228,9 +345,19 @@ def _settle_sides(encounter, restart=False):
         group = next((group for group in groups if _waiting(group)), groups[0])
     else:
         group = groups[_group_of(groups, actor)]
+    if in_block(encounter, side_of(group[0])):
+        group = [_side_members(ordered, side_of(group[0]))[0]]  # a side in block: its turn is the side
     if ordered.index(group[0]) != encounter.turn_index:
         encounter.turn_index = ordered.index(group[0])
         encounter.save(update_fields=["turn_index"])
+
+
+def _flash(combatant, now):
+    """The master's «Pifia» or «Crítico» on this card, while it is fresh: (kind, its id: the card and the moment), or
+    ("", None)."""
+    if combatant.flash in fx.FLASHES and combatant.flash_at and now - combatant.flash_at < FLASH_FRESH:
+        return combatant.flash, f"{combatant.pk}-{int(combatant.flash_at.timestamp() * 1000)}"
+    return "", None
 
 
 def turns_context(request, campaign, is_master):
@@ -247,8 +374,9 @@ def turns_context(request, campaign, is_master):
         equipped=True, item__inventory__character_id__in=[c.character_id for c in in_order if c.character_id]
     ).select_related("armor_type").annotate(carrier=F("item__inventory__character_id"))}
     by_sides = encounter.by_sides
-    # The order it is played in (by sides: the side that goes first, then the other), and whose turn it is: one
-    # combatant, or a pair that acts at once. One by one, who comes after; by sides the table decides as it goes.
+    now = timezone.now()
+    # The order it is played in (by sides: the side that goes first, then the others), and whose turn it is: one
+    # combatant, a pair that acts at once, or (a side in block) the whole side. One by one, who comes after.
     combatants = play_order(encounter, in_order)
     groups = activation_groups(combatants)
     current = after = None
@@ -256,8 +384,8 @@ def turns_context(request, campaign, is_master):
         current = _group_of(groups, in_order[min(encounter.turn_index, len(in_order) - 1)])
         after = (current + 1) % len(groups) if len(groups) > 1 and not by_sides else None
     phase = side_of(groups[current][0]) if by_sides and current is not None else None
-    free = free_actions(combatants) if by_sides else {}
-    rows, group_of, turns_of_side = [], {}, {}
+    block_phase = phase is not None and in_block(encounter, phase)
+    rows, group_of, turns_of_side, place_in_side = [], {}, {}, {}
     for g, group in enumerate(groups):
         # ‹ › move a turn within its side (by sides) or within the whole order.
         turns_of_side.setdefault(side_of(group[0]) if by_sides else None, []).append(g)
@@ -265,35 +393,52 @@ def turns_context(request, campaign, is_master):
             group_of[combatant.pk] = g
     for i, combatant in enumerate(combatants):
         character = combatant.character
+        side = side_of(combatant)
         # One of a generic NPC (game rule 25): its numbers and states are its own, in this fight; its sheet, what it is.
         alone = combatant.instance
         pc = character is not None and not character.is_npc
         mine = pc and character.player_id == user.pk
+        # Hidden from the players (game rule 24): they see a silhouette and «???» until the master reveals it.
+        hidden = character is not None and character.hidden
+        veiled = hidden and not is_master and not mine
+        # Its silhouette (silueta.py), for everyone but its own player: the master sees what the players see. Without one,
+        # the CSS filter does it.
+        dark = silueta.silhouette_of(character) if hidden and not mine else ""
         # The enemy side's numbers are the master's alone: players judge how it goes from what the
         # master tells them, not from hit points. They see the party's, an NPC the master put in it
         # included (rule 23), and their own wherever it stands (a character turned against the group).
-        shown = is_master or mine or (character is not None and character.party_member and combatant.with_party)
+        shown = (is_master or mine or (character is not None and character.party_member and combatant.with_party)) and not veiled
         wound = wound_level(combatant.current_hp, combatant.max_hp)
         g = group_of[combatant.pk]
-        side_turns = turns_of_side[side_of(groups[g][0]) if by_sides else None]
-        # States show on every card (a fighter on fire is there for all to see); how many rounds
-        # they last, only where the numbers do.
-        effects = [{"pk": e.pk, "name": e.effect.name, "rounds": e.remaining_turns if shown else None,
-                    "kind": effect_kind(e.effect.name), "description": e.effect.description}
-                   for e in (character.activeeffect_set.all() if combatant.on_sheet else combatant.effects.all())]
-        # By sides: the free actions of the two highest initiatives, as tokens; those spent this round, empty.
-        has_free = free.get(combatant.pk, 0)
-        spent = min(combatant.free_actions_used, has_free)
+        side_turns = turns_of_side[side if by_sides else None]
+        # Its number in the order: none in a side that plays in block (it is not a turn of its own); in a side one by
+        # one, its place in the side; one by one (D&D), its place in the fight.
+        place_in_side[side] = place_in_side.get(side, 0) + 1
+        position = (None if in_block(encounter, side) else place_in_side[side]) if by_sides else i + 1
+        # States show on every card (a fighter on fire is there for all to see); how many rounds they last, only where
+        # the numbers do.
+        effects = []
+        for e in (character.activeeffect_set.all() if combatant.on_sheet else combatant.effects.all()):
+            effects.append({"pk": e.pk, "name": e.effect.name, "value": e.value,
+                            "rounds": e.remaining_turns if shown else None,
+                            "kind": effect_kind(e.effect.name, e.effect.gif), "description": e.effect.description})
+        kinds = list(dict.fromkeys(e["kind"] for e in effects if e["kind"]))
+        flash, flash_id = _flash(combatant, now)
+        is_current = (side == phase) if block_phase else g == current
         rows.append({
-            "c": combatant, "current": g == current, "pc": pc, "mine": mine, "shown": shown,
+            "c": combatant, "current": is_current, "pc": pc, "mine": mine, "shown": shown,
+            "name": "???" if veiled else combatant.display_name, "hidden": hidden, "veiled": veiled,
             # The card: its side of the table, its place in the order, its picture.
-            "party": combatant.with_party, "position": i + 1, "next": g == after,
-            "acted": by_sides and combatant.acted and g != current,
-            "free": has_free, "free_left": has_free - spent, "free_tokens": [True] * (has_free - spent) + [False] * spent,
-            "portrait": character.portrait if character is not None else "",
+            "party": combatant.with_party, "position": position, "next": g == after,
+            "acted": by_sides and combatant.acted and not is_current,
+            "portrait": (dark or character.portrait) if character is not None else "",
+            "dark": bool(dark), "hidden_seen": hidden and not mine,
+            # The whole picture («Ver la imagen entera»): never the real one of a hidden character to the players.
+            "true_portrait": "" if veiled or character is None else character.portrait,
             "color": avatar_color(character if character is not None else combatant),
             "can_touch": is_master or mine,
-            "kind": gettext_noop("PJ") if pc else (gettext_noop("PNJ") if character else gettext_noop("Enemigo")),
+            "kind": gettext_noop("?") if veiled else (
+                gettext_noop("PJ") if pc else (gettext_noop("PNJ") if character else gettext_noop("Enemigo"))),
             "hp": combatant.current_hp if shown else None, "hp_max": combatant.max_hp if shown else None,
             "ap": (combatant.ap if alone else character.temp_ap) if character and shown else None,
             "ap_max": _max_ap(armors.get(character.pk), character) if character and shown else None,
@@ -302,41 +447,51 @@ def turns_context(request, campaign, is_master):
             "down": bool(combatant.on_sheet and character.knocked_down),
             # Beaten, not dead: a generic NPC (rule 25), one of its instances or an enemy without a sheet, at 0 hit points.
             "out": not (combatant.on_sheet and character.dead) and out_of_fight(combatant),
-            "effects": effects, "fx": list(dict.fromkeys(e["kind"] for e in effects if e["kind"])),
+            "effects": effects, "fx": [{"kind": kind, "layers": fx.layers(kind)} for kind in kinds],
+            "flash": flash, "flash_id": flash_id, "flash_layers": fx.layers(flash) if flash else [],
             "hint": rules.ability_modifier(character.dexterity) if character and is_master else None,
             "wound": wound, "wound_label": wound_label(wound),
             # ‹ › move its turn (itself, or the pair it is in) one place in the order.
             "first": g == side_turns[0], "last": g == side_turns[-1],
-            "partner": next((o.display_name for o in groups[g] if o.pk != combatant.pk), ""),
+            "partner": "" if veiled else next((o.display_name for o in groups[g] if o.pk != combatant.pk), ""),
             "sheet": shown and character is not None,
             # In the order strip, by sides: where each side starts.
-            "side_change": by_sides and i > 0 and side_of(combatant) != side_of(combatants[i - 1]),
-            # Its side of the table (game rule 30), and the class that colours it.
-            "side": side_of(combatant),
+            "side_change": by_sides and i > 0 and side != side_of(combatants[i - 1]),
+            # Its side of the table (game rule 30), and whether it plays its phase in block.
+            "side": side, "block": in_block(encounter, side),
         })
     actor_rows = [r for r in rows if r["current"]]
     next_rows = [r for r in rows if r["next"]]
+    names = lambda rs: " y ".join(r["name"] for r in rs)  # noqa: E731 — as the players may see them («???»)
     context.update(rows=rows, actor=actor_rows[0]["c"] if actor_rows else None,
-                   actor_row=actor_rows[0] if actor_rows else None, actor_rows=actor_rows,
-                   actor_names=group_names(r["c"] for r in actor_rows),
-                   next_row=next_rows[0] if next_rows else None, next_names=group_names(r["c"] for r in next_rows),
+                   actor_row=actor_rows[0] if actor_rows else None, actor_rows=actor_rows[:6],
+                   actor_names=side_label(encounter, phase) if block_phase else names(actor_rows),
+                   block_phase=block_phase,
+                   next_row=next_rows[0] if next_rows else None, next_names=names(next_rows),
                    # The two sides of the table, each in the order of the fight.
                    party_rows=[r for r in rows if r["side"] == GRUPO],
                    enemy_rows=[r for r in rows if r["side"] == ENEMIGOS],
                    my_turn=any(r["mine"] for r in actor_rows),
-                   # The states to put on a card, for whoever can touch one.
-                   conditions=list(Effect.objects.conditions()) if is_master or any(r["mine"] for r in rows) else [])
+                   # The states to put on a card, for whoever can touch one: the catalog's and the master's own.
+                   conditions=list(Effect.objects.conditions(campaign)) if is_master or any(r["mine"] for r in rows) else [])
     # Every side of the table (game rule 30), in rows of two: the party and its enemies, then the extra ones.
     keys = encounter.side_keys()
     sides = [{"key": key, "name": side_label(encounter, key), "extra": key not in (GRUPO, ENEMIGOS), "n": i + 1,
-              "rows": [r for r in rows if r["side"] == key]} for i, key in enumerate(keys)]
+              "mode": side_mode(encounter, key), "block": in_block(encounter, key),
+              "playing": by_sides and key == phase, "rows": [r for r in rows if r["side"] == key]}
+             for i, key in enumerate(keys)]
     # A fighter of a side taken away goes back to the party or to its enemies.
     for r in rows:
         if r["side"] not in keys:
             r["side"] = GRUPO if r["c"].with_party else ENEMIGOS
             sides[0 if r["side"] == GRUPO else 1]["rows"].append(r)
-    context.update(sides=sides, side_rows=[sides[i:i + 2] for i in range(0, len(sides), 2)],
-                   many_sides=len(sides) > 2, can_add_side=len(sides) < MAX_SIDES, max_sides=MAX_SIDES)
+    # The order strip: by sides, one stretch per side in the order of the phases; one by one, a single stretch.
+    by_key = {side["key"]: side for side in sides}
+    strip = ([{**by_key[key], "rows": [r for r in rows if r["side"] == key]} for key in side_order(encounter, in_order)
+              if key in by_key] if by_sides else [{"key": "", "name": "", "block": False, "playing": False, "rows": rows}])
+    context.update(sides=sides, side_rows=[sides[i:i + 2] for i in range(0, len(sides), 2)], strip=strip,
+                   many_sides=len(sides) > 2, can_add_side=len(sides) < MAX_SIDES, max_sides=MAX_SIDES,
+                   mode=mode_of(encounter))
     if by_sides:
         first = first_side(encounter, in_order)
         waiting = [h for h, group in enumerate(groups) if h != current and _waiting(group)]
@@ -345,19 +500,26 @@ def turns_context(request, campaign, is_master):
         still = {side_of(groups[h][0]) for h in waiting}
         later = playing[playing.index(phase) + 1:] if phase in playing else playing
         coming_side = next((key for key in later if key in still and key != phase), None)
+        all_block = all(in_block(encounter, key) for key in keys)
+        visible = {r["c"].pk: r for r in rows}
         context.update(
             first_side=first, first_label=side_label(encounter, first), first_auto=not encounter.first_side,
             phase_label=phase_label(encounter, phase) if phase else "",
-            # Who of the side whose phase it is still has to act, in no fixed order; and what comes after them.
-            waiting_names=", ".join(group_names(groups[h]) for h in waiting if side_of(groups[h][0]) == phase),
+            # Who of the side whose phase it is still has to act, in no fixed order (a side in block acts at once).
+            waiting_names="" if block_phase else ", ".join(
+                names([visible[c.pk] for c in groups[h]]) for h in waiting if side_of(groups[h][0]) == phase),
             after_label=after_label(encounter, coming_side) if coming_side else "",
-            # Who has the free actions this round, for the header.
-            free_leaders=[{"name": c.display_name, "initiative": c.initiative, "free": n, "tokens": range(n),
-                           "party": c.with_party} for c, n in zip(initiative_ranking(combatants), rules.FREE_ACTIONS)],
-            # A player whose side is playing its phase, with a character still to act.
-            my_side_turn=not any(r["mine"] for r in actor_rows) and any(
-                r["mine"] and side_of(r["c"]) == phase and not r["acted"] for r in rows),
+            # All in block: the free actions of the two highest initiatives, as a reminder.
+            free_reminder=all_block,
+            free_leaders=[{"name": visible[c.pk]["name"], "initiative": c.initiative, "free": n, "tokens": range(n),
+                           "party": c.with_party} for c, n in zip(initiative_ranking(combatants), rules.FREE_ACTIONS)]
+            if all_block else [],
+            # A player whose side is playing its phase one by one, with a character still to act.
+            my_side_turn=not block_phase and not any(r["mine"] for r in actor_rows) and any(
+                r["mine"] and r["side"] == phase and not r["acted"] for r in rows),
         )
+    # A player's reminder of what their characters suffer, at the top of the part that refreshes (game rule 31).
+    context["my_states"] = [] if is_master else my_states(user, campaign)
     if is_master:
         # Who can still come in: anyone not in the fight yet, and a generic NPC however many of it there are already.
         inside = {c.character_id for c in combatants if c.on_sheet}
@@ -374,6 +536,9 @@ def turns_context(request, campaign, is_master):
             add_npcs=add_npcs, add_npc_groups=by_faction(add_npcs, factions),
             add_templates=add_templates, add_template_groups=by_faction(add_templates, factions),
             max_at_once=MAX_AT_ONCE,
+            # The master's own states (game rule 31), and the library of GIFs to give them one.
+            own_states=list(Effect.objects.filter(campaign=campaign).order_by("name")),
+            gif_choices=fx.choices(),
         )
     return context
 
@@ -481,46 +646,51 @@ def _touch(request, combatant, action, encounter):
     return ""
 
 
-def _state(post, combatant, action):
-    """A state put on a card (from its list, for some rounds) or taken off it (the × of its tag): on the
-    character's sheet, or on the combatant for an enemy without one and for each one of a generic NPC."""
+def _state(post, combatant, action, campaign):
+    """A state put on a card (from its list, for some rounds, with an intensity if it has one: Sangrado 3) or taken off
+    it (the × of its tag): on the character's sheet, or on the combatant for an enemy without one and for each one of a
+    generic NPC."""
     owner = {"character": combatant.character} if combatant.on_sheet else {"combatant": combatant}
     name = combatant.display_name
     if action == "estado_anadir":
         if not post.get("efecto"):
             raise TurnError("Elige un estado.")
-        effect = get_object_or_404(Effect.objects.conditions(), pk=_number(post.get("efecto")))
+        effect = get_object_or_404(Effect.objects.conditions(campaign), pk=_number(post.get("efecto")))
         rounds = _number(post.get("rondas"))
         rounds = 1 if rounds is None or rounds < 1 else min(rounds, MAX_STATE_ROUNDS)
-        add_condition(effect, rounds, **owner)
-        return f"{name}: {effect.name} durante {rounds} {'ronda' if rounds == 1 else 'rondas'}."
+        value = _number(post.get("intensidad"))
+        value = rules.clamp(value, 1, MAX_STATE_VALUE) if value else None
+        add_condition(effect, rounds, value=value, **owner)
+        strength = f" {value}" if value else ""
+        return f"{name}: {effect.name}{strength} durante {rounds} {'ronda' if rounds == 1 else 'rondas'}."
     row = get_object_or_404(ActiveEffect.objects.select_related("effect"), pk=_number(post.get("estado")), **owner)
     row.delete()
     return f"{name}: sin {row.effect.name}."
 
 
-def _free_action(combatant, action, encounter):
-    """By sides: one of its free actions spent (the highest initiative of the fight has 2 a round, the second 1), or
-    given back if it was a mistake. They come back with every round."""
-    name = combatant.display_name
-    allowed = free_actions(list(encounter.combatants.all())).get(combatant.pk, 0) if encounter.by_sides else 0
-    if not allowed:
-        raise TurnError(f"{name} no tiene acciones gratis: son de las dos iniciativas más altas.")
-    used = min(combatant.free_actions_used, allowed)
-    if action == "gratis_usar":
-        if used >= allowed:
-            raise TurnError(f"{name} ya ha gastado sus acciones gratis de esta ronda.")
-        combatant.free_actions_used = used + 1
-    elif used:
-        combatant.free_actions_used = used - 1
-    else:
-        return ""
-    combatant.save(update_fields=["free_actions_used"])
-    if action == "gratis_devolver":
-        return f"{name}: recupera una acción gratis."
-    left = allowed - combatant.free_actions_used
-    return f"{name} usa una acción gratis. " + (
-        "No le quedan más esta ronda." if not left else f"Le {'queda' if left == 1 else 'quedan'} {left}.")
+def _own_state(post, campaign, action):
+    """The master's own states (game rule 31): a special bleeding, a cursed fire… with a GIF of the library, what it
+    takes each activation and whether that goes through AP. Or one of them deleted (it leaves every card it was on)."""
+    if action == "estado_borrar":
+        effect = get_object_or_404(Effect, pk=_number(post.get("efecto")), campaign=campaign)
+        effect.delete()
+        return f"Estado borrado: {effect.name}."
+    name = post.get("nombre", "").strip()[:100]
+    if not name:
+        raise TurnError("Ponle nombre al estado.")
+    if Effect.objects.conditions(campaign).filter(name__iexact=name).exists():
+        raise TurnError(f"Ya hay un estado que se llama «{name}».")
+    gif = post.get("gif", "")
+    if gif not in fx.LIBRARY:
+        raise TurnError("Elige su GIF.")
+    dice = post.get("dano", "").strip()[:20]
+    if dice.strip("0") == "":
+        dice = ""
+    if dice and not (dice.isdigit() or DICE.match(dice)):
+        raise TurnError("El daño por activación se escribe como 1d6, 2d4+1 o 3.")
+    Effect.objects.create(name=name, description=post.get("descripcion", "").strip()[:2000], gif=gif, tick_dice=dice,
+                          tick_ignores_ap=post.get("ignora_ap") == "1", campaign=campaign)
+    return f"Nuevo estado: {name}." + (f" Quita {dice} al empezar cada activación." if dice else "")
 
 
 def joined_text(joined):
@@ -545,32 +715,60 @@ def _keep_pairs_together(combatants):
     return ordered
 
 
+def _starting(encounter, combatants, coming):
+    """Whoever starts an activation now: the group that has the turn, or (a side in block) the whole side. Where the
+    turn goes, and the fighters whose states take their toll."""
+    side = side_of(coming[0])
+    if in_block(encounter, side):
+        members = _side_members(combatants, side)
+        return combatants.index(members[0]), members
+    return combatants.index(coming[0]), coming
+
+
+def _announce(encounter, coming, switched):
+    """«Turno de Kaida.», «Turno de los enemigos: Orco 1.», or (in block) «Turno de los enemigos.»"""
+    side = side_of(coming[0])
+    if in_block(encounter, side):
+        return f"{phase_text(encounter, side)}."
+    if switched:
+        return f"{phase_text(encounter, side)}: {group_names(coming)}."
+    return f"Turno de {group_names(coming)}."
+
+
 def _next_by_sides(encounter, combatants, groups):
-    """By sides, «Siguiente»: whoever had the turn has acted. Next, whoever of its side has not acted yet (the first in
-    the order: the table can give the turn to another with «Le toca»), then the other side; when everyone has acted, a
-    new round, and the side that goes first starts again. Fighters out of the fight are passed by."""
+    """By sides, «Siguiente»: whoever had the turn has acted (in block, its whole side). Next, whoever of its side has
+    not acted yet (one by one: the first in the order; the table can give the turn to another with «Le toca»), then the
+    next side; when everyone has acted, a new round, and the side that goes first starts again. Fighters out of the
+    fight are passed by. The states of whoever starts an activation take their toll."""
     current, _ = _group_at(groups, min(encounter.turn_index, len(combatants) - 1))
     side = side_of(groups[current][0])
-    for combatant in groups[current]:
+    block = in_block(encounter, side)
+    done = _side_members(combatants, side) if block else groups[current]
+    for combatant in done:
         if not combatant.acted:
             combatant.acted = True
             combatant.save(update_fields=["acted"])
     waiting = [group for group in groups if _waiting(group)]
-    coming = next((group for group in waiting if side_of(group[0]) == side), waiting[0] if waiting else None)
+    coming = None if block else next((group for group in waiting if side_of(group[0]) == side), None)
+    if coming is None:
+        order = side_order(encounter, combatants)
+        later = order[order.index(side) + 1:] if side in order else order
+        coming = next((group for key in later for group in waiting if side_of(group[0]) == key),
+                      waiting[0] if waiting else None)
+    prefix = f"{done_text(encounter, side)}. " if block else ""
     if coming is None:
         encounter.round += 1
-        end_round(encounter)  # everyone can act again and has its free actions back
+        end_round(encounter)  # everyone can act again
         for combatant in combatants:
             combatant.acted = False
         coming = next((group for group in groups if _waiting(group)), groups[0])
-        msg = f"Ronda {encounter.round}. {phase_text(encounter, side_of(coming[0]))}: {group_names(coming)}."
-    elif side_of(coming[0]) != side:
-        msg = f"{phase_text(encounter, side_of(coming[0]))}: {group_names(coming)}."
+        msg = prefix + f"Ronda {encounter.round}. " + _announce(encounter, coming, True)
     else:
-        msg = f"Turno de {group_names(coming)}."
-    encounter.turn_index = combatants.index(coming[0])
+        msg = prefix + _announce(encounter, coming, side_of(coming[0]) != side)
+    encounter.turn_index, starting = _starting(encounter, combatants, coming)
     encounter.save(update_fields=["turn_index", "round"])
-    return msg
+    toll = take_toll(encounter, starting)
+    return (msg + " " + toll).strip()
 
 
 def _side_action(post, encounter, action):
@@ -601,11 +799,41 @@ def _side_action(post, encounter, action):
     if encounter.first_side == key:
         encounter.first_side = ""
         fields.append("first_side")
+    encounter.side_modes = {k: v for k, v in (encounter.side_modes or {}).items() if k != key}
+    fields.append("side_modes")
     encounter.save(update_fields=fields)
     moved = encounter.combatants.filter(side=key).update(side="")
     return f"Fuera el bando «{side['name']}»." + (
         f" Sus {moved} combatientes vuelven al grupo o a los enemigos." if moved > 1
         else " Su combatiente vuelve al grupo o a los enemigos." if moved else "")
+
+
+def _move(encounter, combatants, groups, combatant, before_pk):
+    """Dragged in the order strip: its turn (itself, or its pair) goes right before another's, or to the end of its
+    side (by sides) or of the fight. By sides it stays in its side. Whoever has the turn keeps it."""
+    actor = combatants[min(encounter.turn_index, len(combatants) - 1)]
+    g, _ = _group_at(groups, combatants.index(combatant))
+    moving = groups[g]
+    rest = [group for h, group in enumerate(groups) if h != g]
+    target = next((group for group in rest if any(c.pk == before_pk for c in group)), None)
+    side = side_of(moving[0])
+    if target is not None and encounter.by_sides and side_of(target[0]) != side:
+        target = None  # by sides a card stays in its side: dropped on another, it goes to the end of its own
+    if target is not None:
+        at = rest.index(target)
+    elif encounter.by_sides:
+        mine = [h for h, group in enumerate(rest) if side_of(group[0]) == side]
+        at = mine[-1] + 1 if mine else len(rest)
+    else:
+        at = len(rest)
+    rest.insert(at, moving)
+    ordered = [c for group in rest for c in group]
+    if ordered == combatants:
+        return ""
+    _renumber(ordered)
+    encounter.turn_index = _group_at(activation_groups(ordered), ordered.index(actor))[1]
+    encounter.save(update_fields=["turn_index"])
+    return f"{group_names(moving)}: nuevo puesto en el orden."
 
 
 def _master_action(request, campaign, encounter, action):
@@ -614,28 +842,41 @@ def _master_action(request, campaign, encounter, action):
         if encounter is not None:
             raise TurnError("Ya hay un combate en marcha.")
         try:
-            # Aegis plays by sides; the SRD, one by one. The master can change it during the fight.
+            # Aegis plays by sides, every side in block; the SRD, one by one. The master can change it during the fight.
             encounter = Encounter.objects.create(campaign=campaign, by_sides=campaign.is_aegis)
         except IntegrityError:
             raise TurnError("Ya hay un combate en marcha.")
-        # The party (its NPCs too), but not a hidden character: that would give it away (rule 24).
+        # The party (its NPCs too), but not a hidden character: that would give it away (rule 24). The master adds
+        # one when it shows up, as a silhouette for the players.
         for order, character in enumerate(campaign.party.filter(hidden=False).order_by("name")):
             Combatant.objects.create(encounter=encounter, character=character, order=order)
         return "Empieza el combate con el grupo. Añade a los enemigos y apunta la iniciativa."
+    if action in OWN_STATE_ACTIONS:
+        return _own_state(post, campaign, action)
     if encounter is None:
         raise TurnError("No hay ningún combate en marcha.")
     combatants = list(encounter.combatants.select_related("character"))
     groups = activation_groups(combatants)
     by_sides = encounter.by_sides
     if action == "modo":
-        wanted = post.get("modo") == "bandos"
-        if wanted == by_sides:
+        wanted = post.get("modo")
+        if wanted not in MODES:
+            raise TurnError("Elige cómo van los turnos.")
+        sides_on, modes = MODES[wanted]
+        if wanted == mode_of(encounter):
             return ""
-        encounter.by_sides = wanted
-        encounter.save(update_fields=["by_sides"])
+        encounter.by_sides, encounter.side_modes = sides_on, dict(modes)
+        encounter.save(update_fields=["by_sides", "side_modes"])
         encounter.combatants.update(acted=False, free_actions_used=0)
-        return ("Turnos por bandos: cada bando juega su fase entera, primero el de la iniciativa más alta."
-                if wanted else "Turnos uno a uno, por el orden del combate.")
+        return MODE_TEXT[wanted]
+    if action == "modo_bando":
+        # One side's way of playing its phase: in block or one by one (by sides).
+        key, value = post.get("bando", ""), post.get("valor", "")
+        if key not in encounter.side_keys() or value not in (BLOQUE, INDIVIDUAL):
+            raise TurnError("Elige un bando y cómo juega su fase.")
+        encounter.side_modes = {**(encounter.side_modes or {}), key: value}
+        encounter.save(update_fields=["side_modes"])
+        return f"{side_label(encounter, key)}: " + ("actúa en bloque." if value == BLOQUE else "actúa uno a uno.")
     if action == "primero":
         # Which side attacks first: the master's choice, or back to the side of the highest initiative ("").
         choice = post.get("bando", "")
@@ -648,23 +889,23 @@ def _master_action(request, campaign, encounter, action):
     if action in SIDE_ACTIONS:
         return _side_action(post, encounter, action)
     if action == "ronda":
-        # A new round when the master says so (fights by sides): cooldowns and effects tick, and the
-        # first of the order acts, unless the master gives the turn to another.
+        # A new round when the master says so: cooldowns and effects tick, and the first of the order acts (by sides,
+        # the side that goes first), unless the master gives the turn to another.
         encounter.round += 1
         encounter.turn_index = 0
         end_round(encounter)
-        coming = groups[0] if groups else None
-        if by_sides and groups:
+        if not groups:
+            encounter.save(update_fields=["turn_index", "round"])
+            return f"Ronda {encounter.round}."
+        coming = groups[0]
+        if by_sides:
             for combatant in combatants:
                 combatant.acted = False
             coming = next((group for group in groups if _waiting(group)), groups[0])
-            encounter.turn_index = combatants.index(coming[0])
+        encounter.turn_index, starting = _starting(encounter, combatants, coming) if by_sides else (0, coming)
         encounter.save(update_fields=["turn_index", "round"])
-        if coming is None:
-            return f"Ronda {encounter.round}."
-        if by_sides:
-            return f"Ronda {encounter.round}. {phase_text(encounter, side_of(coming[0]))}: {group_names(coming)}."
-        return f"Ronda {encounter.round}. Turno de {group_names(coming)}."
+        msg = f"Ronda {encounter.round}. " + (_announce(encounter, coming, True) if by_sides else f"Turno de {group_names(coming)}.")
+        return (msg + " " + take_toll(encounter, starting)).strip()
     if action == "siguiente":
         if not combatants:
             raise TurnError("Añade combatientes antes de pasar el turno.")
@@ -681,7 +922,7 @@ def _master_action(request, campaign, encounter, action):
         else:
             encounter.turn_index, coming = start + len(groups[current]), groups[current + 1]
         encounter.save(update_fields=["turn_index", "round"])
-        return msg + f"Turno de {group_names(coming)}."
+        return (msg + f"Turno de {group_names(coming)}. " + take_toll(encounter, coming)).strip()
     if action == "ordenar":
         actor = combatants[min(encounter.turn_index, len(combatants) - 1)] if combatants else None
         combatants.sort(key=lambda c: (c.initiative is None, -(c.initiative or 0), c.display_name))
@@ -718,7 +959,8 @@ def _master_action(request, campaign, encounter, action):
                 raise TurnError(str(error))
             if side:
                 Combatant.objects.filter(pk__in=[c.pk for c in joined]).update(side=side)
-            return joined_text(joined) + (f" Bando: {side_label(encounter, side)}." if side else "")
+            hidden = " Está oculto: los jugadores ven su silueta." if character.hidden else ""
+            return joined_text(joined) + (f" Bando: {side_label(encounter, side)}." if side else "") + hidden
         order = max((c.order for c in combatants), default=-1) + 1
         name = post.get("nombre", "").strip()[:100]
         hp = _number(post.get("vida"))
@@ -732,13 +974,32 @@ def _master_action(request, campaign, encounter, action):
         combatant.initiative = _number(post.get("valor"))
         combatant.save(update_fields=["initiative"])
         return ""
+    if action in FLASHES:
+        # «Pifia» or «Crítico»: every screen that sees the card while it is fresh plays it once.
+        combatant.flash, combatant.flash_at = action, timezone.now()
+        combatant.save(update_fields=["flash", "flash_at"])
+        return FLASHES[action].format(name=combatant.display_name)
+    if action == "revelar":
+        # A hidden character shows itself (game rule 24): out of the shadow, for everyone.
+        if combatant.character is None or not combatant.character.hidden:
+            return ""
+        Character.objects.filter(pk=combatant.character_id).update(hidden=False)
+        return f"{combatant.display_name} se revela: los jugadores ya lo ven."
     if action == "turno":
-        # The master gives the turn to whoever they want, whatever the order says (to a pair, both). By sides, this is
-        # how the table decides on the fly who of the side acts now.
+        # The master gives the turn to whoever they want, whatever the order says (to a pair, both; to a side in block,
+        # the whole side). By sides, this is how the table decides on the fly who acts now.
         g, start = _group_at(groups, combatants.index(combatant))
-        encounter.turn_index = start
+        if by_sides:
+            index, starting = _starting(encounter, combatants, groups[g])
+        else:
+            index, starting = start, groups[g]
+        encounter.turn_index = index
         encounter.save(update_fields=["turn_index"])
-        return f"Turno de {group_names(groups[g])}."
+        side = side_of(combatant)
+        msg = f"{phase_text(encounter, side)}." if by_sides and in_block(encounter, side) else f"Turno de {group_names(groups[g])}."
+        return (msg + " " + take_toll(encounter, starting)).strip()
+    if action == "mover":
+        return _move(encounter, combatants, groups, combatant, _number(post.get("antes_de")))
     if action in ("antes", "despues"):
         # One place earlier or later in the order (a pair moves as one; by sides, within its side); whoever has the
         # turn keeps it.
@@ -781,7 +1042,7 @@ def turns_action(request, campaign):
     try:
         with transaction.atomic():
             encounter = Encounter.objects.select_for_update().filter(campaign=campaign, active=True).first()
-            if action in HP_ACTIONS + STATE_ACTIONS + FREE_ACTION_ACTIONS:
+            if action in HP_ACTIONS + STATE_ACTIONS:
                 if encounter is None:
                     raise TurnError("No hay ningún combate en marcha.")
                 combatant = get_object_or_404(Combatant.objects.select_related("character"),
@@ -791,9 +1052,7 @@ def turns_action(request, campaign):
                 if not request.is_master and not (character and not character.is_npc and character.player_id == request.user.pk):
                     master_only(request)
                 if action in STATE_ACTIONS:
-                    msg = _state(request.POST, combatant, action)
-                elif action in FREE_ACTION_ACTIONS:
-                    msg = _free_action(combatant, action, encounter)
+                    msg = _state(request.POST, combatant, action, campaign)
                 else:
                     msg = _touch(request, combatant, action, encounter)
             else:

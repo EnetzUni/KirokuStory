@@ -1,0 +1,65 @@
+{% load i18n almacen %}{% comment %}
+The gallery of a sheet, in both views (sheet_panel.html «Biografía» and sheet_paper.html): its subtitle, the portraits it can wear
+(each with its own framing, worn or not: views_characters.keep_in_gallery) and pictures of its story. Pressing a picture
+shows it whole (mesa.js «Ver imagen»). Needs `act`, `character`, `can_edit`, `gallery_portraits` and `gallery_story`.
+{% endcomment %}{# Its gallery: the portraits it can wear (each with its own framing, worn or not) and pictures of its story. #}
+        {# Pressing one shows it whole (mesa.js «Ver imagen»). #}
+{% if gallery_portraits or gallery_story or can_edit or character.subtitle %}
+        <section class="tarjeta compacta galeria" aria-labelledby="h-galeria">
+            <h2 id="h-galeria" class="rotulo">{% translate "Galería" %}</h2>
+            {% if can_edit %}
+            {# Its short line, under its picture in «Personajes» and under its name here. #}
+            <form method="post" action="{{ act }}" data-ajax data-target="#ficha" class="galeria-subir">{% include "partials/sheet_hidden.html" %}
+                <label class="pequeno atenuado" for="subtitulo">{% translate "Subtítulo" %}</label>
+                <input id="subtitulo" class="entrada" name="subtitulo" maxlength="120" value="{{ character.subtitle }}" placeholder="{% translate 'Una frase corta: sale bajo su imagen en «Personajes»' %}">
+                <button class="btn" name="accion" value="subtitulo">{% translate "Guardar" %}</button>
+            </form>
+            {% endif %}
+            <h3 class="galeria-titulo">{% translate "Retratos" %}</h3>
+            {% if gallery_portraits %}
+            <ul class="galeria-lista">
+                {% for img in gallery_portraits %}
+                <li class="galeria-item{% if img.worn %} lleva{% endif %}">
+                    <button type="button" class="galeria-imagen retrato-mini" data-ver-imagen="{{ img.url }}" data-pie="{{ character.name }}" title="{% translate 'Ver la imagen entera' %}"><img src="{{ img.url }}" referrerpolicy="no-referrer" style="{{ img.url|encuadre }}" alt="" loading="lazy"></button>
+                    {% if img.worn %}<span class="pastilla p-verde">{% translate "Lo lleva" %}</span>
+                    {% elif can_edit %}
+                    <form method="post" action="{{ act }}" data-ajax data-target="#ficha" class="fila-s" style="gap:4px;justify-content:center">{% include "partials/sheet_hidden.html" %}
+                        <button class="btn btn-pequeno" name="accion" value="galeria_usar:{{ img.pk }}">{% translate "Llevar" %}</button>
+                        <button class="btn btn-pequeno btn-texto" name="accion" value="galeria_quitar:{{ img.pk }}" title="{% translate 'Quitar de la galería' %}" data-confirmar="{% translate '¿Quitar este retrato de su galería?' %}">✕</button>
+                    </form>{% endif %}
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}<p class="pequeno atenuado">{% translate "Todavía no tiene retrato." %}</p>{% endif %}
+            {% if can_edit %}
+            <form method="post" action="{{ act }}" data-ajax data-target="#ficha" class="galeria-subir">{% include "partials/sheet_hidden.html" %}<input type="hidden" name="accion" value="galeria_retrato">
+                {% translate "Añadir retrato" as add_portrait %}
+                {% selector_imagen "imagen" "" id="galeria-retrato" vista=False enlace=False quitar=False autoenviar=True etiqueta=add_portrait encuadre="personaje" nombre=character.name %}
+                <button class="btn sin-js">{% translate "Añadir" %}</button>
+                <span class="ayuda">{% translate "Se guarda con su encuadre; «Llevar» lo pone de retrato." %}</span>
+            </form>
+            {% endif %}
+            <h3 class="galeria-titulo">{% translate "Su historia" %}</h3>
+            {% if gallery_story %}
+            <ul class="galeria-lista historia">
+                {% for img in gallery_story %}
+                <li class="galeria-item">
+                    <button type="button" class="galeria-imagen" data-ver-imagen="{{ img.url }}" data-pie="{{ img.caption }}" title="{% translate 'Ver la imagen entera' %}"><img src="{{ img.url }}" referrerpolicy="no-referrer" style="{{ img.url|encuadre }}" alt="{{ img.caption }}" loading="lazy"></button>
+                    {% if img.caption %}<span class="pequeno">{{ img.caption }}</span>{% endif %}
+                    {% if can_edit %}<form method="post" action="{{ act }}" data-ajax data-target="#ficha">{% include "partials/sheet_hidden.html" %}
+                        <button class="btn btn-pequeno btn-texto" name="accion" value="galeria_quitar:{{ img.pk }}" data-confirmar="{% translate '¿Quitar esta imagen de su galería?' %}">{% translate "Quitar" %}</button></form>{% endif %}
+                </li>
+                {% endfor %}
+            </ul>
+            {% elif not can_edit %}<p class="pequeno atenuado">{% translate "Sin imágenes de su historia." %}</p>{% endif %}
+            {% if can_edit %}
+            <form method="post" action="{{ act }}" data-ajax data-target="#ficha" class="galeria-subir">{% include "partials/sheet_hidden.html" %}
+                {% translate "Elegir imagen" as pick_label %}
+                {% selector_imagen "imagen" "" id="galeria-historia" vista=False quitar=False etiqueta=pick_label encuadre="personaje" nombre=character.name %}
+                <label class="sr-only" for="galeria-pie">{% translate "Pie de foto" %}</label>
+                <input id="galeria-pie" class="entrada" name="pie" maxlength="200" placeholder="{% translate 'Qué se ve (opcional)' %}">
+                <button class="btn" name="accion" value="galeria_historia">{% translate "Añadir a su historia" %}</button>
+            </form>
+            {% endif %}
+        </section>
+        {% endif %}
