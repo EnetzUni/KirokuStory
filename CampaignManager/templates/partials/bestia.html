@@ -1,0 +1,17 @@
+{% load i18n mesa almacen %}{% firstof c.add_as "personaje" as kind %}
+{# One card of the bestiary of «Añadir combatientes»: its portrait, what it is, and how many come in (a generic NPC, as #}
+{# many as asked; a person, once). All the cards are in one form (turns_list.html): its button says who comes in, and #}
+{# «cuantos-<pk>» how many. The side they join is chosen once over the cards ([data-bando-bestiario]). #}
+{% spaceless %}<article class="bestia{% if c.fighting %} en-combate{% endif %}" data-buscar="{{ c.search|default:c.name }}">
+    <div class="bestia-retrato" style="background:{{ c|avatar_color }}">{% if c.portrait %}<img src="{{ c.portrait }}" alt="" loading="lazy" referrerpolicy="no-referrer" style="{{ c.portrait|encuadre }}">{% else %}{{ c.name|initial }}{% endif %}
+        {% if c.fighting %}<span class="pastilla p-acento">{% translate "En combate" %}</span>{% elif c.hidden %}<span class="pastilla p-morado">{% translate "Oculto" %}</span>{% elif c.generic %}<span class="pastilla">{% translate "Genérico" %}</span>{% endif %}</div>
+    <div class="bestia-cuerpo">
+        <span class="bestia-nombre">{{ c.name }}</span>
+        <span class="bestia-dato">{% if c.char_class %}{{ c.char_class.name }} · {% endif %}{% translate "nv" %} {{ c.level }} · {% translate "vida" %} {{ c.hp }}</span>
+        {% if c.acts_with %}<span class="bestia-dato">{% blocktranslate with name=c.acts_with.name %}Entra con {{ name }}{% endblocktranslate %}</span>{% endif %}
+        {% if not c.fighting %}<span class="bestia-anadir">
+            {% if c.generic %}<span data-numeros style="display:contents"><input id="cuantos-{{ c.pk }}" type="number" name="cuantos-{{ c.pk }}" min="1" max="{{ max_at_once }}" value="1" inputmode="numeric" data-conservar aria-label="{% blocktranslate with name=c.name %}Cuántos de {{ name }}{% endblocktranslate %}"></span>{% endif %}
+            <button class="btn btn-pequeno" name="{{ kind }}" value="{{ c.pk }}" aria-label="{% blocktranslate with name=c.name %}Añadir a {{ name }}{% endblocktranslate %}">+ {% translate "Añadir" %}</button>
+        </span>{% endif %}
+    </div>
+</article>{% endspaceless %}

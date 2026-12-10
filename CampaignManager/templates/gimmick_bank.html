@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% load i18n mesa %}
+{% block title %}{% translate "Banco de gimmicks" %} · {{ campaign.name }}{% endblock %}
+{% block content %}
+<section id="banco" class="pila" aria-labelledby="h-banco">
+    <div class="cabeza-seccion">
+        <h1 id="h-banco"><span aria-hidden="true">🎲</span> {% translate "Banco de gimmicks" %}</h1>
+        <a class="btn" href="{% url 'dynamics' campaign.pk %}"><span aria-hidden="true">✦</span> {% translate "Habilidades únicas" %}</a>
+    </div>
+    <p class="ayuda">{% blocktranslate count n=total %}{{ n }} idea para la habilidad única de un personaje o la dinámica de un jefe.{% plural %}{{ n }} ideas para la habilidad única de un personaje o la dinámica de un jefe.{% endblocktranslate %}
+        {% translate "Cada una rompe una regla del juego, se lleva a mano en la mesa y tiene cómo ganarle. Son un punto de partida: cámbiales los números y el nombre." %}
+</p>
+    <form method="get" role="search" class="buscar-personajes" data-filtrar="#banco">
+        <label class="sr-only" for="buscar-banco">{% translate "Buscar en el banco" %}</label>
+        <input id="buscar-banco" class="entrada" type="search" name="q" autocomplete="off" placeholder="{% translate 'Buscar: fases, esbirros, terreno, fichas…' %}">
+    </form>
+    {% if is_master and givable %}
+    {# One form for the whole bank: who gets it, here; which one, the «Dárselo» button pressed on its card. #}
+    <form id="dar-gimmick" method="post" action="{% url 'gimmick_give' campaign.pk %}" class="fila-s banco-a-quien">{% csrf_token %}
+        <label class="etiqueta" for="dar-a">{% translate "Dar a" %}</label>
+        <select id="dar-a" name="personaje" class="entrada" required>
+            <option value="">{% translate "— Elige un PNJ —" %}</option>
+            {% for c in givable %}<option value="{{ c.pk }}">{{ c.name }}</option>{% endfor %}
+        </select>
+        <span class="ayuda">{% translate "y pulsa «Dárselo» en el gimmick que quieras: lo tendrá como un gimmick más, para adaptarlo en su ficha." %}</span>
+    </form>
+    {% endif %}
+    <nav class="fila-s" aria-label="{% translate 'Tipos de gimmick' %}">
+        {% for kind, entries in kinds %}<a class="chip" href="#tipo-{{ forloop.counter }}">{{ kind }} <span class="pastilla">{{ entries|length }}</span></a>{% endfor %}
+    </nav>
+    {% for kind, entries in kinds %}
+    <section id="tipo-{{ forloop.counter }}" class="pila-s" data-filtro-grupo data-filtro-seccion aria-labelledby="h-tipo-{{ forloop.counter }}">
+        <h2 id="h-tipo-{{ forloop.counter }}" class="rotulo">{{ kind }}</h2>
+        <div class="rejilla-dinamicas">
+            {% for e in entries %}
+            <article id="gimmick-{{ e.key }}" class="entrada-dinamica banco-gimmick" data-buscar="{{ e.search }}">
+                {% include "partials/unique_skill_card.html" with name=e.name text=e.text hint=False owner="" %}
+                {% if is_master and givable %}<button class="btn btn-pequeno banco-dar" form="dar-gimmick" name="gimmick" value="{{ e.key }}">{% translate "Dárselo" %}</button>{% endif %}
+            </article>
+            {% endfor %}
+        </div>
+        <p class="atenuado" data-filtro-vacio hidden>{% translate "Ninguno con eso." %}</p>
+    </section>
+    {% endfor %}
+</section>
+{% endblock %}

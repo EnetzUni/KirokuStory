@@ -1,0 +1,40 @@
+{% load i18n mesa %}{% comment %}
+A unique skill (game rule 17) as a card, by its parts (dynamics.skill_parts): its name and how it is used (chips), the
+rule of the game it breaks (crossed out), its summary, how it works step by step, its small print and how the party
+beats it. A boss's or named enemy's skill is its dynamic: what makes its fight unlike any other. Needs `name` and `text`;
+`hint` (the master, on an enemy) says what its dynamic still lacks; `owner`, a character to name over it (the gallery).
+{% endcomment %}{% with p=text|dinamica %}
+<div class="dinamica{% if p.shaped %} con-regla{% endif %}">
+    <header class="dinamica-cabeza">
+        <span class="dinamica-sello" aria-hidden="true">✦</span>
+        <span class="dinamica-titulo">
+            <span class="dinamica-rotulo">{% if p.shaped %}{% translate "Dinámica de combate" %}{% else %}{% translate "Habilidad única" %}{% endif %}{% if owner %} · {{ owner }}{% endif %}</span>
+            <b class="dinamica-nombre">{{ name }}</b>
+        </span>
+        {% if p.chips %}<span class="dinamica-chips">{% for chip in p.chips %}<span class="pastilla">{{ chip }}</span>{% endfor %}</span>{% endif %}
+    </header>
+    {% if p.rule %}
+    <p class="dinamica-regla"><span class="dinamica-regla-rotulo">{% translate "Rompe una regla" %}</span>
+        <s class="dinamica-regla-texto">{{ p.rule }}</s><span class="sr-only"> ({% translate "aquí ya no se cumple" %})</span></p>
+    {% endif %}
+    {% for line in p.summary %}<p class="dinamica-resumen">{{ line }}</p>{% endfor %}
+    {% if p.steps %}
+    <ol class="dinamica-pasos">
+        {% for step in p.steps %}<li>{% if step.label %}<b>{{ step.label }}:</b> {% endif %}{{ step.text }}</li>{% endfor %}
+    </ol>
+    {% endif %}
+    {% for line in p.notes %}<p class="dinamica-nota">{{ line }}</p>{% endfor %}
+    {% if p.table %}
+    <div class="dinamica-mesa"><span class="dinamica-mesa-rotulo"><span aria-hidden="true">🎲</span> {% translate "En mesa, a mano" %}</span><p>{{ p.table }}</p></div>
+    {% endif %}
+    {% if p.counter %}
+    <div class="dinamica-contra"><span class="dinamica-contra-rotulo"><span aria-hidden="true">⚔</span> {% translate "Cómo se le gana" %}</span><p>{{ p.counter }}</p></div>
+    {% endif %}
+    {% if hint %}{% if not p.rule or not p.counter or not p.table %}
+    <p class="dinamica-falta"><b>{% translate "Para que su combate sea único y se lleve a mano, le falta" %}:</b>
+        {% if not p.rule %}<span>{% translate "la regla que rompe" %}</span>{% endif %}
+        {% if not p.table %}<span>{% translate "cómo llevarlo en mesa" %}</span>{% endif %}
+        {% if not p.counter %}<span>{% translate "cómo se le gana" %}</span>{% endif %}</p>
+    {% endif %}{% endif %}
+</div>
+{% endwith %}

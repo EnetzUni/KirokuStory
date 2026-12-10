@@ -3,7 +3,7 @@ import re
 
 from django.db.models import F, Max, OuterRef, Q, Subquery
 
-from . import rules
+from . import fx, rules
 from .models import ActiveEffect, Character, CharacterAbility, Combatant, Encounter, Post, Scene
 
 
@@ -51,21 +51,65 @@ def end_round(encounter):
 
 def add_condition(effect, rounds, character=None, combatant=None, value=None):
     """Put a state on a character (or on an enemy without a sheet) for some rounds, with an intensity if it has one
-    (Sangrado 3). A state it already suffers is not doubled: it lasts the longer of the two, and keeps the stronger."""
+    (Sangrado 3). A state it already suffers is not doubled: it lasts the longer of the two, and keeps the stronger.
+    Cansancio is the exception: it adds up, its intensity being levels (1 if none is given), and at level 6 its sufferer
+    dies (see exhaust). The row comes back with `killed` True if that happened."""
     owner = {"character": character} if character is not None else {"combatant": combatant}
     row = ActiveEffect.objects.filter(effect=effect, **owner).first()
+    levels = fx.kind_for(effect.name, effect.gif) in fx.LEVELS
+    if levels:
+        value = min((row.value or 1 if row else 0) + (value or 1), fx.EXHAUSTION_DEATH)
     if row is None:
-        return ActiveEffect.objects.create(effect=effect, remaining_turns=rounds, value=value, **owner)
-    fields = []
-    if rounds > row.remaining_turns:
-        row.remaining_turns = rounds
-        fields.append("remaining_turns")
-    if value and (row.value or 0) < value:
-        row.value = value
-        fields.append("value")
-    if fields:
-        row.save(update_fields=fields)
+        row = ActiveEffect.objects.create(effect=effect, remaining_turns=rounds, value=value, **owner)
+    else:
+        fields = []
+        if rounds > row.remaining_turns:
+            row.remaining_turns = rounds
+            fields.append("remaining_turns")
+        if value and (levels or (row.value or 0) < value):
+            row.value = value
+            fields.append("value")
+        if fields:
+            row.save(update_fields=fields)
+    row.killed = levels and value >= fx.EXHAUSTION_DEATH and exhaust(character, combatant)
     return row
+
+
+def condition_text(name, effect, row, rounds, value=None):
+    """What to tell after a state is put: «Orco: Quemado 2 durante 3 rondas.»; Cansancio, its level now, and death at 6."""
+    if fx.kind_for(effect.name, effect.gif) not in fx.LEVELS:
+        strength = f" {value}" if value else ""
+        return f"{name}: {effect.name}{strength} durante {rounds} {'ronda' if rounds == 1 else 'rondas'}."
+    if row.value >= fx.EXHAUSTION_DEATH:
+        return (f"{name}: {effect.name} nivel {row.value}. ¡Muere de agotamiento!" if row.killed
+                else f"{name}: {effect.name} nivel {row.value}.")
+    return f"{name}: {effect.name} nivel {row.value} de {fx.EXHAUSTION_DEATH - 1}."
+
+
+def exhaust(character=None, combatant=None):
+    """Cansancio 6: a person dies; a generic NPC (it never dies, game rule 25) and an enemy without a sheet are out of
+    the fight at 0 hit points. Whether it changed anything."""
+    if character is not None:
+        if character.dead:
+            return False
+        if character.generic:
+            character.temp_hp = 0
+            character.save(update_fields=["temp_hp"])
+        else:
+            character.dead = True
+            character.save(update_fields=["dead"])
+        return True
+    if combatant is None or not combatant.hp:
+        return False
+    combatant.hp = 0
+    combatant.save(update_fields=["hp"])
+    return True
+
+
+def magic_drained(character):
+    """Whether the character suffers a state that takes its magic away (Drenado mágico): it cannot use magic."""
+    rows = ActiveEffect.objects.filter(character=character).select_related("effect")
+    return any(fx.kind_for(row.effect.name, row.effect.gif) == "drenado" for row in rows)
 
 
 # ---- Pairs that act at once (Shayne and Aurox) ----
@@ -187,3 +231,48 @@ def copy_into_fight(template, campaign, encounter, initiative=None, how_many=1):
     if partner is None or not partner.is_npc_template or partner.pk == template.pk:
         partner = None
     return into_fight(template, campaign, encounter, initiative, how_many, partner)
+
+
+# ---- What the players know of a character (game rule 24): oculto, desconocido, conocido ----
+
+KNOWLEDGE = {
+    "oculto": "Oculto: no saben cómo es ni lo que hace",
+    "desconocido": "Desconocido: saben cómo es, pero no sus armas, ataques ni habilidades",
+    "conocido": "Conocido: saben cómo es y todo lo que hace",
+}
+
+
+def knowledge_of(character):
+    """What the players know of it: hidden (a silhouette and «???»), its looks only, or everything. The party's
+    characters (the players', and an NPC in the party) are known, unless the master hides one."""
+    if character.hidden:
+        return "oculto"
+    if character.known or not character.is_npc or character.in_party:
+        return "conocido"
+    return "desconocido"
+
+
+def reader_knows(character, user, is_master):
+    """What one reader knows of it: the master and its own player, everything; anyone else, what the players know."""
+    if is_master or (character.player_id and character.player_id == user.pk):
+        return "conocido"
+    return knowledge_of(character)
+
+
+def set_knowledge(character, level):
+    """The master says what the players know of it. Returns what to tell ("" if nothing changed)."""
+    from .silueta import silhouette_of
+    if level not in KNOWLEDGE or level == knowledge_of(character):
+        return ""
+    if level == "desconocido" and (not character.is_npc or character.in_party):
+        return ""  # the party is always known: hidden, or not
+    hidden, known = level == "oculto", level == "conocido"
+    fields = [name for name, value in (("hidden", hidden), ("known", known)) if getattr(character, name) != value]
+    character.hidden, character.known = hidden, known
+    character.save(update_fields=fields)
+    if hidden:  # its silhouette, ready for when it shows up in a fight
+        silhouette_of(character)
+    name = character.name
+    return {"oculto": f"{name} queda oculto a los jugadores: no saben cómo es ni lo que hace.",
+            "desconocido": f"Los jugadores ven a {name}, pero no saben sus armas ni sus habilidades.",
+            "conocido": f"Los jugadores ya conocen a {name}: sus armas, ataques y habilidades."}[level]

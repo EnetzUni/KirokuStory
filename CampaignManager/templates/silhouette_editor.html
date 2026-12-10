@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% load i18n mesa %}
+{% block title %}{% blocktranslate with name=character.name %}Silueta de {{ name }}{% endblocktranslate %} · {{ block.super }}{% endblock %}
+{% block content %}
+{% comment %}The master traces by hand the figure of a hidden character's silhouette (silueta.py, views_characters.
+silhouette_editor), when the automatic one misses. Like the background removers' «restore and erase» brushes: over the
+whole portrait, the figure in violet; a brush and a lasso that add to it or take from it, undo, zoom; and beside it, the
+card as the players will see it, framed as in a fight. silueta.js does the drawing; without JavaScript, only «Volver a
+la automática» works.{% endcomment %}
+<section class="pila silueta-editor" aria-labelledby="h-silueta">
+    <nav class="migas" aria-label="{% translate 'Ruta' %}"><a href="{% url 'characters' campaign.pk %}">{% translate "Personajes" %}</a> <span aria-hidden="true">›</span>
+        <a href="{% url 'sheet' campaign.pk character.pk %}">{{ character.name }}</a> <span aria-hidden="true">›</span> <span>{% translate "Silueta" %}</span></nav>
+    <header class="silueta-cabeza">
+        <div class="pila-s">
+            <h1 id="h-silueta">{% blocktranslate with name=character.name %}Silueta de {{ name }}{% endblocktranslate %}</h1>
+            <p class="atenuado">{% translate "Mientras esté oculto, los jugadores solo ven su sombra y un «?». Si la automática no acierta, trázala tú: pinta la figura sobre su retrato." %}</p>
+        </div>
+        <span class="fila-s">
+            {% if traced %}<span class="pastilla p-morado">{% translate "Trazada a mano" %}</span>{% else %}<span class="pastilla">{% translate "Automática" %}</span>{% endif %}
+            {% if not character.hidden %}<span class="pastilla p-ambar" title="{% translate 'Su silueta solo se ve mientras está oculto a los jugadores' %}">{% translate "Ahora no está oculto" %}</span>{% endif %}
+        </span>
+    </header>
+
+    {% if not can_draw %}
+    <div class="tarjeta">
+        <p>{% if not character.portrait %}{% translate "No tiene retrato: su silueta es una sombra sin figura. Ponle uno para poder trazarla." %}{% else %}{% translate "Este servidor no tiene OpenCV, que es lo que dibuja las siluetas: los jugadores ven el retrato oscurecido por un filtro." %}{% endif %}</p>
+        <a class="btn" href="{{ back }}">{% translate "Volver" %}</a>
+    </div>
+    {% else %}
+    <form method="post" class="silueta-zona" data-silueta data-figura="{% url 'character_silhouette_figure' campaign.pk character.pk %}"
+          data-buscando="{% translate 'Buscando su figura…' %}" data-de-mano="{% translate 'Tu trazado de la última vez: corrígelo o sigue.' %}"
+          data-de-automatica="{% translate 'La figura que encontró sola: corrígela, o vacíala y trázala entera.' %}"
+          data-sin-figura="{% translate 'No encontró ninguna figura: píntala tú.' %}" data-sin-foto="{% translate 'No se puede cargar su retrato.' %}"
+          data-dirty="{% translate 'Cambios sin guardar.' %}">{% csrf_token %}
+        <input type="hidden" name="next" value="{{ back }}">
+        <input type="hidden" name="figura" value="" data-figura-campo>
+
+        <div class="silueta-lienzo" data-lienzo>
+            <div class="silueta-escenario" data-escenario>
+                <img class="silueta-foto" src="{{ picture }}" alt="{% blocktranslate with name=character.name %}Retrato de {{ name }}{% endblocktranslate %}" referrerpolicy="no-referrer" data-foto draggable="false">
+                <canvas class="silueta-capa" data-capa aria-hidden="true"></canvas>
+                <canvas class="silueta-capa" data-trazo aria-hidden="true"></canvas>
+                <span class="silueta-cursor" data-cursor hidden></span>
+            </div>
+            <p class="silueta-aviso" data-aviso>{% translate "Buscando su figura…" %}</p>
+        </div>
+
+        <aside class="silueta-panel" aria-label="{% translate 'Herramientas' %}">
+            <div class="tarjeta pila-s">
+                <h2 class="rotulo">{% translate "Herramienta" %}</h2>
+                <span class="chips-unidos silueta-dos" role="group" aria-label="{% translate 'Herramienta' %}">
+                    <button type="button" class="chip" data-herramienta="pincel" aria-pressed="true" title="{% translate 'Pincel (B): pinta por donde pasas' %}">{% include "partials/icono.html" with nombre="pincel" tam=18 %} {% translate "Pincel" %}</button>
+                    <button type="button" class="chip" data-herramienta="lazo" aria-pressed="false" title="{% translate 'Lazo (L): rodea una zona y se rellena entera' %}">{% include "partials/icono.html" with nombre="lazo" tam=18 %} {% translate "Lazo" %}</button>
+                </span>
+                <span class="chips-unidos silueta-dos" role="group" aria-label="{% translate 'Qué hace' %}">
+                    <button type="button" class="chip silueta-modo" data-modo="anadir" aria-pressed="true" title="{% translate 'Añade a la figura (X cambia; con Alt, lo contrario mientras lo pulsas)' %}">＋ {% translate "Figura" %}</button>
+                    <button type="button" class="chip silueta-modo" data-modo="quitar" aria-pressed="false" title="{% translate 'Quita de la figura: lo que pintes vuelve a ser fondo' %}">− {% translate "Fondo" %}</button>
+                </span>
+                <label class="silueta-grosor" data-grosor-caja>
+                    <span class="pequeno">{% translate "Grosor" %}</span>
+                    <input type="range" min="2" max="140" value="28" data-grosor>
+                    <output class="pequeno" data-grosor-valor>28</output>
+                </label>
+                <div class="fila-s">
+                    <button type="button" class="btn btn-pequeno" data-deshacer disabled title="Ctrl+Z">↶ {% translate "Deshacer" %}</button>
+                    <button type="button" class="btn btn-pequeno" data-rehacer disabled title="Ctrl+Y">↷ {% translate "Rehacer" %}</button>
+                </div>
+                <div class="fila-s">
+                    <span class="pequeno atenuado">{% translate "Zoom" %}</span>
+                    <span class="chips-unidos">
+                        <button type="button" class="chip" data-zoom="-1" aria-label="{% translate 'Alejar' %}">−</button>
+                        <button type="button" class="chip" data-zoom="0" title="{% translate 'Que quepa entera' %}" data-zoom-valor>100%</button>
+                        <button type="button" class="chip" data-zoom="1" aria-label="{% translate 'Acercar' %}">+</button>
+                    </span>
+                </div>
+                <div class="fila-s">
+                    <button type="button" class="btn btn-pequeno btn-texto" data-desde-automatica title="{% translate 'Lo que encuentra sola, para corregirlo' %}">{% translate "Empezar de la automática" %}</button>
+                    <button type="button" class="btn btn-pequeno btn-texto" data-vaciar>{% translate "Vaciar" %}</button>
+                </div>
+                <p class="ayuda silueta-teclas">{% translate "B pincel · L lazo · X figura o fondo · [ ] grosor · Ctrl+Z deshacer · rueda + Ctrl, zoom" %}</p>
+            </div>
+            <div class="tarjeta pila-s">
+                <h2 class="rotulo">{% translate "Así la verán" %}</h2>
+                <div class="silueta-carta" aria-hidden="true">
+                    <canvas data-previa style="{{ character.portrait|encuadre }}"></canvas>
+                    <span class="silueta-signo">?</span>
+                </div>
+                <label class="casilla pequeno"><input type="checkbox" data-ver-resultado> {% translate "Ver el resultado en grande" %}</label>
+            </div>
+        </aside>
+
+        <div class="editor-pie">
+            <button type="submit" class="btn btn-principal" data-guardar disabled>{% translate "Guardar silueta" %}</button>
+            <a class="btn" href="{{ back }}">{% translate "Cancelar" %}</a>
+            {% if traced %}<button type="submit" class="btn btn-texto" name="accion" value="automatica" data-automatica>{% translate "Volver a la automática" %}</button>{% endif %}
+            <span class="pequeno atenuado" data-estado role="status"></span>
+        </div>
+    </form>
+    {% endif %}
+</section>
+{% endblock %}
+{% block scripts %}<script src="{% asset 'js/silueta.js' %}"></script>{% endblock %}

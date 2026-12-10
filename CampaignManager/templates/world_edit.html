@@ -14,9 +14,16 @@ Without JavaScript it is a plain form; mesa.js («Editor de páginas del mundo»
     {% if object %}<a href="{% url 'world_page' campaign.pk object.slug %}">{{ object.title }}</a><span aria-hidden="true">›</span><span style="color:var(--text)">{% translate "Editar" %}</span>
     {% else %}<span style="color:var(--text)">{% translate "Nueva página" %}</span>{% endif %}
 </nav>
-<form method="post" class="editor-pagina" data-editor-pagina>
+<form method="post" class="editor-pagina" data-editor-pagina data-borrador="{{ request.path }}"
+      data-palabra="{% translate '1 palabra' %}" data-palabras="{% translate '%s palabras' %}">
     {% csrf_token %}
     {% if form.non_field_errors %}<div class="aviso">{{ form.non_field_errors }}</div>{% endif %}
+    {# What was written here and not saved (the tab closed, the battery…), kept in this browser: back with one click. #}
+    <div class="borrador-aviso" data-borrador-aviso role="status" hidden>
+        <span data-borrador-texto data-plantilla="{% translate 'Tienes un borrador sin guardar de esta página, del %s.' %}"></span>
+        <button type="button" class="btn btn-pequeno" data-borrador-recuperar>{% translate "Recuperarlo" %}</button>
+        <button type="button" class="btn btn-texto btn-pequeno" data-borrador-descartar>{% translate "Descartarlo" %}</button>
+    </div>
     <div class="editor-rejilla">
         <div class="editor-principal tarjeta">
             <div class="editor-titulo-campo">
@@ -35,6 +42,11 @@ Without JavaScript it is a plain form; mesa.js («Editor de páginas del mundo»
                 <p class="ayuda" data-intro-categoria>{% for c in category_radios %}{% if c.radio.data.value == form.category.value %}{% translate c.intro %}{% endif %}{% endfor %}</p>
                 {{ form.category.errors }}
             </fieldset>
+            {# An empty page: the questions its kind usually answers, to start from (editores.js). #}
+            <div class="plantillas-pagina" data-plantillas hidden>
+                <button type="button" class="btn btn-pequeno" data-poner-guion>{% include "partials/icono.html" with nombre="mas" tam=16 %} {% translate "Empezar con un guion" %}</button>
+                <span class="ayuda" data-guion-vista></span>
+            </div>
             {% include "partials/wiki_field.html" with field=form.body %}
             {% include "partials/wiki_field.html" with field=form.secret secret=True %}
         </div>
@@ -67,9 +79,9 @@ Without JavaScript it is a plain form; mesa.js («Editor de páginas del mundo»
     </div>
 
     <div class="editor-pie">
-        <button type="submit" class="btn btn-principal">{% if object %}{% translate "Guardar cambios" %}{% else %}{% translate "Crear página" %}{% endif %}</button>
+        <button type="submit" class="btn btn-principal" data-guardar>{% if object %}{% translate "Guardar cambios" %}{% else %}{% translate "Crear página" %}{% endif %}</button>
         <a class="btn" href="{% if object %}{% url 'world_page' campaign.pk object.slug %}{% else %}{% url 'world' campaign.pk %}?cat={{ form.category.value }}{% endif %}">{% translate "Cancelar" %}</a>
-        <span class="pequeno atenuado" data-estado-editor data-sin-guardar="{% translate 'Cambios sin guardar' %}" aria-live="polite"></span>
+        <span class="pequeno atenuado" data-estado-editor data-sin-guardar="{% translate 'Cambios sin guardar' %}" aria-live="polite"><span class="atajo" title="{% translate 'Guardar con el teclado' %}">Ctrl + S</span></span>
         {% if object %}{% include "partials/page_delete.html" with page=object in_form=True %}{% endif %}
     </div>
 
@@ -90,4 +102,5 @@ Without JavaScript it is a plain form; mesa.js («Editor de páginas del mundo»
 </form>
 {% if object %}<form id="borrar-pagina" method="post" action="{% url 'world_delete' campaign.pk object.slug %}" hidden>{% csrf_token %}</form>{% endif %}
 {{ link_index|json_script:"indice-enlaces" }}
+{{ outlines|json_script:"guiones-pagina" }}
 {% endblock %}

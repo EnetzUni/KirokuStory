@@ -2,8 +2,8 @@ from django.contrib.auth import views as auth_views
 from django.urls import path
 
 from . import (
-    views, views_catalog, views_characters, views_diary, views_home, views_map, views_rumours, views_setup, views_turns,
-    views_world,
+    views, views_catalog, views_characters, views_diary, views_home, views_map, views_rumours, views_setup, views_table,
+    views_turns, views_world,
 )
 
 campaign = "c/<int:campaign_id>/"
@@ -21,6 +21,18 @@ urlpatterns = [
     # Inicio
     path(campaign, views_home.HomeView.as_view(), name="home"),
     path(campaign + "reglamento/", views_home.campaign_ruleset, name="campaign_ruleset"),
+    path(campaign + "vista-de-jugador/", views_home.player_view_toggle, name="player_view"),
+    # Ajustes de la mesa: the backdrop, the weather and its effects, the optional rules and the counters
+    path(campaign + "mesa/", views_table.TableSettingsView.as_view(), name="table_settings"),
+    path(campaign + "mesa/fondo/", views_table.backdrop_set, name="table_backdrop"),
+    path(campaign + "mesa/clima/", views_table.weather_set, name="table_weather"),
+    path(campaign + "mesa/reglas/", views_table.rules_set, name="table_rules"),
+    path(campaign + "mesa/hambre/dia/", views_table.hunger_day, name="table_hunger_day"),
+    path(campaign + "mesa/contadores/", views_table.CountersView.as_view(), name="counters"),
+    path(campaign + "mesa/contadores/nuevo/", views_table.counter_save, name="counter_new"),
+    path(campaign + "mesa/contadores/<int:pk>/", views_table.counter_save, name="counter_edit"),
+    path(campaign + "mesa/contadores/<int:pk>/accion/", views_table.counter_action, name="counter_action"),
+    path(campaign + "mesa/contadores/<int:pk>/valor/", views_table.counter_value, name="counter_value"),
 
     # Diario
     path(campaign + "diario/", views_diary.AdventureListView.as_view(), name="diary"),
@@ -29,6 +41,11 @@ urlpatterns = [
     path(campaign + "diario/linea/", views_diary.TimelineView.as_view(), name="diary_timeline"),
     path(campaign + "diario/linea/suceso/", views_diary.event_add, name="diary_event_add"),
     path(campaign + "diario/linea/suceso/<int:pk>/visibilidad/", views_diary.event_toggle, name="diary_event_toggle"),
+    path(campaign + "diario/linea/suceso/<int:pk>/editar/", views_diary.event_edit, name="diary_event_edit"),
+    path(campaign + "diario/linea/suceso/<int:pk>/borrar/", views_diary.event_delete, name="diary_event_delete"),
+    path(campaign + "diario/linea/suceso/<int:pk>/", views_diary.EventChronicleView.as_view(), name="diary_event"),
+    path(campaign + "diario/linea/suceso/<int:pk>/cronica/", views_diary.chronicle_action, name="diary_event_chronicle"),
+    path(campaign + "diario/linea/sesion/<int:pk>/", views_diary.session_quick, name="diary_session_quick"),
     path(campaign + "diario/pizarra/", views_diary.BoardView.as_view(), name="diary_board"),
     path(campaign + "diario/pizarra/nota/", views_diary.card_add, name="diary_card_add"),
     path(campaign + "diario/pizarra/nota/<int:pk>/", views_diary.card_action, name="diary_card_action"),
@@ -92,6 +109,9 @@ urlpatterns = [
     path(campaign + "personajes/crear-pnj/", views_characters.npc_creator, name="npc_creator"),
     path(campaign + "personajes/xp/", views_characters.party_xp, name="party_xp"),
     path(campaign + "personajes/habilidad-unica/<int:pk>/", views_characters.unique_skill_review, name="unique_skill_review"),
+    path(campaign + "personajes/habilidades-unicas/", views_characters.DynamicsView.as_view(), name="dynamics"),
+    path(campaign + "personajes/gimmicks/", views_characters.GimmickBankView.as_view(), name="gimmick_bank"),
+    path(campaign + "personajes/gimmicks/dar/", views_characters.gimmick_give, name="gimmick_give"),
     path(campaign + "personajes/<int:pk>/", views_characters.SheetView.as_view(), name="sheet"),
     path(campaign + "personajes/<int:pk>/accion/", views_characters.sheet_action, name="sheet_action"),
     path(campaign + "personajes/<int:pk>/vista/", views_characters.sheet_view_choice, name="sheet_view"),
@@ -100,6 +120,9 @@ urlpatterns = [
     path(campaign + "personajes/<int:pk>/revision/", views_characters.character_review, name="character_review"),
     path(campaign + "personajes/<int:pk>/copiar/", views_characters.character_copy, name="character_copy"),
     path(campaign + "personajes/<int:pk>/ajustes/", views_characters.character_settings, name="character_settings"),
+    path(campaign + "personajes/<int:pk>/silueta/", views_characters.silhouette_editor, name="character_silhouette"),
+    path(campaign + "personajes/<int:pk>/silueta/figura.png", views_characters.silhouette_figure,
+         name="character_silhouette_figure"),
     # A new faction (game rule 29): a world page of the category «Facción»
     path(campaign + "personajes/faccion/nueva/", views_characters.faction_new, name="faction_new"),
     path(campaign + "personajes/<int:pk>/borrar/", views_characters.character_delete, name="character_delete"),
@@ -107,6 +130,7 @@ urlpatterns = [
     # Turnos
     path(campaign + "turnos/", views_turns.TurnsView.as_view(), name="turns"),
     path(campaign + "turnos/accion/", views_turns.turns_action, name="turns_action"),
+    path(campaign + "turnos/info/<int:pk>/", views_turns.turns_info, name="turns_info"),
 
     # Reglas: the SRD catalog (pages from E3)
     path("reglas/", views.index, name="index"),

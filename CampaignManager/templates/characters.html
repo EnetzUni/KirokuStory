@@ -6,6 +6,7 @@
     <div class="cabeza-seccion">
         <h1 id="h-personajes">{% translate "Personajes" %}</h1>
         <span class="fila-s">
+            {% if campaign.is_aegis %}<a class="btn" href="{% url 'dynamics' campaign.pk %}"><span aria-hidden="true">✦</span> {% translate "Habilidades únicas" %}</a>{% endif %}
             {% if is_master %}<a class="btn" href="{% url 'npc_creator' campaign.pk %}">+ {% translate "Crear PNJ" %}</a>{% endif %}
             <a class="btn btn-principal" href="{% url 'creator' campaign.pk %}">+ {% translate "Crear personaje" %}</a>
         </span>
@@ -20,6 +21,7 @@
     <p id="mensaje-ajax" class="mensaje" role="status" hidden></p>
 
     {% if is_master and skill_requests %}
+    {% gimmick_bank_json %}
     <h2 class="rotulo">{% translate "Habilidades únicas por revisar" %}</h2>
     <p class="ayuda">{% translate "Apruébalas tal cual, cámbialas antes de aprobarlas o recházalas. El jugador verá tu nota." %}</p>
     <div class="rejilla">
@@ -29,8 +31,10 @@
                 <a href="{% url 'sheet' campaign.pk s.character.pk %}?tab=feats"><b>{{ s.character.name }}</b></a>
                 <span class="pequeno atenuado">{{ s.character.player.username }}{% if s.character.status == "pendiente" %} · <span class="pastilla p-ambar">{% translate "Personaje pendiente" %}</span>{% endif %}</span>
             </div>
-            <div class="campo"><label for="unica-nombre-{{ s.pk }}">{% translate "Nombre de la habilidad" %}</label><input id="unica-nombre-{{ s.pk }}" name="name" maxlength="100" value="{{ s.name }}"></div>
-            <div class="campo"><label for="unica-descripcion-{{ s.pk }}">{% translate "Qué hace" %}</label><textarea id="unica-descripcion-{{ s.pk }}" name="description" rows="4">{{ s.description }}</textarea></div>
+            {% include "partials/unique_skill_card.html" with name=s.name text=s.description hint=False owner="" %}
+            <details class="pila-s"><summary class="btn btn-texto" style="align-self:flex-start">{% translate "Cambiarla antes de aprobarla" %}</summary>
+                {% include "partials/unique_skill_fields.html" with prefix=s.prefix name=s.name text=s.description bank=True %}
+            </details>
             <div class="campo"><label for="unica-nota-{{ s.pk }}">{% translate "Nota para el jugador (opcional)" %}</label><input id="unica-nota-{{ s.pk }}" name="nota" maxlength="2000"></div>
             <div class="fila-s">
                 <button class="btn btn-pequeno btn-bien" name="accion" value="aprobar">{% translate "Aprobar" %}</button>
@@ -42,7 +46,14 @@
     {% endif %}
 
     <div class="pila-s lista-filtrada" data-filtro-grupo>
-    <h2 class="rotulo">{% translate "El grupo" %}</h2>
+    {# Beside «El grupo», the button that opens «Fallecidos» (mesa.js, [data-alternar]); without JavaScript it reloads #}
+    {# the page with ?fallecidos=1. #}
+    <div class="cabeza-grupo">
+        <h2 class="rotulo">{% translate "El grupo" %}</h2>
+        {% if fallen_count %}<a class="btn btn-pequeno boton-fallecidos" href="?fallecidos=1{% if q %}&amp;q={{ q|urlencode }}{% endif %}#fallecidos"
+           data-alternar="fallecidos" aria-controls="fallecidos" aria-expanded="{% if show_fallen %}true{% else %}false{% endif %}">
+            <span aria-hidden="true">✝</span> {% translate "Fallecidos" %} <span class="pastilla">{{ fallen_count }}</span></a>{% endif %}
+    </div>
     <div class="rejilla">
         {% for c in party %}
         {# Each character opens with its portrait (or its initial on its colour) and its name over it. #}
@@ -95,6 +106,8 @@
                     </select>
                     {% endif %}
                     <label class="casilla pequeno"><input type="hidden" name="oculto" value="0"><input type="checkbox" name="oculto" value="1"{% if c.hidden %} checked{% endif %} data-enviar> {% translate "Oculto a los jugadores" %}</label>
+                    {# Hidden, its silhouette (silueta.py) can be traced by hand: the link shows while the box is ticked. #}
+                    <a class="btn btn-pequeno btn-texto silueta-enlace" href="{% url 'character_silhouette' campaign.pk c.pk %}" title="{% translate 'Trazar a mano la silueta que ven los jugadores, si la automática no acierta' %}"><span aria-hidden="true">✎</span> {% translate "Silueta" %}</a>
                     <button class="btn btn-pequeno sin-js">{% translate "Guardar" %}</button>
                 </form>
                 {% endif %}
@@ -106,6 +119,44 @@
     </div>
     <p class="atenuado" data-filtro-vacio hidden>{% translate "Nadie del grupo con ese nombre." %}</p>
     </div>
+
+    {% if fallen_count %}
+    {# The party's dead: their portrait in grey, with a cross. Their sheet can still be read. #}
+    <section id="fallecidos" class="pila-s lista-filtrada fallecidos" data-filtro-grupo aria-labelledby="h-fallecidos"{% if not show_fallen %} hidden{% endif %}>
+    <h2 id="h-fallecidos" class="rotulo"><span aria-hidden="true">✝</span> {% translate "Fallecidos" %}</h2>
+    <p class="ayuda">{% translate "Los personajes del grupo que han muerto. Su ficha sigue aquí para recordarlos." %}{% if is_master %} {% translate "Para revivir a uno, desmarca «Muerto» al editarlo." %}{% endif %}</p>
+    <div class="rejilla">
+        {% for c in fallen %}
+        <article id="personaje-{{ c.pk }}" class="tarjeta sin-relleno personaje fallecido{% if c.hidden %} oculto-jugadores{% endif %}" data-buscar="{{ c.search }}">
+            <a class="retrato" href="{% url 'sheet' campaign.pk c.pk %}" style="background:{{ c|avatar_color }}">
+                {% if c.portrait %}<img src="{{ c.portrait }}" referrerpolicy="no-referrer" style="{{ c.portrait|encuadre }}" alt="" loading="lazy" decoding="async">{% else %}<span class="retrato-inicial" aria-hidden="true">{{ c.name|initial }}</span>{% endif %}
+                <h3 class="retrato-nombre"><span aria-hidden="true">✝ </span>{{ c.name }}{% if c.subtitle %}<small class="retrato-subtitulo">{{ c.subtitle }}</small>{% endif %}</h3>
+                <span class="nivel">{% translate "Nivel" %} {{ c.level }}</span>
+            </a>
+            {% if c.portrait %}<button type="button" class="ver-imagen-esquina" data-ver-imagen="{{ c.portrait }}" data-pie="{{ c.name }}" title="{% translate 'Ver la imagen entera' %}" aria-label="{% blocktranslate with name=c.name %}Ver el retrato entero de {{ name }}{% endblocktranslate %}"><span aria-hidden="true">⤢</span></button>{% endif %}
+            <div class="personaje-datos">
+                <span class="fila-s" style="justify-content:space-between">
+                    <span class="pequeno atenuado">{{ c.race.name }}{% if c.subrace %} ({{ c.subrace.name }}){% endif %} · {{ c.char_class.name }}{% if c.subclass %} ({{ c.subclass.name }}){% endif %}{% if c.player %} · {{ c.player.username }}{% endif %}</span>
+                    <span class="pastilla p-coral">{% translate "Fallecido" %}</span>
+                </span>
+                {% if c.is_npc or c.hidden %}<span class="fila-s" style="gap:4px">
+                    {% if c.is_npc %}<span class="pastilla">{% translate "PNJ" %}</span>{% endif %}
+                    {% if c.hidden %}<span class="pastilla p-morado" title="{% translate 'Los demás jugadores no lo ven en ninguna lista' %}">{% translate "Oculto" %}</span>{% endif %}
+                </span>{% endif %}
+                <div class="fila-s">
+                    <a class="btn btn-pequeno" href="{% url 'sheet' campaign.pk c.pk %}">{% translate "Ver ficha" %}</a>
+                    {% if is_master %}<a class="btn btn-pequeno" href="{% url 'character_edit' campaign.pk c.pk %}">{% translate "Editar" %}</a>{% endif %}
+                </div>
+            </div>
+        </article>
+        {% empty %}
+        <p class="atenuado">{% translate "Ningún fallecido con ese nombre." %}</p>
+        {% endfor %}
+    </div>
+    <p class="atenuado" data-filtro-vacio hidden>{% translate "Ningún fallecido con ese nombre." %}</p>
+    </section>
+    {% endif %}
+
     {% if is_master and no_character %}
     <p class="ayuda">{% translate "Sin personaje en esta campaña:" %} {% for u in no_character %}{{ u.username }}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>
     {% endif %}
@@ -163,6 +214,16 @@
                 </select>
                 <label class="casilla pequeno" title="{% translate 'Una persona con nombre propio: puede morir y guarda sus heridas. Sin marcar, un PNJ genérico (Bandido): no muere y entra en cada combate a tope.' %}"><input type="hidden" name="unico" value="0"><input type="checkbox" name="unico" value="1"{% if c.unique_person %} checked{% endif %} data-enviar> {% translate "Persona única" %}</label>
                 <label class="casilla pequeno" title="{% translate 'Amistoso con el grupo: sin facción, una persona amistosa sale en «Conocidos»' %}"><input type="hidden" name="amistoso" value="0"><input type="checkbox" name="amistoso" value="1"{% if c.friendly %} checked{% endif %} data-enviar> {% translate "Amistoso" %}</label>
+                {# What the players know of it (game rule 24): nothing, how it looks, or its weapons and abilities too. #}
+                {% if not c.in_party %}
+                <label class="sr-only" for="conocimiento-pnj-{{ c.pk }}">{% blocktranslate with name=c.name %}Lo que saben los jugadores de {{ name }}{% endblocktranslate %}</label>
+                <select id="conocimiento-pnj-{{ c.pk }}" name="conocimiento" class="entrada" data-enviar title="{% translate 'Lo que saben los jugadores: oculto (nada), desconocido (cómo es) o conocido (sus armas, ataques y habilidades)' %}">
+                    <option value="oculto"{% if c.knowledge == "oculto" %} selected{% endif %}>{% translate "Oculto" %}</option>
+                    <option value="desconocido"{% if c.knowledge == "desconocido" %} selected{% endif %}>{% translate "Desconocido" %}</option>
+                    <option value="conocido"{% if c.knowledge == "conocido" %} selected{% endif %}>{% translate "Conocido" %}</option>
+                </select>
+                <a class="btn btn-pequeno btn-texto silueta-enlace" href="{% url 'character_silhouette' campaign.pk c.pk %}" title="{% translate 'Trazar a mano la silueta que ven los jugadores, si la automática no acierta' %}"><span aria-hidden="true">✎</span> {% translate "Silueta" %}</a>
+                {% endif %}
                 <label class="sr-only" for="faccion-pnj-{{ c.pk }}">{% blocktranslate with name=c.name %}Facción de {{ name }}{% endblocktranslate %}</label>
                     <select id="faccion-pnj-{{ c.pk }}" name="faccion" class="entrada" data-enviar title="{% translate 'Su facción' %}">
                         <option value="">{% translate "Sin facción" %}</option>

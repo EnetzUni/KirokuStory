@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% load i18n %}{% comment %}
+What a page the players cannot open says to a master looking at the table as a player (player_view.py): with the same
+answer a player gets (403 or 404), what it is and the way back to the master's view, on this same page.
+{% endcomment %}
+{% block title %}{% translate "Tus jugadores no ven esto" %} · {{ block.super }}{% endblock %}
+{% block content %}
+<section class="tarjeta vista-jugador-bloqueo">
+    {% include "partials/icono.html" with nombre="secreto" tam=54 %}
+    {% if master_only %}
+    <h1>{% translate "Esto es solo del máster" %}</h1>
+    <p class="atenuado">{% translate "Es una página del máster: tus jugadores no pueden abrirla." %}</p>
+    {% else %}
+    <h1>{% translate "Tus jugadores no ven esto" %}</h1>
+    <p class="atenuado">{% translate "Está oculto para ellos, o no existe: a tus jugadores esta página no les abre." %}</p>
+    {% endif %}
+    <div class="fila-s">
+        {% include "partials/player_view_switch.html" with boton="btn btn-principal" %}
+        <a class="btn" href="{% url 'home' nav_campaign.pk %}">{% translate "Ir al inicio" %}</a>
+    </div>
+</section>
+{% endblock %}

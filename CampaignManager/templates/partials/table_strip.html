@@ -1,0 +1,61 @@
+{% comment %}The strip under the header, on every page of the campaign (ambience.strip): the weather at the table and what it
+does to the game, the party's own counters (a threat clock) and, for the master, «Mesa»: the quick switches of the
+table (the weather, its reminder, weight and hunger, a day passing) and the way to its settings.{% endcomment %}{% load i18n %}
+{% if nav_strip %}
+<div id="mesa-franja" class="mesa-franja{% if nav_strip.weather %} con-clima tono-{{ nav_strip.weather.key }}{% endif %}">
+    <div class="mesa-franja-inner">
+        {% if nav_strip.weather %}
+        <details class="mesa-clima">
+            <summary title="{% translate 'Ver qué hace en el juego' %}">
+                <span class="mesa-clima-icono" aria-hidden="true">{{ nav_strip.weather.icon }}</span>
+                <span><span class="sr-only">{% translate "Clima" %}: </span><b>{% translate nav_strip.weather.name %}</b>{% if nav_strip.weather.note %}<span class="mesa-nota"> · {{ nav_strip.weather.note }}</span>{% endif %}</span>
+                <span class="mesa-clima-mas">{% translate "efectos" %}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></span>
+            </summary>
+            <div class="mesa-efectos">
+                <ul>{% for effect in nav_strip.weather.effects %}<li>{% translate effect %}</li>{% endfor %}</ul>
+                <p class="ayuda">{% translate "Lo que el SRD dice de este clima; «(sugerencia)» es nuestro: el máster decide." %}</p>
+                {% if nav_strip.weather.draw %}<p class="ayuda">{% translate "Si tu sistema pide reducir el movimiento, el clima sale quieto: pulsa «Clima en movimiento» para verlo (se recuerda en este navegador)." %}</p>{% endif %}
+            </div>
+        </details>
+        {% if nav_strip.weather.draw %}
+        {# Moving weather follows the system's «reduce motion» until the reader chooses here, for this browser (mesa.js). #}
+        <button type="button" class="mesa-mover" data-clima-movimiento aria-pressed="true" title="{% translate 'Lluvia, nieve, escarcha… en movimiento o quietas (en este navegador)' %}"><span class="mesa-mover-icono" aria-hidden="true"></span>{% translate "Clima en movimiento" %}</button>
+        {% endif %}
+        {% endif %}
+        {% if nav_strip.shared %}
+        <div class="mesa-compartidos" role="group" aria-label="{% translate 'Contadores del grupo' %}">
+            {% for w in nav_strip.shared %}{% include "partials/counter_widget.html" with compact=True editable=w.can_change sheet=False where="franja" target="#mesa-franja" holder=None campaign=nav_campaign %}{% endfor %}
+        </div>
+        {% endif %}
+        {% if nav_is_master %}
+        {% with here=strip_next|default:request.get_full_path %}
+        <details class="desplegable mesa-menu">
+            <summary aria-label="{% translate 'Mesa: clima, fondo, peso, hambre y contadores' %}"><span aria-hidden="true">🎲</span> {% translate "Mesa" %}
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></summary>
+            <div class="desplegable-panel derecha mesa-panel">
+                <form method="post" action="{% url 'table_weather' nav_campaign.pk %}" class="pila-s">{% csrf_token %}
+                    <input type="hidden" name="next" value="{{ here }}"><input type="hidden" name="accion" value="cambiar">
+                    <label class="pequeno" for="franja-clima"><b>{% translate "Clima en la mesa" %}</b></label>
+                    <div class="fila-s">
+                        <select id="franja-clima" name="clima" class="entrada" style="flex:1;width:auto" data-enviar>
+                            {% for w in nav_strip.weathers %}<option value="{{ w.key }}"{% if nav_strip.weather.key == w.key or not nav_strip.weather and nav_campaign.weather == w.key %} selected{% endif %}>{{ w.icon }} {% translate w.name %}</option>{% endfor %}
+                        </select>
+                        <button type="submit" class="btn btn-pequeno sin-js">{% translate "Cambiar" %}</button>
+                    </div>
+                </form>
+                {% include "partials/table_switch.html" with url_name="table_weather" field="accion" on_value="encender" off_value="apagar" on=nav_strip.aid label=_("Recordar el clima arriba") hint=_("Sus efectos, en cada página") %}
+                {% include "partials/table_switch.html" with url_name="table_rules" field="valor" rule="peso" on_value="1" off_value="0" on=nav_strip.weight label=_("Peso e inventario") hint=_("La carga de cada uno frena") %}
+                {% include "partials/table_switch.html" with url_name="table_rules" field="valor" rule="hambre" on_value="1" off_value="0" on=nav_strip.hunger label=_("Hambre") hint=_("Días sin comer: 5, Cansancio") %}
+                {% if nav_strip.hunger %}
+                <form method="post" action="{% url 'table_hunger_day' nav_campaign.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ here }}">
+                    <button type="submit" data-confirmar="{% translate '¿Pasa un día para todo el grupo? Quien no haya comido suma un día sin comer.' %}">🌙 {% translate "Pasa un día" %}<small>{% translate "Quien no comió, un día más sin comer" %}</small></button></form>
+                {% endif %}
+                <a href="{% url 'counters' nav_campaign.pk %}">🧮 {% translate "Contadores" %}<small>{% translate "Cordura, relojes, estrés… en las fichas" %}</small></a>
+                <a href="{% url 'table_settings' nav_campaign.pk %}">⚙️ {% translate "Ajustes de la mesa" %}<small>{% translate "Fondo, clima y reglas opcionales" %}</small></a>
+            </div>
+        </details>
+        {% endwith %}
+        {% endif %}
+    </div>
+</div>
+{% endif %}

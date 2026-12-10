@@ -1,0 +1,13 @@
+{% load i18n mesa %}{% comment %}
+The «Banco de gimmicks» picker of a unique skill's form: choosing one fills the form's fields (mesa.js,
+[data-banco-gimmicks], with the data {% gimmick_bank_json %} puts once on the page). Needs `prefix` for its id.
+{% endcomment %}{% gimmick_bank as bank %}
+<div class="campo banco-elegir">
+    <label for="{{ prefix }}-banco"><span aria-hidden="true">🎲</span> {% translate "Partir de un gimmick del banco" %}</label>
+    <select id="{{ prefix }}-banco" class="entrada" data-banco-gimmicks>
+        <option value="">{% translate "— Elige uno para rellenar los campos —" %}</option>
+        {% for kind, entries in bank %}<optgroup label="{{ kind }}">{% for e in entries %}<option value="{{ e.key }}">{{ e.name }} · {{ e.rule }}</option>{% endfor %}</optgroup>{% endfor %}
+    </select>
+    <span class="ayuda">{% translate "Rellena los campos con una idea ya pensada para llevarse a mano en mesa; después, cámbiala a tu gusto." %}
+        <a href="{% url 'gimmick_bank' campaign.pk %}" target="_blank" rel="noopener">{% translate "Ver el banco entero" %}</a></span>
+</div>

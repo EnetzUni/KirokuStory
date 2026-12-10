@@ -39,16 +39,33 @@
             </article>
             {% endif %}
 
+            {# The last message of the scenes: who wrote it (their picture and name), where, and what they said. #}
             <article class="tarjeta inicio-escribir">
-                <h2 class="rotulo">{% translate "Te toca escribir" %}</h2>
-                {% for scene, last in awaiting %}
-                <a class="escena-item" href="{% url 'diary_scene' campaign.pk scene.pk %}">
-                    <span class="fila-s" style="justify-content:space-between"><b>{{ scene.title }}</b><span class="pequeno" style="color:var(--link);font-weight:700">{% translate "Responder" %}</span></span>
-                    <span class="pequeno atenuado">{% translate "Último mensaje" %}: {% if last.as_character %}{{ last.as_character.name }}{% else %}{% translate "Narrador" %}{% endif %}</span>
-                </a>
-                {% empty %}
-                <p class="atenuado">{% translate "Estás al día en todas las escenas." %}</p>
-                {% endfor %}
+                {% if last_post %}
+                {% with item=last_post %}
+                <div class="ultimo-mensaje {{ item.kind }}">
+                    <span class="avatar" style="background:{% if item.kind == 'narrador' %}#5B3E96{% else %}{{ item.color_key|avatar_color }}{% endif %}" aria-hidden="true">{% if item.portrait %}<img src="{{ item.portrait }}" referrerpolicy="no-referrer" style="{{ item.portrait|encuadre }}" alt="" loading="lazy">{% elif item.kind == 'narrador' %}✒{% else %}{{ item.name|initial }}{% endif %}</span>
+                    <span class="ultimo-mensaje-cuerpo">
+                        <span class="fila-s" style="justify-content:space-between;gap:4px 10px">
+                            <b class="chat-nombre"{% if item.kind != 'narrador' %} style="color:{{ item.color_key|avatar_color }}"{% endif %}>{{ item.name }}</b>
+                            <span class="pequeno atenuado"><span aria-hidden="true">#</span> {{ item.post.scene.title }} · <time datetime="{{ item.post.created_at|date:'c' }}">{{ item.post.created_at|date:"j M, H:i" }}</time></span>
+                        </span>
+                        {% if item.whisper %}<span class="pastilla p-morado" style="align-self:flex-start">{{ item.whisper }}</span>{% endif %}
+                        {% if item.post.text %}<span class="texto">{% mensaje item.post.text %}</span>{% endif %}
+                        {% if item.post.roll %}<span class="tirada">{{ item.post.roll }}</span>{% endif %}
+                    </span>
+                </div>
+                {% with images=item.post.images.all %}{% if images %}
+                <div class="chat-imagenes">{% for image in images %}<button type="button" class="chat-imagen" data-ver-imagen="{{ image.url }}" data-pie="{{ item.name }}" aria-label="{% translate 'Ver la imagen entera' %}"><img src="{{ image.url }}" referrerpolicy="no-referrer" alt="" loading="lazy" decoding="async"></button>{% endfor %}</div>
+                {% endif %}{% endwith %}
+                <span class="fila-s">
+                    <a class="btn{% if my_turn %} btn-principal{% endif %}" href="{% url 'diary_scene' campaign.pk item.post.scene_id %}">{% if my_turn %}{% translate "Responder" %}{% else %}{% translate "Ir a la escena" %}{% endif %}</a>
+                    {% for scene in awaiting %}<a class="pastilla p-acento" href="{% url 'diary_scene' campaign.pk scene.pk %}" title="{% translate 'Te esperan en esta escena' %}"># {{ scene.title }}</a>{% endfor %}
+                </span>
+                {% endwith %}
+                {% else %}
+                <p class="atenuado">{% translate "Todavía no hay mensajes en las escenas." %}</p>
+                {% endif %}
             </article>
 
             <article class="tarjeta inicio-sucesos">
@@ -118,6 +135,18 @@
                 </form>
                 {% else %}<b>{{ campaign.get_ruleset_display }}</b>{% endif %}
                 <p class="pequeno atenuado">{% if campaign.is_aegis %}{% translate "Aegis: el SRD 5.2.1 con nuestras reglas: vida 1d4 al subir de nivel, dote o mejora cada 4 niveles, conjuros que da el máster y habilidad única." %}{% else %}{% translate "SRD 5.2.1 estándar: dado de golpe de la clase, mejoras y dotes en los niveles del SRD y conjuros nuevos al subir de nivel. Sin habilidades únicas." %}{% endif %}</p>
+                {% if is_master %}
+                {# The table's optional rules and its ambience, one step away. #}
+                <div class="fila-s mesa-reglas-inicio">
+                    <span class="pastilla{% if campaign.track_weight %} p-verde{% endif %}">⚖️ {% translate "Peso" %}: {{ campaign.track_weight|yesno:_("sí,no") }}</span>
+                    <span class="pastilla{% if campaign.track_hunger %} p-verde{% endif %}">🍖 {% translate "Hambre" %}: {{ campaign.track_hunger|yesno:_("sí,no") }}</span>
+                    <span class="pastilla{% if campaign.weather_aid %} p-verde{% endif %}">🌦️ {% translate "Clima" %}: {{ campaign.weather_aid|yesno:_("sí,no") }}</span>
+                </div>
+                <div class="fila-s">
+                    <a class="btn btn-pequeno" href="{% url 'table_settings' campaign.pk %}">⚙️ {% translate "Ajustes de la mesa" %}</a>
+                    <a class="btn btn-pequeno" href="{% url 'counters' campaign.pk %}">🧮 {% translate "Contadores" %}</a>
+                </div>
+                {% endif %}
             </div>
         </aside>
     </div>

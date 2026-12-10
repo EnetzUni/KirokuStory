@@ -1,45 +1,59 @@
 {% load i18n mesa almacen %}{% comment %}One combatant of the battle table (turns_list.html), folded: a tile of the grid with its picture, its name,
-its place in the order and (for whoever sees its numbers) a thin hit point bar. Pressed, it unfolds into its card: initiative,
-hit points and AP, its states and the quick actions of whoever can touch it. Open cards stay open when the list refreshes
-(mesa.js keepOpen, by the id). Needs `r` (a row of turns_context), `act` and `conditions`. Only the master gets the hit points,
-AP and how long the states of the enemy side and of NPCs last (`r.shown`): players see their party's characters and their own.
-Everyone sees the states each fighter suffers: a tag under its name and an animation over its picture (`r.fx`).
-By sides (Aegis): «Ya actuó» on those who have acted this round; a side in block has no numbers on its pictures.
-A character hidden from the players (game rule 24) shows them a dark silhouette and «???» (`r.veiled`); the master, a lighter
-one and «Revelar». The master's «Pifia» and «Crítico» are two small buttons on the picture: every screen plays them once
-(mesa.js «Pifia y crítico»).
-Unfolded it is kept short: a low picture band, the name with its pills on one line, hit points and AP side by side, the
-damage and the ± buttons in one row (penetrating and shredding folded in it), and its states in a box that scrolls.{% endcomment %}
-<details id="combatiente-{{ r.c.pk }}" class="carta{% if r.current %} actual{% elif r.next %} siguiente{% endif %}{% if r.acted %} hecha{% endif %}{% if r.dead %} muerta{% elif r.down %} derribada{% elif r.out %} vencida{% endif %}{% if r.partner %} en-pareja{% endif %} lado-{{ r.side }}"{% if r.current %} aria-current="step"{% endif %}>
+its place in the order, the icons of its states and (for whoever sees its numbers) its hit points and AP as two gems at
+its foot, with a bar between them. Pressed, it unfolds into its card: the picture as a band on top, its two dials (hit
+points and AP, each with − and + for whoever can touch it), the damage, its states, its counters and the master's tools.
+Open cards stay open when the list refreshes (mesa.js keepOpen, by the id). Needs `r` (a row of turns_context), `act`
+and `conditions`. Only the master gets the hit points, AP and how long the states of the enemy side and of NPCs last
+(`r.shown`): players see their party's characters and their own.
+Everyone sees the states each fighter suffers: an icon on its picture, a tag in its card and an animation over its
+picture (`r.fx`). By sides (Aegis): «Ya actuó» on those who have acted this round; a side in block has no numbers on its
+pictures. A character hidden from the players (game rule 24) shows them a dark silhouette and «???» (`r.veiled`); the
+master, a lighter one and «Revelar». The master's «Pifia» and «Crítico» are two small buttons on the picture: every
+screen plays them once (mesa.js «Pifia y crítico»).
+The data-* of the card (its numbers, its wound, its states, whether it is out) let cards.js show what changed between
+two versions of the fight: a number that flies off the picture, a shake, a stamp that falls.{% endcomment %}
+<details id="combatiente-{{ r.c.pk }}" class="carta{% if r.current %} actual{% elif r.next %} siguiente{% endif %}{% if r.acted %} hecha{% endif %}{% if r.dead %} muerta{% elif r.down %} derribada{% elif r.out %} vencida{% endif %}{% if r.partner %} en-pareja{% endif %} lado-{{ r.side }}"{% if r.current %} aria-current="step"{% endif %} data-c="{{ r.c.pk }}" data-herida="{{ r.wound }}" data-fuera="{% if r.dead %}muerta{% elif r.down %}derribada{% elif r.out %}vencida{% endif %}" data-estados="{% for e in r.effects %}{{ e.pk }} {% endfor %}"{% if r.shown and r.hp is not None %} data-vida="{{ r.hp }}"{% endif %}{% if r.shown and r.ap is not None %} data-ap="{{ r.ap }}"{% endif %}>
     {# How wounded it looks: a red veil that thickens as it loses hit points (everyone sees it; the numbers, only the master). #}
     <summary class="carta-retrato herida-{{ r.wound }}{% if r.hidden_seen %} silueta{% if r.dark %} con-silueta{% endif %}{% endif %}" style="background:{{ r.color }}">
         {% if r.wound %}<span class="sr-only">{% translate r.wound_label %}</span>{% endif %}
-        {% if r.portrait %}<img src="{{ r.portrait }}" referrerpolicy="no-referrer" style="{{ r.portrait|encuadre }}" alt="" loading="lazy" decoding="async">{% else %}<span class="carta-inicial" aria-hidden="true">{{ r.name|initial }}</span>{% endif %}
+        {% if r.portrait %}<img src="{{ r.portrait }}" referrerpolicy="no-referrer" style="{{ r.portrait|encuadre }}" alt="" loading="lazy" decoding="async" draggable="false">{% else %}<span class="carta-inicial" aria-hidden="true">{{ r.name|initial }}</span>{% endif %}
         {% if r.hidden_seen %}<span class="silueta-signo" aria-hidden="true">?</span>{% endif %}
         {# What it suffers, over its picture: the GIFs of each kind of state (fx.py), blended with it; its name is in the tags. #}
         {% for f in r.fx %}<span class="fx fx-{{ f.kind }}" aria-hidden="true">{% for l in f.layers %}<img class="fx-capa mezcla-{{ l.blend }}" src="{{ l.src }}" alt="" decoding="async">{% endfor %}</span>{% endfor %}
         {# The master's «Pifia» or «Crítico», while it is fresh: mesa.js plays it once on each screen. #}
         {% if r.flash %}<span class="destello destello-{{ r.flash }}" data-destello="{{ r.flash_id }}" data-tipo="{{ r.flash }}" aria-hidden="true">{% for l in r.flash_layers %}<img class="fx-capa mezcla-{{ l.blend }}" src="{{ l.src }}" alt="">{% endfor %}</span>{% endif %}
+        {# A sheen that follows the pointer over the tile (cards.js), as light on a real card. #}
+        <span class="carta-brillo" aria-hidden="true"></span>
         {% if is_master %}<span class="carta-destellos">
             <button class="destello-boton pifia" form="destellos-{{ r.c.pk }}" name="accion" value="pifia" title="{% translate 'Pifia' %}" aria-label="{% blocktranslate with name=r.name %}Pifia de {{ name }}{% endblocktranslate %}"><span aria-hidden="true">💧</span></button>
             <button class="destello-boton critico" form="destellos-{{ r.c.pk }}" name="accion" value="critico" title="{% translate 'Crítico' %}" aria-label="{% blocktranslate with name=r.name %}Crítico de {{ name }}{% endblocktranslate %}"><span aria-hidden="true">✦</span></button>
         </span>{% endif %}
         {% if r.position %}<span class="carta-orden" title="{% translate 'Puesto en el orden de combate' %}">{{ r.position }}</span>{% endif %}
+        {# The whole picture, without opening the card: on the tile when the pointer is over it, on the open card always. #}
+        {% if r.true_portrait %}<button type="button" class="carta-ver" data-ver-imagen="{{ r.true_portrait }}" data-pie="{{ r.name }}" title="{% translate 'Ver la imagen entera' %}" aria-label="{% blocktranslate with name=r.name %}Ver el retrato entero de {{ name }}{% endblocktranslate %}"><span aria-hidden="true">⤢</span></button>{% endif %}
         {% if r.current %}<span class="carta-turno">{% translate "Su turno" %}</span>{% elif r.next %}<span class="carta-turno despues">{% translate "Después" %}</span>{% elif r.acted %}<span class="carta-turno hecho">{% translate "Ya actuó" %}</span>{% endif %}
         {% if r.dead %}<span class="carta-sello">{% translate "Muerto" %}</span>{% elif r.down %}<span class="carta-sello">{% translate "Derribado" %}</span>{% elif r.out %}<span class="carta-sello">{% translate "Fuera de combate" %}</span>{% endif %}
         <span class="carta-ficha-pie">
+            {# Its states at a glance, on the tile: an icon each (its rounds, for whoever sees the numbers); four, then «+n». #}
+            {% if r.effects %}<span class="carta-iconos" aria-hidden="true">{% for e in r.effects|slice:":4" %}<i class="icono-estado tono-{{ e.kind|default:'otro' }}" data-estado="{{ e.pk }}" title="{{ e.name }}">{% if e.icon %}{{ e.icon }}{% else %}{{ e.name|initial }}{% endif %}{% if e.rounds is not None %}<b>{{ e.rounds }}</b>{% endif %}</i>{% endfor %}{% if r.effects|length > 4 %}<i class="icono-estado mas">+{{ r.effects|length|add:"-4" }}</i>{% endif %}</span>{% endif %}
             <span class="carta-ficha-nombre">{{ r.name }}</span>
-            {% if r.shown %}<span class="barra vida" aria-hidden="true"><span style="width:{% pct r.hp r.hp_max %}%"></span></span>{% endif %}
+            {% if r.shown %}
+            {# Its AP (a shield) and its hit points (a heart), with the bar of its hit points between them. #}
+            <span class="carta-gemas">
+                {% if r.ap is not None %}<span class="gema gema-ap" title="AP {{ r.ap }}/{{ r.ap_max }}">{{ r.ap }}</span>{% endif %}
+                <span class="barra vida" aria-hidden="true"><span style="width:{% pct r.hp r.hp_max %}%"></span></span>
+                <span class="gema gema-vida{% if r.low %} baja{% endif %}" title="{% translate 'Vida' %} {{ r.hp|default_if_none:'–' }}/{{ r.hp_max|default_if_none:'–' }}">{{ r.hp|default_if_none:"–" }}</span>
+            </span>
+            {% endif %}
         </span>
     </summary>
     <article class="carta-cuerpo" aria-labelledby="carta-nombre-{{ r.c.pk }}">
-        {% if r.true_portrait %}<button type="button" class="ver-imagen-esquina en-carta" data-ver-imagen="{{ r.true_portrait }}" data-pie="{{ r.name }}" title="{% translate 'Ver la imagen entera' %}" aria-label="{% blocktranslate with name=r.name %}Ver el retrato entero de {{ name }}{% endblocktranslate %}"><span aria-hidden="true">⤢</span></button>{% endif %}
         <div class="carta-titulo">
             {% if is_master %}
             <form method="post" action="{{ act }}" data-ajax data-auto data-target="#turnos" class="carta-iniciativa">{% csrf_token %}
                 <input type="hidden" name="accion" value="iniciativa"><input type="hidden" name="combatiente" value="{{ r.c.pk }}">
                 <label class="sr-only" for="ini-{{ r.c.pk }}">{% blocktranslate with name=r.name %}Iniciativa de {{ name }}{% endblocktranslate %}</label>
-                <input id="ini-{{ r.c.pk }}" class="iniciativa" type="number" name="valor" value="{{ r.c.initiative|default_if_none:'' }}" inputmode="numeric" title="{% translate 'Iniciativa' %}{% if r.hint is not None %} · {% translate 'Modificador de Destreza' %} {{ r.hint|signed }}{% endif %}">
+                <input id="ini-{{ r.c.pk }}" class="iniciativa" type="number" name="valor" value="{{ r.c.initiative|default_if_none:'' }}" inputmode="numeric" placeholder="ini" title="{% translate 'Iniciativa' %}{% if r.hint is not None %} · {% translate 'Modificador de Destreza' %} {{ r.hint|signed }}{% endif %}">
                 <button class="btn btn-pequeno sin-js">{% translate "Guardar" %}</button>
             </form>
             {% else %}
@@ -47,50 +61,45 @@ damage and the ± buttons in one row (penetrating and shredding folded in it), a
             {% endif %}
             <span class="carta-titulo-texto">
                 <h3 id="carta-nombre-{{ r.c.pk }}" class="carta-nombre">{% if r.sheet %}<a href="{% url 'sheet' campaign.pk r.c.character_id %}">{{ r.name }}</a>{% else %}{{ r.name }}{% endif %}</h3>
-                <span class="carta-pastillas"><span class="pastilla{% if r.pc %} p-verde{% elif r.kind == 'Enemigo' %} p-coral{% endif %}">{% translate r.kind %}</span>{% if r.hidden and is_master %}<span class="pastilla p-morado" title="{% translate 'Los jugadores ven su silueta y «???»' %}">{% translate "Oculto" %}</span>{% endif %}{% if r.instance and is_master %}<span class="pastilla" title="{% translate 'Uno de un PNJ genérico: vive solo en este combate, con su vida, su AP y sus estados; su ficha no cambia' %}">{% translate "Solo en este combate" %}</span>{% endif %}{% if r.partner %}<span class="pastilla p-pareja" title="{% translate 'Un solo turno: actúan a la vez, como si fueran uno' %}">{% blocktranslate with name=r.partner %}A la vez con {{ name }}{% endblocktranslate %}</span>{% endif %}</span>
+                <span class="carta-pastillas"><span class="pastilla{% if r.pc %} p-verde{% elif r.kind == 'Enemigo' %} p-coral{% endif %}">{% translate r.kind %}</span>{% if r.hidden and is_master %}<span class="pastilla p-morado" title="{% translate 'Los jugadores ven su silueta y «???»' %}">{% translate "Oculto" %}</span><a class="pastilla p-morado enlace-silueta" href="{% url 'character_silhouette' campaign.pk r.c.character_id %}?next={% url 'turns' campaign.pk %}" title="{% translate 'Trazar a mano su silueta, si la automática no acierta' %}"><span aria-hidden="true">✎</span> {% translate "Silueta" %}</a>{% endif %}{% if is_master and r.knowledge == "desconocido" %}<span class="pastilla" title="{% translate 'Los jugadores saben cómo es, pero no sus armas ni sus habilidades' %}">{% translate "Desconocido" %}</span>{% endif %}{% if r.instance and is_master %}<span class="pastilla" title="{% translate 'Uno de un PNJ genérico: vive solo en este combate, con su vida, su AP y sus estados; su ficha no cambia' %}">{% translate "Solo en este combate" %}</span>{% endif %}{% if r.partner %}<span class="pastilla p-pareja" title="{% translate 'Un solo turno: actúan a la vez, como si fueran uno' %}">{% blocktranslate with name=r.partner %}A la vez con {{ name }}{% endblocktranslate %}</span>{% endif %}</span>
             </span>
         </div>
-        {% if r.effects %}
-        {# Its states as tags; whoever can touch the card takes one off with its ×. #}
-        <ul id="estados-{{ r.c.pk }}" class="estados caja-scroll" aria-label="{% translate 'Estados' %}">
-            {% for e in r.effects %}
-            <li class="estado-tag{% if e.kind %} tono-{{ e.kind }}{% endif %}"{% if e.description %} title="{{ e.description|truncatechars:220 }}"{% endif %}>
-                <span>{{ e.name }}{% if e.value %} {{ e.value }}{% endif %}{% if e.rounds is not None %} <b title="{% translate 'Rondas que le quedan' %}">{{ e.rounds }}</b>{% endif %}</span>
-                {% if r.can_touch %}
-                <form method="post" action="{{ act }}" data-ajax data-target="#turnos">{% csrf_token %}
-                    <input type="hidden" name="accion" value="estado_quitar"><input type="hidden" name="combatiente" value="{{ r.c.pk }}"><input type="hidden" name="estado" value="{{ e.pk }}">
-                    <button class="estado-quitar" title="{% translate 'Quitar' %}" aria-label="{% blocktranslate with state=e.name name=r.name %}Quitar {{ state }} a {{ name }}{% endblocktranslate %}">×</button>
-                </form>
-                {% endif %}
-            </li>
-            {% endfor %}
-        </ul>
-        {% endif %}
         {% if r.shown %}
-        <div class="carta-medidores">
-        <span class="medidor"><span style="min-width:28px">{% translate "Vida" %}</span><span class="barra vida gruesa"><span style="width:{% pct r.hp r.hp_max %}%"></span></span><b data-valor="vida-{{ r.c.pk }}">{{ r.hp|default_if_none:"–" }}/{{ r.hp_max|default_if_none:"–" }}</b></span>
-        {% if r.ap is not None %}<span class="medidor"><span style="min-width:28px">AP</span><span class="barra ap"><span style="width:{% pct r.ap r.ap_max %}%"></span></span><b data-valor="ap-{{ r.c.pk }}">{{ r.ap }}/{{ r.ap_max }}</b></span>{% endif %}
-        </div>
-        {% endif %}
-        {% if r.can_touch and r.shown %}
-        {# «Daño» goes first: writing a number and pressing Enter deals the damage. #}
-        <form method="post" action="{{ act }}" data-ajax data-target="#turnos" class="carta-acciones">{% csrf_token %}
+        {# Its two dials: hit points and AP, big, with − and + at their sides for whoever can touch the card. Each press #}
+        {# counts at once on the card; cards.js sends them together when the presses stop (holding one repeats it). #}
+        <form method="post" action="{{ act }}" data-ajax data-target="#turnos" class="diales"{% if r.can_touch %} data-diales{% endif %}>{% csrf_token %}
+            <input type="hidden" name="combatiente" value="{{ r.c.pk }}">
+            <div class="dial dial-vida{% if r.low %} baja{% endif %}" data-dial="vida" data-max="{{ r.hp_max|default_if_none:'' }}">
+                <span class="dial-nombre">{% translate "Vida" %}</span>
+                <span class="dial-mandos">
+                    {% if r.can_touch %}<button class="dial-btn menos" title="{% translate 'Mantén pulsado para seguir restando' %}" name="accion" value="vida_menos" aria-label="{% blocktranslate with name=r.name %}Quitar 1 de vida a {{ name }}{% endblocktranslate %}">−</button>{% endif %}
+                    <b class="dial-cifra"><span data-valor="vida-{{ r.c.pk }}" data-dial-valor>{{ r.hp|default_if_none:"–" }}</span><small>/{{ r.hp_max|default_if_none:"–" }}</small></b>
+                    {% if r.can_touch %}<button class="dial-btn mas" title="{% translate 'Mantén pulsado para seguir sumando' %}" name="accion" value="vida_mas" aria-label="{% blocktranslate with name=r.name %}Sumar 1 de vida a {{ name }}{% endblocktranslate %}">+</button>{% endif %}
+                </span>
+                <span class="dial-barra" aria-hidden="true"><span class="dial-rastro" style="width:{% pct r.hp r.hp_max %}%"></span><span class="dial-relleno" style="width:{% pct r.hp r.hp_max %}%"></span></span>
+            </div>
+            {% if r.ap is not None %}
+            <div class="dial dial-ap" data-dial="ap" data-max="{{ r.ap_max }}">
+                <span class="dial-nombre">AP</span>
+                <span class="dial-mandos">
+                    {% if r.can_touch %}<button class="dial-btn menos" title="{% translate 'Mantén pulsado para seguir restando' %}" name="accion" value="ap_menos" aria-label="{% blocktranslate with name=r.name %}Quitar 1 de AP a {{ name }}{% endblocktranslate %}">−</button>{% endif %}
+                    <b class="dial-cifra"><span data-valor="ap-{{ r.c.pk }}" data-dial-valor>{{ r.ap }}</span><small>/{{ r.ap_max }}</small></b>
+                    {% if r.can_touch %}<button class="dial-btn mas" title="{% translate 'Mantén pulsado para seguir sumando' %}" name="accion" value="ap_mas" aria-label="{% blocktranslate with name=r.name %}Sumar 1 de AP a {{ name }}{% endblocktranslate %}">+</button>{% endif %}
+                </span>
+                <span class="dial-barra" aria-hidden="true"><span class="dial-rastro" style="width:{% pct r.ap r.ap_max %}%"></span><span class="dial-relleno" style="width:{% pct r.ap r.ap_max %}%"></span></span>
+            </div>
+            {% endif %}
+        </form>
+        {% if r.can_touch %}
+        {# A hit: write how much and press Enter (or «Daño»). It goes through its AP first; «Curar» gives hit points back. #}
+        <form method="post" action="{{ act }}" data-ajax data-target="#turnos" class="carta-dano">{% csrf_token %}
             <input type="hidden" name="combatiente" value="{{ r.c.pk }}">
             <div class="carta-fila">
                 <label class="sr-only" for="cant-{{ r.c.pk }}">{% blocktranslate with name=r.name %}Cantidad para {{ name }}{% endblocktranslate %}</label>
-                <input id="cant-{{ r.c.pk }}" class="entrada-num" type="number" name="cantidad" min="1" inputmode="numeric" placeholder="{% translate 'Cant.' %}">
-                <button class="btn btn-peligro" name="accion" value="dano">{% translate "Daño" %}</button>
-                <button class="btn btn-bien" name="accion" value="curar">{% translate "Curar" %}</button>
-                {# Each pair (±1 of life, ±1 of AP) stays together when the row wraps. #}
-                <span class="carta-par">
-                <button class="btn btn-cuadrado" name="accion" value="vida_menos" aria-label="{% translate 'Quitar 1 de vida' %}">−1</button>
-                <button class="btn btn-cuadrado" name="accion" value="vida_mas" aria-label="{% translate 'Sumar 1 de vida' %}">+1</button>
-                </span>
+                <input id="cant-{{ r.c.pk }}" class="entrada-num" type="number" name="cantidad" min="1" inputmode="numeric" placeholder="{% translate 'Cant.' %}" title="{% translate 'Enter: daño · Mayúsculas + Enter: curar' %}">
+                <button class="btn btn-peligro" name="accion" value="dano" title="{% translate 'El daño pasa primero por su AP' %}"><span aria-hidden="true">⚔</span> {% translate "Daño" %}</button>
+                <button class="btn btn-bien" name="accion" value="curar" data-curar><span aria-hidden="true">✚</span> {% translate "Curar" %}</button>
                 {% if r.ap is not None %}
-                <span class="carta-par">
-                <button class="btn btn-cuadrado" name="accion" value="ap_menos" aria-label="{% translate 'Quitar 1 de AP' %}">AP−</button>
-                <button class="btn btn-cuadrado" name="accion" value="ap_mas" aria-label="{% translate 'Sumar 1 de AP' %}">AP+</button>
-                </span>
                 <details id="armadura-{{ r.c.pk }}" class="carta-armadura">
                 <summary class="btn btn-texto" title="{% translate 'Penetrante y triturante' %}">{% translate "Pen./Trit." %}</summary>
                 <div class="carta-fila">
@@ -104,13 +113,56 @@ damage and the ± buttons in one row (penetrating and shredding folded in it), a
             </div>
         </form>
         {% endif %}
+        {% endif %}
+        {% if r.effects or r.can_touch and conditions %}
+        {# Its states, a tag each with its icon and the rounds it has left. Pressed (cards.js): what it does and, for whoever #}
+        {# can touch the card, its rounds and its intensity to change, and «Quitar». The × takes it off at once. #}
+        <div class="carta-estados">
+            {% if r.effects %}
+            <ul id="estados-{{ r.c.pk }}" class="estados" aria-label="{% translate 'Estados' %}">
+                {% for e in r.effects %}
+                <li class="estado-tag tono-{{ e.kind|default:'otro' }}" data-estado="{{ e.pk }}"{% if e.rounds is not None %} data-rondas="{{ e.rounds }}"{% endif %}{% if e.value %} data-intensidad="{{ e.value }}"{% endif %}{% if e.levels %} data-niveles{% endif %}{% if r.can_touch %} data-tocar{% endif %}>
+                    <button type="button" class="estado-abrir" data-estado-abrir data-icono="{% if e.icon %}{{ e.icon }}{% else %}{{ e.name|initial }}{% endif %}" data-nombre="{{ e.name }}" data-quien="{{ r.name }}" data-combatiente="{{ r.c.pk }}"{% if e.description %} title="{{ e.description|truncatechars:400 }}"{% endif %}>
+                        <span class="estado-signo" aria-hidden="true">{% if e.icon %}{{ e.icon }}{% else %}{{ e.name|initial }}{% endif %}</span>
+                        <span>{{ e.name }}{% if e.value %} {{ e.value }}{% endif %}</span>{% if e.rounds is not None %}<b title="{% translate 'Rondas que le quedan' %}">{{ e.rounds }}</b>{% endif %}
+                    </button>
+                    {% if r.can_touch %}
+                    <form method="post" action="{{ act }}" data-ajax data-target="#turnos">{% csrf_token %}
+                        <input type="hidden" name="accion" value="estado_quitar"><input type="hidden" name="combatiente" value="{{ r.c.pk }}"><input type="hidden" name="estado" value="{{ e.pk }}">
+                        <button class="estado-quitar" title="{% translate 'Quitar' %}" aria-label="{% blocktranslate with state=e.name name=r.name %}Quitar {{ state }} a {{ name }}{% endblocktranslate %}">×</button>
+                    </form>
+                    {% endif %}
+                </li>
+                {% endfor %}
+            </ul>
+            {% endif %}
+            {% if r.can_touch and conditions %}<button type="button" class="estado-nuevo" data-poner-estado="{{ r.c.pk }}" data-quien="{{ r.name }}"><span aria-hidden="true">＋</span> {% translate "Estado" %}</button>{% endif %}
+        </div>
+        {% endif %}
+        {# The campaign's counters for the fight (Cordura, Oxígeno…): with − and + for whoever may change them. #}
+        {% if r.counters %}<div class="carta-contadores">{% for w in r.counters %}{% include "partials/counter_widget.html" with compact=True editable=w.can_change holder=r.c.character where="turnos" target="#turnos" %}{% endfor %}</div>{% endif %}
+        {% if r.info_url or r.dynamics %}
+        <div class="carta-saber">
+            {% if r.info_url %}
+            {# Its weapons, attacks and abilities, in a box over the fight: as far as the reader knows them (game rule 24). #}
+            <a class="btn btn-pequeno btn-texto carta-info" href="{{ r.info_url }}" data-info-combate><span aria-hidden="true">ⓘ</span> {% translate "Más información" %}</a>
+            {% endif %}
+            {% for d in r.dynamics %}
+            {# The master's reminder of its unique skill and its other gimmicks: the name and the rule each breaks; pressed, the whole of it. #}
+            <a class="carta-dinamica" href="{{ r.info_url }}" data-info-combate title="{% translate 'Su gimmick: lo que hace distinto este combate' %}">
+                <span class="carta-dinamica-sello" aria-hidden="true">{% if d.unique %}✦{% else %}🎲{% endif %}</span>
+                <span class="carta-dinamica-texto"><b>{{ d.name }}</b>{% if d.rule %}<span class="carta-dinamica-regla"><span class="sr-only">{% translate "Rompe una regla" %}: </span><s>{{ d.rule }}</s></span>{% endif %}</span>
+            </a>
+            {% endfor %}
+        </div>
+        {% endif %}
         {% if is_master %}
         {# The form of the «Pifia» and «Crítico» buttons on the picture (they are in the summary, where a form cannot go). #}
         <form id="destellos-{{ r.c.pk }}" method="post" action="{{ act }}" data-ajax data-target="#turnos" hidden>{% csrf_token %}<input type="hidden" name="combatiente" value="{{ r.c.pk }}"></form>
         <form method="post" action="{{ act }}" data-ajax data-target="#turnos" class="carta-maestro">{% csrf_token %}
             <input type="hidden" name="combatiente" value="{{ r.c.pk }}">
             {# The master decides who acts: the turn to this card, or its place in the order (a pair moves as one). #}
-            {% if not r.current %}<button class="btn btn-pequeno" name="accion" value="turno"><span aria-hidden="true">▶</span> {% if r.block %}{% translate "Le toca a su bando" %}{% else %}{% translate "Le toca" %}{% endif %}</button>{% endif %}
+            {% if not r.current %}<button class="btn btn-pequeno carta-le-toca" name="accion" value="turno"><span aria-hidden="true">▶</span> {% if r.block %}{% translate "Le toca a su bando" %}{% else %}{% translate "Le toca" %}{% endif %}</button>{% endif %}
             {% if r.hidden %}<button class="btn btn-pequeno" name="accion" value="revelar" title="{% translate 'Que los jugadores lo vean' %}">{% translate "Revelar" %}</button>{% endif %}
             <span class="chips-unidos">
                 <button class="btn btn-pequeno" name="accion" value="antes"{% if r.first %} disabled{% endif %} title="{% translate 'Antes en el orden' %}" aria-label="{% blocktranslate with name=r.name %}Mover a {{ name }} antes en el orden{% endblocktranslate %}">‹</button>
@@ -132,8 +184,8 @@ damage and the ± buttons in one row (penetrating and shredding folded in it), a
         {% endif %}
         {% endif %}
         {% if r.can_touch and conditions %}
-        {# At the foot of the card: a state for it. Choosing one puts it on (with JS); the rounds go first if they are not 1. #}
-        <form method="post" action="{{ act }}" data-ajax data-target="#turnos" class="carta-estado">{% csrf_token %}
+        {# Without JavaScript, a state from a list (with it, «＋ Estado» opens the box of states with their icons). #}
+        <form method="post" action="{{ act }}" data-ajax data-target="#turnos" class="carta-estado sin-js">{% csrf_token %}
             <input type="hidden" name="accion" value="estado_anadir"><input type="hidden" name="combatiente" value="{{ r.c.pk }}">
             <label class="sr-only" for="estado-{{ r.c.pk }}">{% blocktranslate with name=r.name %}Poner un estado a {{ name }}{% endblocktranslate %}</label>
             <select id="estado-{{ r.c.pk }}" name="efecto" class="entrada" data-enviar>
@@ -146,7 +198,7 @@ damage and the ± buttons in one row (penetrating and shredding folded in it), a
                 <input id="estado-intensidad-{{ r.c.pk }}" class="entrada-num corta" type="number" name="intensidad" min="1" max="99" inputmode="numeric" placeholder="–" title="{% translate 'Intensidad, si tiene (Sangrado 3: quita 3 cada activación)' %}">
                 <label class="pequeno atenuado" for="estado-intensidad-{{ r.c.pk }}">{% translate "intens." %}</label>
             </span>
-            <button class="btn btn-pequeno sin-js">{% translate "Poner" %}</button>
+            <button class="btn btn-pequeno">{% translate "Poner" %}</button>
         </form>
         {% endif %}
     </article>

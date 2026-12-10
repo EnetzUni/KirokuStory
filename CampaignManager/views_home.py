@@ -1,16 +1,20 @@
 """Inicio: the campaign's front page."""
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
 from django.db.models import Case, IntegerField, When
 from django.shortcuts import redirect, render
 from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 from django.views.generic import TemplateView
 
+from . import player_view
 from .mapping import map_data, party_location
 from .ajax import respond
-from .models import Campaign, Character, Quest, Session, TimelineEvent
+from .models import Campaign, Character, Post, Quest, Session, TimelineEvent
 from .permissions import CampaignMemberMixin, campaign_member, master_only, user_campaigns
 from .services import active_encounter, current_combatant, scenes_awaiting
+from .views_diary import post_card
 from .wiki import WikiResolver
 
 
@@ -44,11 +48,19 @@ class HomeView(CampaignMemberMixin, TemplateView):
             objectives = [o for o in quest.objectives.all() if is_master or not o.hidden]
             done = sum(1 for o in objectives if o.done)
             quests.append({"quest": quest, "done": done, "total": len(objectives)})
+        # The last message of the scenes the reader can see (whispers to others never): who wrote it, with their picture.
+        last_post = (Post.objects.visible_for(user, campaign).select_related("author", "as_character", "whisper_to", "scene")
+                     .prefetch_related("images").order_by("-created_at", "-id").first())
+        masters = set(campaign.masters.values_list("pk", flat=True))
+        awaiting = scenes_awaiting(user, campaign, is_master)
         first_map = next((m for m in campaign.maps.all() if m.moves.exists()), campaign.maps.first())
         context.update(
             wiki=WikiResolver(campaign, user, is_master),
             last_session=last,
-            awaiting=scenes_awaiting(user, campaign, is_master),
+            last_post=post_card(last_post, masters) if last_post else None,
+            # The scenes where the reader is to answer, the one of the last message apart (it has its own button).
+            awaiting=[scene for scene, _ in awaiting if not last_post or scene.pk != last_post.scene_id],
+            my_turn=bool(last_post) and any(scene.pk == last_post.scene_id for scene, _ in awaiting),
             events=list(TimelineEvent.objects.of(campaign).filter(hidden=False)
                         .select_related("session").order_by("-session__number", "-id")[:4]),
             encounter=encounter,
@@ -74,4 +86,18 @@ def campaign_ruleset(request, campaign):
     campaign.ruleset = ruleset
     campaign.save(update_fields=["ruleset"])
     return respond(request, redirect_to=back, msg=f"{campaign.name} juega ahora con {campaign.get_ruleset_display()}.")
+
+
+@require_POST
+@campaign_member
+def player_view_toggle(request, campaign):
+    """The master's switch «Vista de jugador» (player_view.py): on, the table as its players see it; off, as its master.
+    It says which (`ver`), so a second tab never undoes the first one. Back to the page it was pressed on."""
+    if not campaign.directs(request.user):
+        raise PermissionDenied("Solo el máster puede mirar la mesa como un jugador.")
+    player_view.switch(request.session, campaign.pk, request.POST.get("ver") == "jugador")
+    back = request.POST.get("next", "")
+    if not url_has_allowed_host_and_scheme(back, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        back = reverse("home", args=[campaign.pk])
+    return redirect(back)
 

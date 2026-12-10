@@ -139,6 +139,9 @@
         {% endif %}
     </div>
 
+    {# ---- The campaign's own counters (Cordura, Oxígeno…) and its hunger, when the master uses them ---- #}
+    {% include "partials/sheet_counters.html" %}
+
     <nav class="pestanas" aria-label="{% translate 'Secciones de la ficha' %}">
         {% for t in tabs %}<a href="{{ here }}?tab={{ t.key }}" data-ajax-link{% if t.current %} aria-current="page"{% endif %}>{% translate t.label %}</a>{% endfor %}
     </nav>
@@ -318,12 +321,14 @@
             {% endif %}
         </div>
 
+        {% if load %}<div class="tarjeta compacta">{% include "partials/load_bar.html" %}</div>{% endif %}
+
         <div class="tarjeta sin-relleno">
             <div class="cabeza-tabla">{% translate "Equipo y objetos" %}</div>
             <div id="caja-inventario" class="caja-scroll">
             {% for r in inventory %}
             <div class="fila-tabla">
-                <span style="flex:1 1 180px">{% if r.item.shown_image %}<span class="miniatura-objeto"><img src="{{ r.item.shown_image }}" alt="" loading="lazy" referrerpolicy="no-referrer" style="{{ r.item.shown_image|encuadre }}"></span>{% endif %}<b>{{ r.item.name }}</b> <span class="pastilla{% if r.equipped %} p-verde{% endif %}">{% if r.equipped %}{% translate "Equipado" %}{% else %}{% translate r.kind %}{% endif %}</span>{% if r.desc %}<br><span class="pequeno atenuado">{{ r.desc }}</span>{% endif %}</span>
+                <span style="flex:1 1 180px">{% if r.item.shown_image %}<span class="miniatura-objeto"><img src="{{ r.item.shown_image }}" alt="" loading="lazy" referrerpolicy="no-referrer" style="{{ r.item.shown_image|encuadre }}"></span>{% endif %}<b>{{ r.item.name }}</b> <span class="pastilla{% if r.equipped %} p-verde{% endif %}">{% if r.equipped %}{% translate "Equipado" %}{% else %}{% translate r.kind %}{% endif %}</span>{% if load %} <span class="peso-objeto" title="{% translate 'Peso de cada uno' %}">{% if r.weight is not None %}{{ r.weight|kg }} kg{% else %}{% translate "sin peso" %}{% endif %}</span>{% endif %}{% if r.desc %}<br><span class="pequeno atenuado">{{ r.desc }}</span>{% endif %}</span>
                 {% if can_edit %}
                 <form method="post" action="{{ act }}" data-ajax data-target="#ficha" class="fila-s">{% include "partials/sheet_hidden.html" %}<input type="hidden" name="valor" value="{{ r.row.pk }}">
                     {% if r.equipment %}
@@ -370,15 +375,13 @@
                 {% elif unique_skill.status == "rechazada" %}<span class="pastilla p-coral">{% translate "Rechazada" %}</span>{% endif %}
             </div>
             {% if unique_skill.status == "aprobada" %}
-            <h3>{{ unique_skill.ability.name }}</h3>
-            <p style="white-space:pre-line">{{ unique_skill.ability.description }}</p>
+            {% include "partials/unique_skill_card.html" with name=unique_skill.ability.name text=unique_skill.ability.description hint=enemy_dynamic owner="" %}
             {% if can_edit and unique_skill.master_note %}<p class="pequeno atenuado">{% translate "Nota del máster" %}: {{ unique_skill.master_note }}</p>{% endif %}
             {% if is_master %}
             <details class="pila-s" id="unica-cambiar">
                 <summary class="btn btn-texto" style="align-self:flex-start">{% translate "Cambiar o quitar" %}</summary>
                 <form method="post" action="{{ act }}" data-ajax data-target="#ficha" class="pila-s">{% include "partials/sheet_hidden.html" %}
-                    <div class="campo"><label for="unica-editar-nombre">{% translate "Nombre de la habilidad" %}</label><input id="unica-editar-nombre" name="name" maxlength="100" value="{{ unique_skill.ability.name }}"></div>
-                    <div class="campo"><label for="unica-editar-descripcion">{% translate "Qué hace" %}</label><textarea id="unica-editar-descripcion" name="description" rows="4">{{ unique_skill.ability.description }}</textarea></div>
+                    {% include "partials/unique_skill_fields.html" with prefix="unica-editar" name=unique_skill.ability.name text=unique_skill.ability.description bank=True %}
                     <div class="campo"><label for="unica-editar-nota">{% translate "Nota para el jugador (opcional)" %}</label><input id="unica-editar-nota" name="nota" maxlength="2000"></div>
                     <div class="fila-s">
                         <button class="btn btn-principal" name="accion" value="unica_editar">{% translate "Guardar cambios" %}</button>
@@ -389,9 +392,9 @@
             {% endif %}
             {% elif unique_skill.status == "pendiente" and is_master %}
             <p class="ayuda">{% blocktranslate with player=character.player.username|default:character.name %}Propuesta de {{ player }}. Apruébala tal cual, cámbiala antes de aprobarla o recházala.{% endblocktranslate %}</p>
+            {% include "partials/unique_skill_card.html" with name=unique_skill.name text=unique_skill.description hint=False owner="" %}
             <form method="post" action="{{ act }}" data-ajax data-target="#ficha" class="pila-s">{% include "partials/sheet_hidden.html" %}
-                <div class="campo"><label for="unica-nombre">{% translate "Nombre de la habilidad" %}</label><input id="unica-nombre" name="name" maxlength="100" value="{{ unique_skill.name }}"></div>
-                <div class="campo"><label for="unica-descripcion">{% translate "Qué hace" %}</label><textarea id="unica-descripcion" name="description" rows="4">{{ unique_skill.description }}</textarea></div>
+                {% include "partials/unique_skill_fields.html" with prefix="unica" name=unique_skill.name text=unique_skill.description bank=True %}
                 <div class="campo"><label for="unica-nota">{% translate "Nota para el jugador (opcional)" %}</label><input id="unica-nota" name="nota" maxlength="2000"></div>
                 <div class="fila-s">
                     <button class="btn btn-bien" name="accion" value="unica_aprobar">{% translate "Aprobar" %}</button>
@@ -403,9 +406,9 @@
             {% elif unique_skill.status == "rechazada" %}<p class="pequeno"><b>{{ unique_skill.name }}</b>{% if unique_skill.master_note %}. {% translate "Nota del máster" %}: {{ unique_skill.master_note }}{% endif %}</p><p class="ayuda">{% translate "Puedes proponer otra o corregir esta." %}</p>
             {% elif is_master %}<p class="ayuda">{% translate "La que escribas como máster queda aprobada al guardarla." %}</p>
             {% else %}<p class="ayuda">{% translate "Describe la habilidad que hace único a tu personaje. El máster la aprobará, la cambiará o la rechazará." %}</p>{% endif %}
+            <p class="ayuda">{% translate "Mejor si es un gimmick: algo que cambie cómo se juega el combate (una regla que rompe), con números concretos y que se pueda llevar a mano en la mesa." %}</p>
             <form method="post" action="{{ act }}" data-ajax data-target="#ficha" class="pila-s">{% include "partials/sheet_hidden.html" %}
-                <div class="campo"><label for="unica-nombre">{% translate "Nombre de la habilidad" %}</label><input id="unica-nombre" name="name" maxlength="100" value="{{ unique_skill.name|default:'' }}"></div>
-                <div class="campo"><label for="unica-descripcion">{% translate "Qué hace" %}</label><textarea id="unica-descripcion" name="description" rows="4">{{ unique_skill.description|default:'' }}</textarea></div>
+                {% include "partials/unique_skill_fields.html" with prefix="unica" name=unique_skill.name text=unique_skill.description bank=True %}
                 <div class="fila-s">
                     <button class="btn btn-principal" name="accion" value="unica_proponer">{% if is_master %}{% translate "Dar habilidad única" %}{% elif unique_skill.status == "pendiente" %}{% translate "Guardar cambios" %}{% else %}{% translate "Enviar al máster" %}{% endif %}</button>
                     {% if unique_skill.pk and not is_master %}<button class="btn btn-texto" name="accion" value="unica_retirar">{% translate "Retirar la propuesta" %}</button>{% endif %}
@@ -414,6 +417,9 @@
             {% endif %}
         </div>
         {% endif %}
+
+        {% include "partials/sheet_gimmicks.html" %}
+        {% if is_master or can_propose_skill %}{% gimmick_bank_json %}{% endif %}
 
         {% if own_abilities %}
         <div class="tarjeta compacta">

@@ -49,6 +49,8 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
+    # A master looking at the table as a player (CampaignManager/player_view.py).
+    "CampaignManager.player_view.PlayerViewMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 

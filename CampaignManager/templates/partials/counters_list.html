@@ -1,0 +1,56 @@
+{% comment %}The master's counters (views_table.counter_rows): each one with where it is on each sheet, to change them one by
+one or all at once, and what is done to the whole counter. Re-rendered by AJAX (#contadores-lista).{% endcomment %}{% load i18n %}
+<div id="contadores-lista" class="pila">
+    {% for r in rows %}
+    {% with c=r.counter %}
+    <article id="contador-{{ c.pk }}" class="tarjeta contador-gestion{% if not c.active %} apagado{% endif %}" style="--contador:{{ c.color }}" aria-labelledby="h-contador-{{ c.pk }}">
+        <div class="cabeza-seccion">
+            <div class="pila-s" style="gap:2px">
+                <h2 id="h-contador-{{ c.pk }}" class="contador-titulo">{% if c.icon %}<span aria-hidden="true">{{ c.icon }}</span> {% endif %}{{ c.name }}{% if not c.active %} <span class="pastilla">{% translate "Apagado" %}</span>{% endif %}</h2>
+                <p class="pequeno atenuado">{{ c.get_kind_display }} · {{ c.get_scope_display }} · {% blocktranslate with lo=c.minimum hi=c.maximum s=c.start %}de {{ lo }} a {{ hi }}, empieza en {{ s }}{% endblocktranslate %}{% if c.players_edit %} · {% translate "lo cambian los jugadores" %}{% endif %}{% if not c.players_see %} · {% translate "solo lo ves tú" %}{% endif %}{% if c.in_combat %} · {% translate "en las cartas del combate" %}{% endif %}</p>
+            </div>
+            <form method="post" action="{% url 'counter_action' campaign.pk c.pk %}" data-ajax data-target="#contadores-lista" class="fila-s contador-acciones">{% csrf_token %}
+                <button type="submit" class="mesa-interruptor" role="switch" aria-checked="{{ c.active|yesno:'true,false' }}" name="accion" value="{% if c.active %}desactivar{% else %}activar{% endif %}">
+                    <span class="mesa-interruptor-fila"><span>{% translate "Activo" %}</span><span class="palanca{% if c.active %} on{% endif %}" aria-hidden="true"><i></i></span></span></button>
+                <a class="btn btn-pequeno" href="?editar={{ c.pk }}#contador-form">{% translate "Editar" %}</a>
+                <span class="chips-unidos">
+                    <button type="submit" class="chip" name="accion" value="subir" aria-label="{% blocktranslate with name=c.name %}Subir {{ name }} en el orden{% endblocktranslate %}" title="{% translate 'Antes' %}"{% if forloop.first %} disabled{% endif %}>↑</button>
+                    <button type="submit" class="chip" name="accion" value="bajar" aria-label="{% blocktranslate with name=c.name %}Bajar {{ name }} en el orden{% endblocktranslate %}" title="{% translate 'Después' %}"{% if forloop.last %} disabled{% endif %}>↓</button>
+                </span>
+                <button type="submit" class="btn btn-pequeno btn-texto" name="accion" value="borrar" data-confirmar="{% blocktranslate with name=c.name %}¿Borrar el contador «{{ name }}» y sus valores en todas las fichas? Para guardarlo sin verse, apágalo.{% endblocktranslate %}">{% translate "Borrar" %}</button>
+            </form>
+        </div>
+        {% if c.description %}<p class="pequeno" style="white-space:pre-line">{{ c.description }}</p>{% endif %}
+        {% if r.levels %}
+        <ul class="cnt-umbrales" aria-label="{% translate 'Umbrales' %}">
+            {% for op, a, b, words in r.levels %}<li><b>{% if op == "=" %}{% if a == b %}{{ a }}{% else %}{{ a }}–{{ b }}{% endif %}{% else %}{{ op }} {{ a }}{% endif %}</b> {{ words }}</li>{% endfor %}
+        </ul>
+        {% endif %}
+        <div class="cnt-fichas">
+            {% for h in r.holders %}
+            {% if h.character %}{% url 'sheet' campaign.pk h.character.pk as sheet_url %}{% include "partials/counter_widget.html" with w=h.w editable=True sheet=False where="lista" target="#contadores-lista" holder=h.character label=h.character.name label_url=sheet_url %}
+            {% else %}{% translate "Todo el grupo" as party_label %}{% include "partials/counter_widget.html" with w=h.w editable=True sheet=False where="lista" target="#contadores-lista" holder=None label=party_label label_url="" %}{% endif %}
+            {% empty %}
+            <p class="atenuado pequeno">{% if c.scope == "elegidos" %}{% translate "No va en ninguna ficha: elige en qué fichas va («Editar»)." %}{% else %}{% translate "Todavía no hay fichas en el grupo." %}{% endif %}</p>
+            {% endfor %}
+        </div>
+        {% if r.holders %}
+        <form method="post" action="{% url 'counter_action' campaign.pk c.pk %}" data-ajax data-target="#contadores-lista" class="fila-s contador-todos">{% csrf_token %}
+            {% if r.holders|length > 1 %}
+            <span class="etiqueta">{% translate "A todas sus fichas a la vez" %}</span>
+            <button type="submit" class="btn btn-pequeno" name="accion" value="todos_menos">−1</button>
+            <button type="submit" class="btn btn-pequeno" name="accion" value="todos_mas">+1</button>
+            <label class="sr-only" for="todos-{{ c.pk }}">{% blocktranslate with name=c.name %}Nuevo valor de {{ name }} en todas sus fichas{% endblocktranslate %}</label>
+            <input id="todos-{{ c.pk }}" class="entrada-num corta" type="number" name="valor" min="{{ c.minimum }}" max="{{ c.maximum }}" inputmode="numeric" placeholder="{{ c.start }}">
+            <button type="submit" class="btn btn-pequeno" name="accion" value="todos_poner">{% translate "Poner a todas" %}</button>
+            {% endif %}
+            <button type="submit" class="btn btn-pequeno btn-texto" name="accion" value="reiniciar" data-confirmar="{% blocktranslate with name=c.name s=c.start %}¿Volver «{{ name }}» a {{ s }} en todas sus fichas?{% endblocktranslate %}">↺ {% blocktranslate with s=c.start %}Volver a {{ s }}{% endblocktranslate %}</button>
+        </form>
+        {% endif %}
+    </article>
+    {% endwith %}
+    {% empty %}
+    <div class="destacado"><b>{% translate "Todavía no hay contadores en esta campaña." %}</b>
+        <span class="pequeno">{% translate "Empieza con uno hecho (abajo) y cámbialo, o crea el tuyo desde cero." %}</span></div>
+    {% endfor %}
+</div>

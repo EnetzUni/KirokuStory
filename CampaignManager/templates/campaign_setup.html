@@ -2,143 +2,280 @@
 {% load i18n mesa %}
 {% block title %}{% if campaign %}{{ campaign.name }}{% else %}{% translate "Nueva campaña" %}{% endif %} · {% translate "Asistente" %}{% endblock %}
 {% block content %}
+{% comment %}
+The campaign's assistant: a guide on the left with every tab and what it has (a tick and a count), the tab on the right.
+Moving to another tab saves this one. The first tab creates the campaign; the others fill it little by little, and the
+same tabs are how a master changes it later. With JavaScript (editores.js): the campaign as it will look, live; rows
+that appear one at a time; − and + on numbers; texts that grow; what is not saved yet, and Ctrl + S.
+{% endcomment %}
 <section class="pila" aria-labelledby="h-asistente">
     <nav class="migas" aria-label="{% translate 'Ruta' %}">
         {% if campaign %}<a href="{% url 'home' campaign.pk %}">{{ campaign.name }}</a> <span aria-hidden="true">›</span> <span>{% translate "Asistente de la campaña" %}</span>
-        {% else %}<span>{% translate "Nueva campaña" %}</span>{% endif %}
+        {% else %}<a href="{% url 'start' %}">{% translate "Tus campañas" %}</a> <span aria-hidden="true">›</span> <span>{% translate "Nueva campaña" %}</span>{% endif %}
     </nav>
-    <h1 id="h-asistente">{% if campaign %}{{ campaign.name }}{% else %}{% translate "Nueva campaña" %}{% endif %}</h1>
+    <div class="cabeza-seccion">
+        <h1 id="h-asistente">{% if campaign %}{{ campaign.name }}{% else %}{% translate "Nueva campaña" %}{% endif %}</h1>
+        {% if campaign %}<a class="btn btn-pequeno" href="{% url 'home' campaign.pk %}">{% translate "Ir a la campaña" %} →</a>{% endif %}
+    </div>
 
     {# Enter in a field presses the form's first button: this one, so Enter moves forward. #}
     <button type="submit" form="asistente" name="ir" value="siguiente" class="sr-only" tabindex="-1" aria-hidden="true"></button>
-    {# The tabs: moving to another one saves what this one has. Before the campaign exists only the first one works. #}
-    <ol class="pasos" aria-label="{% translate 'Pestañas del asistente' %}">
-        {% for s in steps %}
-        <li>{% if s.current %}<span aria-current="step"><b>{{ s.num }}</b>{% translate s.label %}</span>
-            {% elif campaign %}<button type="submit" form="asistente" name="ir" value="paso-{{ s.n }}"><b>{{ s.num }}</b>{% translate s.label %}</button>
-            {% else %}<span class="desactivado" aria-disabled="true"><b>{{ s.num }}</b>{% translate s.label %}</span>{% endif %}</li>
-        {% endfor %}
-    </ol>
 
-    <form id="asistente" method="post" class="tarjeta pila" novalidate
-          action="{% if campaign %}{% url 'campaign_setup' campaign.pk %}{% else %}{% url 'campaign_new' %}{% endif %}">
-        {% csrf_token %}<input type="hidden" name="paso" value="{{ step }}">
-        <div class="pila-s">
-            <h2 style="font-size:22px">{{ step|add:1 }}. {% for s in steps %}{% if s.current %}{% translate s.label %}{% endif %}{% endfor %}</h2>
-            <p class="atenuado">{% translate intro %}</p>
-        </div>
-        {% if form.non_field_errors %}<div class="aviso">{{ form.non_field_errors }}</div>{% endif %}
-
-        {% if step == 0 or step == 1 or step == 9 %}
-        <div class="pila-s">{% for field in form %}{% include "partials/field.html" %}{% endfor %}</div>
-        {% if step == 9 and existing_sessions %}
-        <p class="ayuda">{% blocktranslate count n=existing_sessions|length %}La campaña ya tiene {{ n }} sesión: esta será otra más.{% plural %}La campaña ya tiene {{ n }} sesiones: esta será otra más.{% endblocktranslate %}
-            <a href="{% url 'diary' campaign.pk %}">{% translate "Ver el diario" %}</a></p>
-        {% endif %}
-
-        {% elif step == 2 %}
-        <fieldset class="pila-s libre" style="margin:0">
-            <legend class="etiqueta">{% translate "Su página en «Mundo»" %}</legend>
-            {% for field in page_form %}{% include "partials/field.html" %}{% endfor %}
-        </fieldset>
-        <fieldset class="pila-s libre" style="margin:0">
-            <legend class="etiqueta">{% translate "El momento y la portada" %}</legend>
-            <div class="rejilla-campos">{% for field in form %}{% include "partials/field.html" %}{% endfor %}</div>
-        </fieldset>
-
-        {% elif step == 3 %}
-        {% if existing_maps %}
-        <p class="ayuda">{% translate "Ya tiene:" %} {% for m in existing_maps %}<a href="{% url 'map' campaign.pk %}?mapa={{ m.pk }}">{{ m.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}. {% translate "Lo que escribas aquí será un mapa más." %}</p>
-        {% endif %}
-        <div class="rejilla-campos">{% for field in form %}{% include "partials/field.html" %}{% endfor %}</div>
-
-        {% elif list_step %}
-        {% if existing %}
-        <details class="pila-s" {% if existing|length <= 12 %}open{% endif %}>
-            <summary class="btn btn-texto" style="align-self:flex-start">{% blocktranslate count n=existing|length %}Ya tiene {{ n }}{% plural %}Ya tiene {{ n }}{% endblocktranslate %}</summary>
-            <ul class="lista-limpia fila-s" style="gap:6px">
-                {% for page in existing %}<li><a class="chip" href="{% url 'world_page' campaign.pk page.slug %}">{{ page.title }}{% if page.parent %} <span class="atenuado pequeno">· {{ page.parent.title }}</span>{% endif %}{% if not page.revealed %} <span class="pastilla p-morado" style="font-size:10px">{% translate "OCULTA" %}</span>{% endif %}</a></li>{% endfor %}
-            </ul>
-        </details>
-        {% endif %}
-        {{ formset.management_form }}
-        {% if formset.non_form_errors %}<div class="aviso">{{ formset.non_form_errors }}</div>{% endif %}
-        {% for entry in formset %}
-        <fieldset class="pila-s libre" style="margin:0">
-            <legend class="etiqueta">{% translate "Nueva entrada" %} {{ forloop.counter }}</legend>
-            {{ entry.category.errors }}{% if entry.category.is_hidden %}{{ entry.category }}{% endif %}
-            <div class="rejilla-campos">
-                {% include "partials/field.html" with field=entry.title %}
-                {% if not entry.category.is_hidden %}{% include "partials/field.html" with field=entry.category %}{% endif %}
-                {% include "partials/field.html" with field=entry.parent %}
-                {% include "partials/field.html" with field=entry.summary %}
+    <div class="asistente">
+        {# The guide: moving to another tab saves what this one has. Before the campaign exists only the first one works. #}
+        <nav class="guia" aria-label="{% translate 'Pestañas del asistente' %}">
+            {% if campaign %}
+            <div class="guia-progreso">
+                <span>{% blocktranslate with n=parts_done total=parts_total %}<b>{{ n }} de {{ total }}</b> partes con contenido{% endblocktranslate %}</span>
+                <span class="barra"><span style="width:{% widthratio parts_done parts_total 100 %}%"></span></span>
             </div>
-            {% include "partials/field.html" with field=entry.body %}
-            {% include "partials/field.html" with field=entry.secret %}
-            {% include "partials/field.html" with field=entry.revealed %}
-        </fieldset>
-        {% endfor %}
-        <p class="ayuda">{% translate "Las entradas vacías no se guardan. ¿Necesitas más? «Guardar y añadir más» guarda estas y te da otras en blanco." %}</p>
+            {% endif %}
+            <ol>
+                {% for s in steps %}
+                <li class="{% if s.done %}paso-hecho{% endif %}">
+                    {% if s.current %}<span aria-current="step">
+                    {% elif campaign %}<button type="submit" form="asistente" name="ir" value="paso-{{ s.n }}">
+                    {% else %}<span class="desactivado" aria-disabled="true">{% endif %}
+                        <span class="guia-marca">{% if s.done and not s.current %}{% include "partials/icono.html" with nombre="hecho" tam=16 %}<span class="sr-only">{% translate "Con contenido:" %}</span>{% else %}{{ s.num }}{% endif %}</span>
+                        <span class="guia-texto">{% translate s.label %}</span>
+                        {% if s.count %}<span class="guia-cuenta" title="{% translate 'Lo que ya tiene' %}">{{ s.count }}</span>{% endif %}
+                    {% if s.current %}</span>{% elif campaign %}</button>{% else %}</span>{% endif %}
+                </li>
+                {% endfor %}
+            </ol>
+            {# Only masters reach the assistant. Deleting asks first, on a page of its own. #}
+            {% if campaign %}<a class="btn btn-texto btn-pequeno enlace-borrar" style="align-self:flex-start" href="{% url 'campaign_delete' campaign.pk %}">{% translate "Borrar la campaña" %}</a>{% endif %}
+        </nav>
 
-        {% elif step == 8 %}
-        {% if existing_quests %}
-        <details class="pila-s" {% if existing_quests|length <= 12 %}open{% endif %}>
-            <summary class="btn btn-texto" style="align-self:flex-start">{% blocktranslate count n=existing_quests|length %}Ya tiene {{ n }} aventura{% plural %}Ya tiene {{ n }} aventuras{% endblocktranslate %}</summary>
-            <ul class="lista-limpia pila-s" style="gap:4px">
-                {% for q in existing_quests %}<li><a href="{% url 'diary' campaign.pk %}#aventura-{{ q.pk }}">{{ q.title }}</a> <span class="pequeno atenuado">· {{ q.get_status_display }}{% with n=q.missions.all|length %}{% if n %} · {% blocktranslate count n=n %}{{ n }} misión{% plural %}{{ n }} misiones{% endblocktranslate %}{% endif %}{% endwith %}</span></li>{% endfor %}
-            </ul>
-        </details>
-        {% endif %}
-        {{ formset.management_form }}
-        {% for entry in formset %}
-        <fieldset class="pila-s libre" style="margin:0">
-            <legend class="etiqueta">{% translate "Nueva trama" %} {{ forloop.counter }}</legend>
-            <div class="rejilla-campos">
-                {% include "partials/field.html" with field=entry.title %}
-                {% include "partials/field.html" with field=entry.parent %}
-                {% include "partials/field.html" with field=entry.status %}
+        <form id="asistente" method="post" class="tarjeta pila" novalidate data-editor
+              action="{% if campaign %}{% url 'campaign_setup' campaign.pk %}{% else %}{% url 'campaign_new' %}{% endif %}">
+            {% csrf_token %}<input type="hidden" name="paso" value="{{ step }}">
+            <div class="paso-cabeza">
+                <span class="icono-grande">{% include "partials/icono.html" with nombre=current_step.icon %}</span>
+                <div class="pila-s" style="gap:2px">
+                    <h2>{% translate current_step.label %}</h2>
+                    <p>{% translate intro %}</p>
+                </div>
             </div>
-            {% include "partials/field.html" with field=entry.description %}
-            <div class="rejilla-campos">
-                {% include "partials/field.html" with field=entry.objectives %}
-                {% include "partials/field.html" with field=entry.hidden_objectives %}
+            {% if form.non_field_errors %}<div class="aviso">{{ form.non_field_errors }}</div>{% endif %}
+
+            {% if step == 0 %}
+            {# Lo básico: the name as big as it will be, the premise, the rules as cards; the campaign as it will look. #}
+            <div class="paso-dos">
+                <div class="pila">
+                    <div class="pila-s">
+                        <label class="rotulo" for="{{ form.name.id_for_label }}">{{ form.name.label }}</label>
+                        {{ form.name }}{{ form.name.errors }}
+                    </div>
+                    {% include "partials/field.html" with field=form.description %}
+                    <fieldset class="campo">
+                        <legend class="etiqueta">{{ form.ruleset.label }}</legend>
+                        <div class="reglamentos">
+                            {% for radio in form.ruleset %}
+                            <label class="eleccion" for="{{ radio.id_for_label }}">{{ radio.tag }}
+                                <span class="eleccion-cabeza"><span class="eleccion-icono">{% if radio.data.value == "aegis" %}{% include "partials/icono.html" with nombre="campana" %}{% else %}{% include "partials/icono.html" with nombre="sesion" %}{% endif %}</span>
+                                    <strong data-nombre-opcion>{{ radio.choice_label }}</strong></span>
+                                {% if radio.data.value == "aegis" %}
+                                <ul><li>{% translate "Nuestra variante del SRD: vida 1d4 por nivel" %}</li><li>{% translate "Habilidades únicas y gimmicks" %}</li><li>{% translate "AP de armadura y combate por bandos" %}</li><li>{% translate "Clases propias, como Arcane Warrior" %}</li></ul>
+                                {% else %}
+                                <ul><li>{% translate "Las reglas de la quinta edición, tal cual" %}</li><li>{% translate "Dado de golpe de cada clase" %}</li><li>{% translate "Conjuros que se aprenden por nivel" %}</li><li>{% translate "Turnos de uno en uno" %}</li></ul>
+                                {% endif %}
+                            </label>
+                            {% endfor %}
+                        </div>
+                        <span class="ayuda">{% translate "Se puede cambiar luego." %}</span>
+                        {{ form.ruleset.errors }}
+                    </fieldset>
+                    <div class="rejilla-campos">
+                        {% include "partials/field.html" with field=form.status %}
+                        {% include "partials/field.html" with field=form.start_date %}
+                    </div>
+                </div>
+                <aside class="vista-viva" data-vista-campana aria-label="{% translate 'Cómo se verá' %}">
+                    <span class="rotulo">{% translate "Así la verá la mesa" %}</span>
+                    <div class="carta-viva">
+                        <div class="portada-viva">{% if campaign.cover %}<img src="{{ campaign.cover }}" referrerpolicy="no-referrer" alt="">{% endif %}
+                            <b data-vivo="nombre" data-vacio="{% translate 'Sin nombre' %}">{{ form.name.value|default:_("Sin nombre") }}</b></div>
+                        <div class="carta-viva-cuerpo">
+                            <p class="pequeno" data-vivo="premisa" {% if not form.description.value %}hidden{% endif %}>{{ form.description.value|default:""|truncatechars:220 }}</p>
+                            <span class="fila-s" style="gap:6px"><span class="pastilla p-teal" data-vivo="reglamento">{{ campaign.get_ruleset_display|default:"Aegis" }}</span>
+                                <span class="pastilla p-verde" data-vivo="estado">{{ campaign.get_status_display|default:_("Activa") }}</span></span>
+                        </div>
+                    </div>
+                    {% if campaign %}<p class="ayuda">{% translate "La portada se cambia en «El mundo»." %}</p>
+                    {% else %}<p class="ayuda">{% translate "Al crearla serás su máster. Después, pestaña a pestaña: la mesa, el mundo, sus lugares, facciones, PNJ y tramas." %}</p>{% endif %}
+                </aside>
             </div>
-            {% include "partials/field.html" with field=entry.secret %}
-            {% include "partials/field.html" with field=entry.hidden %}
-        </fieldset>
-        {% endfor %}
-        <p class="ayuda">{% translate "Primero las aventuras; luego, con «Guardar y añadir más», sus misiones eligiendo «Dentro de la aventura»." %}</p>
 
-        {% else %}
-        <ul class="lista-limpia pila-s" style="gap:6px">
-            {% for label, text, n in summary %}
-            <li class="fila-s" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:6px 0">
-                <span><b>{% translate label %}</b> · {{ text }}</span>
-                <button type="submit" class="btn btn-texto btn-pequeno" name="ir" value="paso-{{ n }}">{% translate "Editar" %}</button>
-            </li>
-            {% endfor %}
-        </ul>
-        <div class="fila-s">
-            <a class="btn" href="{% url 'world' campaign.pk %}">{% translate "Ver el mundo" %}</a>
-            <a class="btn" href="{% url 'diary' campaign.pk %}">{% translate "Ver el diario" %}</a>
-            <a class="btn" href="{% url 'npc_creator' campaign.pk %}">+ {% translate "Crear PNJ con ficha" %}</a>
-        </div>
-        <p class="ayuda">{% translate "Los personajes de los jugadores los crea cada uno desde «Personajes»; tú los apruebas." %}</p>
-        {% endif %}
+            {% elif step == 1 %}
+            {# La mesa: one row per person, with «Máster» and «Jugador» (one or the other, or neither). #}
+            <fieldset class="campo">
+                <legend class="etiqueta">{% translate "Quién se sienta a la mesa" %}</legend>
+                {% if people|length > 8 %}
+                <div class="buscador-lista campo" style="margin-bottom:6px"><label class="sr-only" for="buscar-personas">{% translate "Buscar a una persona" %}</label>
+                    <input id="buscar-personas" class="entrada" type="search" autocomplete="off" data-no-cuenta data-filtrar-en="#personas" placeholder="{% translate 'Buscar a una persona…' %}"></div>
+                {% endif %}
+                <ul id="personas" class="lista-personas">
+                    {% for p in people %}
+                    <li class="persona-mesa" data-buscar="{{ p.user.username }} {{ p.user.get_full_name }}">
+                        <span class="avatar" style="background:{{ p.user|avatar_color }}">{{ p.user.get_short_name|default:p.user.username|initial }}</span>
+                        <span class="persona-nombre"><b>{{ p.user.get_full_name|default:p.user.username }}</b>
+                            <small>{{ p.user.username }}{% if p.user == request.user %} · {% translate "tú" %}{% endif %}</small></span>
+                        <span class="rol-mesa" role="group" aria-label="{% blocktranslate with name=p.user.username %}Papel de {{ name }}{% endblocktranslate %}">
+                            <label class="rol-maestro"><input type="checkbox" name="masters" value="{{ p.user.pk }}"{% if p.master %} checked{% endif %}>{% translate "Máster" %}</label>
+                            <label><input type="checkbox" name="players" value="{{ p.user.pk }}"{% if p.player %} checked{% endif %}>{% translate "Jugador" %}</label>
+                        </span>
+                    </li>
+                    {% endfor %}
+                </ul>
+                <span class="ayuda">{% translate "Los másters ven y cambian todo, también los secretos. Los jugadores ven lo que reveles; cada uno crea su personaje desde «Personajes»." %}</span>
+                {{ form.masters.errors }}{{ form.players.errors }}
+            </fieldset>
+            {% include "partials/field.html" with field=form.notice %}
 
-        {# «Siguiente» goes first in the HTML so that Enter moves forward; row-reverse puts it on the right. #}
-        <div class="fila-s" style="flex-direction:row-reverse;justify-content:space-between;border-top:1px solid var(--line);padding-top:14px">
-            <span class="fila-s" style="flex-direction:row-reverse">
-                {% if not campaign %}<button class="btn btn-principal" name="ir" value="siguiente">{% translate "Crear la campaña" %} →</button>
-                {% elif step < last_step %}<button class="btn btn-principal" name="ir" value="siguiente">{% translate "Guardar y seguir" %} →</button>
-                {% else %}<button class="btn btn-principal" name="ir" value="terminar">{% translate "Ir a la campaña" %}</button>{% endif %}
-                {% if list_step or step == 8 %}<button class="btn" name="ir" value="mas">{% translate "Guardar y añadir más" %}</button>{% endif %}
-                {% if campaign and step > 0 and step < last_step %}<button class="btn btn-texto" name="ir" value="saltar" formnovalidate>{% translate "Saltar sin guardar" %}</button>{% endif %}
-            </span>
-            {% if campaign and step > 0 %}<button class="btn" name="ir" value="atras">← {% translate "Atrás" %}</button>{% endif %}
-        </div>
-    </form>
-    {# Only masters reach the assistant. Deleting asks first, on a page of its own. #}
-    {% if campaign %}<p class="fila-s" style="justify-content:flex-end"><a class="btn btn-texto enlace-borrar" href="{% url 'campaign_delete' campaign.pk %}">{% translate "Borrar la campaña" %}</a></p>{% endif %}
+            {% elif step == 2 %}
+            {# El mundo: its page in «Mundo» on the left; when it is and its cover on the right. #}
+            <div class="paso-dos">
+                <div class="pila">
+                    <div class="pila-s">
+                        <label class="rotulo" for="{{ page_form.title.id_for_label }}">{{ page_form.title.label }}</label>
+                        <input type="text" name="{{ page_form.title.html_name }}" id="{{ page_form.title.id_for_label }}" class="entrada-titulo" maxlength="200"
+                               value="{{ page_form.title.value|default_if_none:'' }}" placeholder="{% translate 'Alforge, la Marca del Este…' %}" autocomplete="off">
+                        <span class="ayuda">{{ page_form.title.help_text }}</span>{{ page_form.title.errors }}
+                    </div>
+                    {% include "partials/field.html" with field=page_form.summary %}
+                    {% include "partials/field.html" with field=page_form.body %}
+                    <div class="secreto">{% include "partials/field.html" with field=page_form.secret %}</div>
+                </div>
+                <div class="pila">
+                    {% include "partials/field.html" with field=form.cover %}
+                    {% include "partials/field.html" with field=page_form.revealed %}
+                    {% include "partials/field.html" with field=form.world_year %}
+                    {% include "partials/field.html" with field=form.world_day %}
+                    {% include "partials/field.html" with field=form.time_zone %}
+                </div>
+            </div>
+
+            {% elif step == 3 %}
+            {% if existing_maps %}
+            <div class="ya-tiene">
+                <span class="etiqueta">{% blocktranslate count n=existing_maps|length %}Ya tiene {{ n }} mapa{% plural %}Ya tiene {{ n }} mapas{% endblocktranslate %}</span>
+                <div class="rejilla-elecciones">
+                    {% for m in existing_maps %}
+                    <a class="tarjeta sin-relleno tarjeta-enlace" href="{% url 'map' campaign.pk %}?mapa={{ m.pk }}">
+                        {% if m.image %}<img src="{{ m.image }}" referrerpolicy="no-referrer" alt="" loading="lazy" style="aspect-ratio:16/9;object-fit:cover;width:100%">{% endif %}
+                        <b style="padding:8px 12px">{{ m.name }}</b></a>
+                    {% endfor %}
+                </div>
+                <p class="ayuda">{% translate "Lo que escribas aquí será un mapa más." %}</p>
+            </div>
+            {% endif %}
+            <div class="rejilla-campos" style="grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr))">{% for field in form %}{% include "partials/field.html" %}{% endfor %}</div>
+
+            {% elif list_step %}
+            {% if existing %}
+            {# What it already has: small cards, each to its page, narrowed by a search. #}
+            <div class="ya-tiene">
+                <div class="fila-s" style="justify-content:space-between">
+                    <span class="etiqueta">{% blocktranslate count n=existing|length %}Ya tiene {{ n }}{% plural %}Ya tiene {{ n }}{% endblocktranslate %}</span>
+                    {% if existing|length > 10 %}<div class="buscador-lista campo" style="flex:1 1 220px"><label class="sr-only" for="buscar-existentes">{% translate "Buscar entre lo que ya tiene" %}</label>
+                        <input id="buscar-existentes" class="entrada" type="search" autocomplete="off" data-no-cuenta data-filtrar-en="#existentes" data-sin-resultados="existentes-nada" placeholder="{% translate 'Buscar…' %}"></div>{% endif %}
+                </div>
+                <ul id="existentes" class="ya-tiene-lista">
+                    {% for page in existing %}<li data-buscar="{{ page.title }} {{ page.parent.title }}"><a href="{% url 'world_page' campaign.pk page.slug %}"><i class="punto cat-{{ page.category }}" aria-hidden="true"></i>{{ page.title }}{% if page.parent %} <small>· {{ page.parent.title }}</small>{% endif %}{% if not page.revealed %} <span class="pastilla p-morado" style="font-size:10px">{% translate "OCULTA" %}</span>{% endif %}</a></li>{% endfor %}
+                </ul>
+                <p id="existentes-nada" class="pequeno atenuado" hidden>{% translate "Nada con ese nombre: puedes añadirlo abajo." %}</p>
+            </div>
+            {% endif %}
+            {% if formset.non_form_errors %}<div class="aviso">{{ formset.non_form_errors }}</div>{% endif %}
+            <div class="filas-nuevas" data-filas-nuevas>
+                <span class="etiqueta">{% translate "Añadir" %}</span>
+                {{ formset.management_form }}
+                {% for entry in formset %}{% include "partials/setup_page_row.html" with num=forloop.counter %}{% endfor %}
+                <template data-fila-plantilla>{% include "partials/setup_page_row.html" with entry=formset.empty_form num="__num__" %}</template>
+                <button type="button" class="btn btn-discreto" style="align-self:flex-start" data-otra-fila hidden>{% include "partials/icono.html" with nombre="mas" tam=18 %} {% translate "Añadir otra" %}</button>
+            </div>
+            <p class="ayuda">{% translate "Las filas vacías no se guardan. Solo el nombre es obligatorio: lo demás se puede escribir luego en su página del Mundo." %}
+                {% if step == 6 %}<a href="{% url 'npc_creator' campaign.pk %}">{% translate "¿Con ficha para los combates? Crea el PNJ con ficha." %}</a>{% endif %}</p>
+
+            {% elif step == 8 %}
+            {% if existing_quests %}
+            <div class="ya-tiene">
+                <span class="etiqueta">{% blocktranslate count n=existing_quests|length %}Ya tiene {{ n }} aventura{% plural %}Ya tiene {{ n }} aventuras{% endblocktranslate %}</span>
+                <ul class="ya-tiene-lista">
+                    {% for q in existing_quests %}<li><a href="{% url 'diary' campaign.pk %}#aventura-{{ q.pk }}">{% include "partials/icono.html" with nombre="tramas" tam=16 %}{{ q.title }} <small>· {{ q.get_status_display }}{% with n=q.missions.all|length %}{% if n %} · {% blocktranslate count n=n %}{{ n }} misión{% plural %}{{ n }} misiones{% endblocktranslate %}{% endif %}{% endwith %}</small></a></li>{% endfor %}
+                </ul>
+            </div>
+            {% endif %}
+            <div class="filas-nuevas" data-filas-nuevas>
+                <span class="etiqueta">{% translate "Añadir" %}</span>
+                {{ formset.management_form }}
+                {% for entry in formset %}{% include "partials/setup_plot_row.html" with num=forloop.counter %}{% endfor %}
+                <template data-fila-plantilla>{% include "partials/setup_plot_row.html" with entry=formset.empty_form num="__num__" %}</template>
+                <button type="button" class="btn btn-discreto" style="align-self:flex-start" data-otra-fila hidden>{% include "partials/icono.html" with nombre="mas" tam=18 %} {% translate "Añadir otra" %}</button>
+            </div>
+            <p class="ayuda">{% translate "Primero las aventuras; luego, con «Guardar y añadir más», sus misiones eligiendo «Dentro de la aventura»." %}</p>
+
+            {% elif step == 9 %}
+            {% if existing_sessions %}
+            <p class="ayuda">{% blocktranslate count n=existing_sessions|length %}La campaña ya tiene {{ n }} sesión: esta será otra más.{% plural %}La campaña ya tiene {{ n }} sesiones: esta será otra más.{% endblocktranslate %}
+                <a href="{% url 'diary' campaign.pk %}">{% translate "Ver el diario" %}</a></p>
+            {% endif %}
+            <div class="rejilla-campos">
+                {% include "partials/field.html" with field=form.number %}
+                {% include "partials/field.html" with field=form.played_on %}
+                {% include "partials/field.html" with field=form.world_day %}
+            </div>
+            {% include "partials/field.html" with field=form.title %}
+            {% include "partials/field.html" with field=form.body %}
+            {% include "partials/field.html" with field=form.published %}
+            <details class="desplegable-extra"{% if form.video.value or form.xp_awarded.value or form.loot.value or form.master_notes.value or form.video.errors or form.xp_awarded.errors %} open{% endif %}>
+                <summary>{% include "partials/icono.html" with nombre="mas" tam=18 %} {% translate "Vídeo, XP, botín y notas del máster" %}</summary>
+                <div class="pila-s">
+                    <div class="rejilla-campos">
+                        {% include "partials/field.html" with field=form.video %}
+                        {% include "partials/field.html" with field=form.xp_awarded %}
+                    </div>
+                    {% include "partials/field.html" with field=form.loot %}
+                    <div class="secreto">{% include "partials/field.html" with field=form.master_notes %}</div>
+                </div>
+            </details>
+
+            {% else %}
+            {# Resumen: a tile for each part, with what it has; pressing one goes to its tab. #}
+            <div class="resumen-partes">
+                {% for t in tiles %}
+                <button type="submit" class="parte{% if t.done %} lista{% else %} vacia{% endif %}" name="ir" value="paso-{{ t.n }}">
+                    <span class="parte-cabeza">{% include "partials/icono.html" with nombre=t.icon %}{% translate t.label %}</span>
+                    <span>{{ t.text }}</span>
+                    <span class="pequeno">{% if t.done %}{% translate "Editar" %} →{% else %}{% translate "Empezar" %} →{% endif %}</span>
+                </button>
+                {% endfor %}
+            </div>
+            <div class="fila-s">
+                <a class="btn" href="{% url 'world' campaign.pk %}">{% translate "Ver el mundo" %}</a>
+                <a class="btn" href="{% url 'diary' campaign.pk %}">{% translate "Ver el diario" %}</a>
+                <a class="btn" href="{% url 'npc_creator' campaign.pk %}">+ {% translate "Crear PNJ con ficha" %}</a>
+                <a class="btn" href="{% url 'table_settings' campaign.pk %}">{% translate "Ajustes de la mesa" %}</a>
+            </div>
+            <p class="ayuda">{% translate "Los personajes de los jugadores los crea cada uno desde «Personajes»; tú los apruebas." %}</p>
+            {% endif %}
+
+            {# «Siguiente» goes first in the HTML so that Enter moves forward; row-reverse puts it on the right. #}
+            <div class="editor-pie paso-pie">
+                <span>
+                    {% if not campaign %}<button class="btn btn-principal" name="ir" value="siguiente" data-guardar>{% translate "Crear la campaña" %} →</button>
+                    {% elif step < last_step %}<button class="btn btn-principal" name="ir" value="siguiente" data-guardar>{% translate "Guardar y seguir" %} →</button>
+                    {% else %}<button class="btn btn-principal" name="ir" value="terminar">{% translate "Ir a la campaña" %}</button>{% endif %}
+                    {% if list_step or step == 8 %}<button class="btn" name="ir" value="mas">{% translate "Guardar y añadir más" %}</button>{% endif %}
+                    {% if campaign and step > 0 and step < last_step %}<button class="btn btn-texto" name="ir" value="saltar" formnovalidate>{% translate "Saltar sin guardar" %}</button>{% endif %}
+                </span>
+                <span>
+                    <span class="estado-cambios" data-estado-cambios data-sin-guardar="{% translate 'Cambios sin guardar' %}">{% if step < last_step %}<span class="atajo" title="{% translate 'Guardar con el teclado' %}">Ctrl + S</span>{% endif %}</span>
+                    {% if campaign and step > 0 %}<button class="btn" name="ir" value="atras">← {% translate "Atrás" %}</button>{% endif %}
+                </span>
+            </div>
+        </form>
+    </div>
 </section>
 {% endblock %}

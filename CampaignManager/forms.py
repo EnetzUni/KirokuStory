@@ -8,10 +8,11 @@ from almacen.widgets import SelectorImagen
 
 from . import bespoke, rules, weather
 from .campaign_models import COLOR_PALETTE
+from .dynamics import compose
 from .mapping import parse_path
 from .permissions import npc_templates_for
 from .models import (
-    BoardCard, Campaign, Character, CharacterClass, Effect, Item, Map, MapLocation, Page, Post, Quest, QuestObjective, Race,
+    BoardCard, Campaign, Character, CharacterClass, Counter, Effect, Item, Map, MapLocation, Page, Post, Quest, QuestObjective, Race,
     Rumour, RumourCategory, Scene, Session, Spell, Stat, Subclass, Subrace, TimelineEvent, User, Weapon,
     time_zone_choices, validate_to_hit,
 )
@@ -30,10 +31,10 @@ class CampaignFormMixin:
 class SessionForm(CampaignFormMixin, forms.ModelForm):
     class Meta:
         model = Session
-        fields = ["number", "title", "played_on", "world_day", "body", "xp_awarded", "loot", "master_notes", "published"]
+        fields = ["number", "title", "played_on", "world_day", "body", "video", "xp_awarded", "loot", "master_notes", "published"]
         labels = {
             "number": "Número", "title": "Título", "played_on": "Fecha de la partida", "world_day": "Día en el mundo",
-            "body": "Lo que pasó", "xp_awarded": "XP repartida", "loot": "Botín",
+            "body": "Lo que pasó", "video": "Vídeo de la sesión (YouTube…)", "xp_awarded": "XP repartida", "loot": "Botín",
             "master_notes": "Notas del máster (solo las ves tú)", "published": "Publicada (los jugadores la ven)",
         }
         widgets = {"played_on": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
@@ -48,11 +49,64 @@ class SessionForm(CampaignFormMixin, forms.ModelForm):
 
 
 class EventForm(CampaignFormMixin, forms.ModelForm):
+    """A new event of the timeline: in the session chosen (the last one, if none), and maybe an important one, with a
+    screen of its own (its chronicle)."""
+
     class Meta:
         model = TimelineEvent
-        fields = ["title", "kind", "hidden", "description", "secret"]
-        labels = {"title": "Qué ha pasado", "kind": "Tipo", "hidden": "Solo para el máster",
+        fields = ["title", "kind", "session", "hidden", "important", "description", "secret"]
+        labels = {"title": "Qué ha pasado", "kind": "Tipo", "session": "Sesión", "hidden": "Solo para el máster",
+                  "important": "Importante: con su propia pantalla (crónica e imágenes)",
                   "description": "Descripción", "secret": "Secreto del máster (solo lo ves tú)"}
+        # The model's help is for programmers: on the page, none (the labels say it).
+        help_texts = {"secret": "", "important": "", "hidden": "", "session": ""}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        sessions = Session.objects.filter(campaign=self.campaign) if self.campaign else Session.objects.none()
+        self.fields["session"].queryset = sessions.order_by("-number")
+        self.fields["session"].required = False
+        self.fields["session"].empty_label = "La última sesión"
+        self.fields["session"].label_from_instance = lambda s: f"S{s.number} · {s.title}"
+
+
+class EventEditForm(EventForm):
+    """Everything of an event, from the timeline: its words, its session (moving it), who was there, its day in the
+    world, and its chronicle."""
+
+    class Meta(EventForm.Meta):
+        fields = EventForm.Meta.fields + ["world_day", "characters", "chronicle"]
+        labels = {**EventForm.Meta.labels, "world_day": "Día en el mundo", "characters": "Quién estaba",
+                  "chronicle": "Crónica: lo que pasó con todo detalle"}
+        help_texts = {**EventForm.Meta.help_texts, "world_day": "", "characters": "",
+                      "chronicle": "Se lee en su pantalla propia (si es importante). Una línea en blanco separa párrafos; "
+                                   "[[Nombre]] enlaza una página del Mundo o una ficha."}
+        widgets = {"characters": forms.CheckboxSelectMultiple, "description": forms.Textarea(attrs={"rows": 3}),
+                   "secret": forms.Textarea(attrs={"rows": 2}), "chronicle": forms.Textarea(attrs={"rows": 8})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["session"].required = True
+        self.fields["session"].empty_label = None
+        # The party, and whoever is already in it (an enemy, a passer-by).
+        chosen = self.instance.characters.all() if self.instance.pk else Character.objects.none()
+        party = self.campaign.party if self.campaign else Character.objects.none()
+        self.fields["characters"].queryset = (Character.objects.filter(Q(pk__in=party.values("pk")) | Q(pk__in=chosen.values("pk")))
+                                              .order_by("is_npc", "name"))
+        self.fields["characters"].required = False
+
+
+class ChronicleForm(forms.ModelForm):
+    """An important event's chronicle, on its own screen."""
+
+    class Meta:
+        model = TimelineEvent
+        fields = ["important", "chronicle"]
+        labels = {"important": "Importante: destaca en la línea del tiempo", "chronicle": "Crónica"}
+        help_texts = {"important": "Sin marcar, los jugadores no ven esta pantalla.",
+                      "chronicle": "Lo que pasó con todo detalle. Una línea en blanco separa párrafos; [[Nombre]] enlaza "
+                                   "una página del Mundo o una ficha."}
+        widgets = {"chronicle": forms.Textarea(attrs={"rows": 12})}
 
 
 class BoardCardForm(CampaignFormMixin, forms.ModelForm):
@@ -96,8 +150,10 @@ class PostForm(forms.Form):
     """A message in a scene. `as_who` is a character id or "narrador"."""
 
     as_who = forms.ChoiceField(label="Escribir como")
-    text = forms.CharField(label="Mensaje", widget=forms.Textarea(attrs={"rows": 4}), max_length=5000,
-                           help_text="Empieza con /tirar 1d20+3 para tirar dados con el mensaje.")
+    # Empty only with a picture attached (views_diary.post_add checks it).
+    text = forms.CharField(label="Mensaje", widget=forms.Textarea(attrs={"rows": 4}), max_length=5000, required=False,
+                           help_text="Empieza con /tirar 1d20+3 para tirar dados con el mensaje. **negrita**, *cursiva*, "
+                                     "_subrayado_, -tachado-; una línea con # delante, grande; con -# delante, pequeña.")
     whisper = forms.BooleanField(label="Susurro al máster", required=False)
     whisper_to = forms.ModelChoiceField(label="Susurrar a", queryset=Character.objects.none(), required=False,
                                         empty_label="Nadie: lo ve toda la mesa")
@@ -387,7 +443,11 @@ class IdentityStepForm(forms.Form):
                             help_text="Vacía: la de la clase (dado de golpe + Constitución a nivel 1, y la media de cada nivel más).")
     ac = forms.IntegerField(label="Clase de armadura", required=False, min_value=0, max_value=60,
                             help_text="Vacía: 10 + el modificador de Destreza.")
-    NPC_ONLY = ("level", "hp", "ac")
+    # A person of its own (Ausar el Vil) or a generic one (Bandido), game rule 25.
+    unique_person = forms.TypedChoiceField(label="Quién es", required=False, coerce=lambda value: value == "1",
+                                           empty_value=False, initial="0", widget=forms.RadioSelect,
+                                           choices=[("0", "Uno genérico"), ("1", "Una persona con nombre")])
+    NPC_ONLY = ("level", "hp", "ac", "unique_person")
 
     def __init__(self, *args, campaign=None, is_master=False, npc=False, **kwargs):
         super().__init__(*args, **kwargs)
@@ -485,6 +545,14 @@ class EquipmentStepForm(BespokeWeaponFields, BespokeArmorFields):
                     del self.fields[name]
 
 
+def grouped_choices(none, queryset, group_of):
+    """The choices of a select as <optgroup>s: an empty one first (`none`), then each object under its group's name."""
+    groups = {}
+    for obj in queryset:
+        groups.setdefault(group_of(obj), []).append((obj.pk, obj.name))
+    return [("", none), *groups.items()]
+
+
 class CharacterMasterForm(forms.ModelForm):
     """Everything on a sheet, as the master wants it, whatever the rules say: level, hit
     points, AP, speed, scores up to 40... Only what keeps the data whole is checked (a subrace of
@@ -525,20 +593,34 @@ class CharacterMasterForm(forms.ModelForm):
                                 "lo siguen viendo.",
                       "unique_person": "Una persona con nombre propio (Ausar el Vil): puede morir y guarda sus heridas de un "
                                        "combate a otro. Sin marcar, un PNJ genérico (Bandido): no muere y entra en cada "
-                                       "combate a tope."}
-        widgets = {"background": forms.Textarea(attrs={"rows": 4})}
+                                       "combate a tope.",
+                      # The model's own help is for developers; the editor shows these numbers beside their names.
+                      "hp": "", "temp_hp": "", "ac": "", "portrait": ""}
+        widgets = {"name": forms.TextInput(attrs={"class": "entrada-titulo", "autocomplete": "off"}),
+                   "background": forms.Textarea(attrs={"rows": 4}),
+                   "status": forms.RadioSelect, "in_party": forms.RadioSelect}
 
     def __init__(self, *args, campaign=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["player"].queryset = campaign.players.order_by("username") if campaign else User.objects.none()
         self.fields["player"].required = False
+        self.fields["player"].empty_label = "Sin jugador"
         self.fields["race"].required = self.fields["char_class"].required = False
         self.fields["race"].queryset = Race.objects.order_by("name")
+        self.fields["race"].empty_label = "Elige una raza"
         self.fields["char_class"].queryset = CharacterClass.objects.order_by("name")
+        self.fields["char_class"].empty_label = "Elige una clase"
+        # Lineages and subclasses, grouped under their race and class: the editor shows only those of the one chosen.
         self.fields["subrace"].queryset = Subrace.objects.select_related("race").order_by("race__name", "name")
         self.fields["subrace"].label_from_instance = lambda s: f"{s.race} · {s.name}"
+        self.fields["subrace"].widget.choices = grouped_choices(
+            "Sin linaje", self.fields["subrace"].queryset, lambda s: s.race.name)
+        self.fields["subrace"].widget.attrs["data-segun"] = "race"
         self.fields["subclass"].queryset = Subclass.objects.select_related("char_class").order_by("char_class__name", "name")
         self.fields["subclass"].label_from_instance = lambda s: f"{s.char_class} · {s.name}"
+        self.fields["subclass"].widget.choices = grouped_choices(
+            "Sin subclase", self.fields["subclass"].queryset, lambda s: s.char_class.name)
+        self.fields["subclass"].widget.attrs["data-segun"] = "char_class"
         for key in rules.ABILITY_KEYS:
             self.fields[key] = forms.IntegerField(label=rules.ABILITY_NAMES[key], min_value=1, max_value=rules.MASTER_MAX_SCORE)
         self.fields["level"] = forms.IntegerField(label="Nivel", min_value=1, max_value=rules.MAX_LEVEL,
@@ -606,15 +688,47 @@ class EquippedArmorForm(forms.Form):
 
 
 class UniqueSkillForm(forms.Form):
-    """A unique skill as the player proposes it, or as a master approves it (changed or not)."""
-    name = forms.CharField(label="Nombre de la habilidad", max_length=100,
+    """A unique skill (or a boss's gimmick) as the player proposes it, or as a master writes or approves it, by its
+    parts: the rule of the game it breaks, what it does, its steps, its small print, how to run it by hand at the table
+    and how it is beaten (dynamics.compose joins them into one text, cleaned_data["description"]). Only the name and
+    what it does (in a sentence or in steps) are needed; a form that sends a whole text in `description` keeps it."""
+    name = forms.CharField(label="Nombre", max_length=100,
                            error_messages={"required": "Ponle un nombre a la habilidad única."})
-    description = forms.CharField(label="Qué hace", max_length=3000, widget=forms.Textarea(attrs={"rows": 4}),
-                                  error_messages={"required": "Describe qué hace la habilidad única."})
+    rule = forms.CharField(
+        label="Regla del juego que rompe", max_length=200, required=False,
+        help_text="La regla normal que en su combate deja de cumplirse, para que el combate sea único. "
+                  "Ej.: «eliges a quién atacas», «moverse es seguro».")
+    description = forms.CharField(label="Qué hace, en pocas palabras", max_length=3000, required=False,
+                                  widget=forms.Textarea(attrs={"rows": 2}))
+    steps = forms.CharField(
+        label="Cómo funciona, paso a paso", max_length=3000, required=False, widget=forms.Textarea(attrs={"rows": 4}),
+        help_text="Un paso por línea, con números concretos (metros, CD, dados, PV). «Etiqueta: texto» resalta la etiqueta.")
+    notes = forms.CharField(label="Usos, recarga y duración", max_length=300, required=False,
+                            help_text="Ej.: «1 uso; se recarga con un descanso largo. Dura 3 rondas.»")
+    table = forms.CharField(
+        label="Cómo llevarlo en mesa, a mano", max_length=600, required=False, widget=forms.Textarea(attrs={"rows": 2}),
+        help_text="Qué se pone sobre la mesa para llevarlo sin la web: fichas, un dado como contador, una carta, un cordel…")
+    counter = forms.CharField(
+        label="Cómo se le gana", max_length=1000, required=False, widget=forms.Textarea(attrs={"rows": 2}),
+        help_text="Lo que el grupo puede hacer con lo que ya tiene para darle la vuelta.")
+
+    PARTS = ("rule", "description", "steps", "notes", "table", "counter")
+
+    def clean(self):
+        cleaned = super().clean()
+        what = (cleaned.get("description") or "").strip() or (cleaned.get("steps") or "").strip()
+        text = compose(*(cleaned.get(part, "") for part in self.PARTS))
+        if len(text) > 6000:
+            self.add_error("steps", "Es demasiado largo: déjalo en menos de 6000 caracteres.")
+        cleaned["description"] = text
+        cleaned["what"] = what
+        if not what and self.fields["name"].required:
+            self.add_error("description", "Describe qué hace la habilidad única: en una frase o paso a paso.")
+        return cleaned
 
 
 class UniqueSkillStepForm(UniqueSkillForm):
-    """Creator step: optional, but a name needs its description and the other way round."""
+    """Creator step: optional, but a name needs what it does and the other way round."""
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -623,11 +737,11 @@ class UniqueSkillStepForm(UniqueSkillForm):
 
     def clean(self):
         cleaned = super().clean()
-        name, description = (cleaned.get("name") or "").strip(), (cleaned.get("description") or "").strip()
-        if name and not description:
+        name = (cleaned.get("name") or "").strip()
+        if name and not cleaned.get("what"):
             self.add_error("description", "Describe qué hace la habilidad única, o deja también el nombre en blanco.")
-        if description and not name:
-            self.add_error("name", "Ponle un nombre a la habilidad única, o deja también la descripción en blanco.")
+        if cleaned.get("description") and not name:
+            self.add_error("name", "Ponle un nombre a la habilidad única, o deja también lo demás en blanco.")
         return cleaned
 
 
@@ -747,8 +861,12 @@ class CampaignBasicsForm(forms.ModelForm):
         help_texts = {"description": "La premisa, en pocas líneas. La leen los jugadores.",
                       "ruleset": "Aegis es nuestra variante del SRD (vida 1d4 por nivel, habilidades únicas...). Se puede cambiar luego.",
                       "start_date": "El día en que empezó (o empezará) a jugarse."}
-        widgets = {"description": forms.Textarea(attrs={"rows": 5}), "ruleset": forms.RadioSelect, "status": forms.RadioSelect,
-                   "start_date": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")}
+        widgets = {"description": forms.Textarea(attrs={"rows": 4, "placeholder": "Un mundo, un conflicto, un gancho para el grupo…"}),
+                   "ruleset": forms.RadioSelect, "status": forms.RadioSelect,
+                   "start_date": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+                   # As big as the title it will be (editores.css).
+                   "name": forms.TextInput(attrs={"class": "entrada-titulo", "placeholder": "Nombre de la campaña",
+                                                  "autocomplete": "off"})}
 
 
 class CampaignTableForm(forms.ModelForm):
@@ -838,15 +956,16 @@ class WorldEntryForm(forms.Form):
 
     def __init__(self, *args, campaign=None, categories=(), default_parent=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["category"].choices = [(key, label) for key, label in Page.Category.choices if key in categories]
         if len(categories) == 1:
-            self.fields["category"].initial = categories[0]
             self.fields["category"].widget = forms.HiddenInput()
         else:
-            self.fields["category"].initial = categories[0] if categories else None
+            self.fields["category"].widget = forms.RadioSelect()  # one click: «Objeto» or «Historia»
+        self.fields["category"].choices = [(key, label) for key, label in Page.Category.choices if key in categories]
+        self.fields["category"].initial = categories[0] if categories else None
         self.fields["parent"].queryset = Page.objects.filter(
             campaign=campaign, category__in=Page.PARENT_CATEGORIES).order_by("title")
-        self.fields["parent"].initial = default_parent
+        self.fields["parent"].initial = default_parent
+        self.fields["parent"].empty_label = "Ninguno"
 
 
 WorldEntryFormSet = forms.formset_factory(WorldEntryForm, extra=3)
@@ -933,6 +1052,52 @@ class RumourCategoryForm(forms.ModelForm):
 
 
 # ---------------------------------------------------------------------------
+# Ajustes de la mesa: the master's counters (counters.py)
+# ---------------------------------------------------------------------------
+
+class CounterForm(forms.ModelForm):
+    """A counter of the campaign: what it measures, how it is drawn, on which sheets, its range and its thresholds."""
+
+    class Meta:
+        model = Counter
+        fields = ["name", "icon", "kind", "scope", "chosen", "minimum", "maximum", "start", "color", "description", "levels",
+                  "players_see", "players_edit", "in_combat", "active"]
+        labels = {"name": "Nombre", "icon": "Icono (un emoji, opcional)", "kind": "Cómo se dibuja", "scope": "En qué fichas",
+                  "chosen": "Las fichas elegidas", "minimum": "Mínimo", "maximum": "Máximo", "start": "Empieza en",
+                  "color": "Color", "description": "Qué mide y cuándo sube o baja",
+                  "levels": "Umbrales: qué pasa al llegar a cada valor",
+                  "players_see": "Los jugadores lo ven", "players_edit": "Los jugadores lo cambian en sus personajes",
+                  "in_combat": "Sale en las cartas del combate", "active": "Activo ahora"}
+        help_texts = {
+            "levels": "Uno por línea: «≤3: Asustado: desventaja en ataques», «≥8: …», «5: …» o «3-5: …». "
+                      "En una escala, «0: Calmado», «1: Inquieto»… dan nombre a cada paso.",
+            "chosen": "Solo si eliges «Solo las fichas que elija»: por ejemplo, quienes bajan a la cripta.",
+            "active": "Apágalo al acabar el evento: se guarda con sus valores, sin verse.",
+            "start": "Con un reloj, las partes llenas al empezar (normalmente 0).",
+        }
+        widgets = {"kind": forms.RadioSelect, "scope": forms.RadioSelect, "chosen": forms.CheckboxSelectMultiple,
+                   "description": forms.Textarea(attrs={"rows": 2}), "levels": forms.Textarea(attrs={"rows": 4}),
+                   "color": ColorPaletteWidget(attrs={"aria-label": "Color"}),
+                   "icon": forms.TextInput(attrs={"size": 4, "maxlength": 8})}
+
+    def __init__(self, *args, campaign=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.campaign = campaign
+        if campaign is not None:
+            self.instance.campaign = campaign
+            self.fields["chosen"].queryset = (Character.objects.filter(campaigns=campaign)
+                                              .order_by("is_npc", "name").only("id", "name", "is_npc"))
+        self.fields["chosen"].required = False
+        self.fields["color"].required = True
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get("scope") == Counter.Scope.ELEGIDOS and not cleaned.get("chosen"):
+            self.add_error("chosen", "Elige al menos una ficha.")
+        return cleaned
+
+
+# ---------------------------------------------------------------------------
 # Mapa: capa del tiempo
 # ---------------------------------------------------------------------------
 
@@ -997,10 +1162,11 @@ class PieceForm(forms.ModelForm):
 
     class Meta:
         model = Item
-        fields = ["name", "description", "price", "consumable", "hidden", "image"]
-        labels = {"name": "Nombre", "description": "Descripción", "price": "Precio (po)", "consumable": "Se gasta al usarlo",
-                  "hidden": "Oculta a los jugadores", "image": "Imagen"}
-        help_texts = {"consumable": "Un consumible sale en «Objetos» › «Consumibles».",
+        fields = ["name", "description", "price", "weight", "consumable", "hidden", "image"]
+        labels = {"name": "Nombre", "description": "Descripción", "price": "Precio (po)", "weight": "Peso (kg)",
+                  "consumable": "Se gasta al usarlo", "hidden": "Oculta a los jugadores", "image": "Imagen"}
+        help_texts = {"weight": "Para las campañas que cuentan la carga. Vacío: sin pesar.",
+                      "consumable": "Un consumible sale en «Objetos» › «Consumibles».",
                       "hidden": "Solo la ven los másteres hasta que la publiques."}
         widgets = {"description": forms.Textarea(attrs={"rows": 4}), "image": SelectorImagen(encuadre="objeto")}
 

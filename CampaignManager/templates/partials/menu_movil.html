@@ -24,7 +24,7 @@ opens and closes without JavaScript; with it, mesa.js closes it on tapping outsi
                     <h2 id="menu-movil-campanas" class="rotulo">{% translate "Campañas" %}</h2>
                     {% for item in nav_campaigns %}
                     <a href="{% url 'home' item.campaign.pk %}"{% if item.campaign == nav_campaign %} class="actual" aria-current="page"{% endif %}>
-                        <span>{{ item.campaign.name }}</span><small>{{ item.status }} · {% if item.is_master %}{% translate "diriges" %}{% else %}{% translate "juegas" %}{% endif %}</small>
+                        <span>{{ item.campaign.name }}</span><small>{{ item.status }} · {% if item.is_master %}{% translate "diriges" %}{% if item.as_player %} · {% translate "vista de jugador" %}{% endif %}{% else %}{% translate "juegas" %}{% endif %}</small>
                     </a>
                     {% endfor %}
                     <a href="{% url 'campaign_new' %}"><span>+ {% translate "Nueva campaña" %}</span><small>{% translate "con el asistente, pestaña a pestaña" %}</small></a>
@@ -33,6 +33,7 @@ opens and closes without JavaScript; with it, mesa.js closes it on tapping outsi
                 <section class="menu-movil-grupo" aria-labelledby="menu-movil-cuenta">
                     <h2 id="menu-movil-cuenta" class="rotulo">{{ user.get_short_name|default:user.username }}</h2>
                     {% if user.is_staff %}<a href="{% url 'admin:index' %}"><span>{% translate "Administración" %}</span></a>{% endif %}
+                    {% if nav_is_master %}<a href="{% url 'table_settings' nav_campaign.pk %}"><span>{% translate "Ajustes de la mesa" %}</span></a>{% endif %}
                     <a href="{% url 'index' %}"><span>{% translate "Reglas" %}</span></a>
                     <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit"><span>{% translate "Cerrar sesión" %}</span></button></form>
                 </section>

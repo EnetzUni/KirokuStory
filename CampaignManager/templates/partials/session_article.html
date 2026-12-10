@@ -5,6 +5,7 @@
     <div class="fila-s">
         <span class="pastilla">{% translate "XP repartida" %}: {{ session.xp_awarded }}</span>
         {% if session.loot %}<span class="pastilla">{% translate "Botín" %}: {{ session.loot }}</span>{% endif %}
+        {% if session.video %}<a class="btn btn-pequeno" href="{{ session.video }}" target="_blank" rel="noopener noreferrer">▶ {% translate "Ver el vídeo" %}</a>{% endif %}
     </div>
     {% if is_master %}
     {% if session.master_notes %}<div class="secreto"><span class="rotulo">{% translate "Notas del máster · solo las ves tú" %}</span><span>{{ session.master_notes }}</span></div>{% endif %}

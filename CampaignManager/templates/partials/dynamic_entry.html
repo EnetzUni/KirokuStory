@@ -1,0 +1,17 @@
+{% load i18n mesa almacen %}{% comment %}
+One character's unique skill and other gimmicks in «Habilidades únicas» (dynamics.html): its portrait and name, to its sheet, over the card.
+Needs `row` ({character, knowledge, search, cards: its unique skill and other gimmicks}) and `enemy` (for the master, a boss: they are told what the
+players know of it and what its dynamic lacks).
+{% endcomment %}{% with c=row.character %}
+<article id="dinamica-{{ c.pk }}" class="entrada-dinamica{% if c.dead %} fallecido{% endif %}" data-buscar="{{ row.search }}">
+    <a class="entrada-dinamica-quien" href="{% url 'sheet' campaign.pk c.pk %}?tab=feats#habilidad-unica">
+        <span class="avatar" style="background:{{ c|avatar_color }}" aria-hidden="true">{% if c.portrait %}<img src="{{ c.portrait }}" referrerpolicy="no-referrer" style="{{ c.portrait|encuadre }}" alt="" loading="lazy" decoding="async">{% else %}{{ c.name|initial }}{% endif %}</span>
+        <span class="pila-s" style="gap:0;min-width:0">
+            <b>{% if c.dead %}<span aria-hidden="true">✝ </span>{% endif %}{{ c.name }}</b>
+            <span class="pequeno atenuado">{% if c.faction %}{{ c.faction.title }}{% elif c.player %}{{ c.player.username }}{% elif c.is_npc %}{% translate "PNJ" %}{% endif %}</span>
+        </span>
+    </a>
+    {% if is_master and enemy %}<span class="entrada-dinamica-saben pastilla{% if row.knowledge == 'oculto' %} p-morado{% elif row.knowledge == 'conocido' %} p-verde{% endif %}" title="{% translate 'Lo que saben los jugadores' %}">{% if row.knowledge == "oculto" %}{% translate "Oculto" %}{% elif row.knowledge == "desconocido" %}{% translate "Desconocido" %}{% else %}{% translate "Conocido" %}{% endif %}</span>{% endif %}
+    {% for card in row.cards %}{% if not forloop.first %}<hr class="entrada-dinamica-corte">{% endif %}{% include "partials/unique_skill_card.html" with name=card.name text=card.text hint=enemy owner="" %}{% endfor %}
+</article>
+{% endwith %}

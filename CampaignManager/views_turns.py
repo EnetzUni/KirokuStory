@@ -37,7 +37,7 @@ from datetime import timedelta
 from django.db import IntegrityError, transaction
 from django.db.models import F, Prefetch, Q
 from django.http import Http404, JsonResponse
-from django.shortcuts import get_object_or_404
+from django.shortcuts import get_object_or_404, render
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
@@ -45,22 +45,31 @@ from django.utils.translation import gettext_noop
 from django.views.decorators.http import require_POST
 from django.views.generic import TemplateView
 
-from . import fx, rules, silueta
+from . import counters, fx, rules, silueta
 from .ajax import is_ajax, respond
 from .catalog_images import name_key
+from .dynamics import is_dynamic, is_named_enemy, skill_parts
 from .context_processors import my_states
 from .factions import by_faction, campaign_factions
-from .models import ActiveEffect, Armor, ArmorDamage, Character, Combatant, Effect, Encounter, armor_max_ap
+from .models import (
+    ActiveEffect, Armor, ArmorDamage, Character, CharacterAbility, Combatant, Effect, Encounter, UniqueSkill,
+    armor_max_ap,
+)
 from .permissions import CampaignMemberMixin, campaign_member, master_only, npc_templates_for
 from .services import (
-    MAX_AT_ONCE, active_encounter, activation_groups, acts_together, add_condition, copy_into_fight, end_round,
+    KNOWLEDGE, MAX_AT_ONCE, active_encounter, activation_groups, acts_together, add_condition, condition_text,
+    copy_into_fight, end_round, exhaust, knowledge_of, reader_knows, set_knowledge,
     group_names, into_fight, partner_for,
 )
 from .templatetags.mesa import avatar_color
-from .views_characters import HP_FIELDS, SheetError, armor_damage_amount, change_hp, hp_event_text, take_damage
+from .views_characters import (
+    HP_FIELDS, SheetError, armor_damage_amount, change_hp, hp_event_text, take_damage, unique_skill_of,
+)
 
 HP_ACTIONS = ("vida_menos", "vida_mas", "dano", "curar", "ap_menos", "ap_mas")
-STATE_ACTIONS = ("estado_anadir", "estado_quitar")
+STATE_ACTIONS = ("estado_anadir", "estado_quitar", "estado_cambiar")
+# The most a card's − or + changes at once (pressed many times in a row, or held).
+MAX_STEPS = 999
 # After these, a fight by sides lays its order out again and, while nobody has acted yet this round, gives the turn
 # to the first of the side that starts: initiatives, fighters or the master's choice may have changed which one it is.
 RESTART_ACTIONS = ("empezar", "anadir", "iniciativa", "primero", "ordenar", "lado", "bando_quitar", "modo", "modo_bando")
@@ -373,6 +382,19 @@ def turns_context(request, campaign, is_master):
     armors = {a.carrier: a for a in Armor.objects.filter(
         equipped=True, item__inventory__character_id__in=[c.character_id for c in in_order if c.character_id]
     ).select_related("armor_type").annotate(carrier=F("item__inventory__character_id"))}
+    # The master's reminder on each card of what makes its fight unique: its unique skill's name and the rule it breaks.
+    # Its other gimmicks (abilities told as a dynamic: a final phase, an alternative) go after it.
+    dynamics = {}
+    if is_master and campaign.is_aegis:
+        ids = [c.character_id for c in in_order if c.character_id]
+        for s in UniqueSkill.objects.filter(character_id__in=ids, status=UniqueSkill.Status.APROBADA).select_related("ability"):
+            dynamics.setdefault(s.character_id, []).insert(
+                0, {"name": s.ability.name, "rule": skill_parts(s.ability.description)["rule"], "unique": True})
+        for row in (CharacterAbility.objects.filter(character_id__in=ids, ability__unique=False)
+                    .select_related("ability").order_by("ability__name")):
+            if is_dynamic(row.ability.description):
+                dynamics.setdefault(row.character_id, []).append(
+                    {"name": row.ability.name, "rule": skill_parts(row.ability.description)["rule"]})
     by_sides = encounter.by_sides
     now = timezone.now()
     # The order it is played in (by sides: the side that goes first, then the others), and whose turn it is: one
@@ -386,6 +408,9 @@ def turns_context(request, campaign, is_master):
     phase = side_of(groups[current][0]) if by_sides and current is not None else None
     block_phase = phase is not None and in_block(encounter, phase)
     rows, group_of, turns_of_side, place_in_side = [], {}, {}, {}
+    # The campaign's counters that go on the cards (Cordura, Oxígeno… with «Sale en las cartas del combate»).
+    on_cards = counters.combat_counters(campaign, [c.character for c in combatants if c.character_id and c.on_sheet],
+                                        is_master, user)
     for g, group in enumerate(groups):
         # ‹ › move a turn within its side (by sides) or within the whole order.
         turns_of_side.setdefault(side_of(group[0]) if by_sides else None, []).append(g)
@@ -419,10 +444,16 @@ def turns_context(request, campaign, is_master):
         # the numbers do.
         effects = []
         for e in (character.activeeffect_set.all() if combatant.on_sheet else combatant.effects.all()):
+            kind = effect_kind(e.effect.name, e.effect.gif)
             effects.append({"pk": e.pk, "name": e.effect.name, "value": e.value,
                             "rounds": e.remaining_turns if shown else None,
-                            "kind": effect_kind(e.effect.name, e.effect.gif), "description": e.effect.description})
-        kinds = list(dict.fromkeys(e["kind"] for e in effects if e["kind"]))
+                            "kind": kind, "icon": fx.icon_for(e.effect.name, kind), "levels": kind in fx.LEVELS,
+                            "description": e.effect.description})
+        # One animation for each kind of state; a state with levels (Cansancio) shows its level: a drop for each.
+        kinds = {}
+        for e in effects:
+            if e["kind"]:
+                kinds.setdefault(e["kind"], e["value"])
         flash, flash_id = _flash(combatant, now)
         is_current = (side == phase) if block_phase else g == current
         rows.append({
@@ -440,6 +471,9 @@ def turns_context(request, campaign, is_master):
             "kind": gettext_noop("?") if veiled else (
                 gettext_noop("PJ") if pc else (gettext_noop("PNJ") if character else gettext_noop("Enemigo"))),
             "hp": combatant.current_hp if shown else None, "hp_max": combatant.max_hp if shown else None,
+            # A quarter of its hit points or fewer: its numbers glow red on the card.
+            "low": bool(shown and combatant.max_hp and combatant.current_hp is not None
+                        and 0 < combatant.current_hp * 4 <= combatant.max_hp),
             "ap": (combatant.ap if alone else character.temp_ap) if character and shown else None,
             "ap_max": _max_ap(armors.get(character.pk), character) if character and shown else None,
             "instance": alone,
@@ -447,7 +481,12 @@ def turns_context(request, campaign, is_master):
             "down": bool(combatant.on_sheet and character.knocked_down),
             # Beaten, not dead: a generic NPC (rule 25), one of its instances or an enemy without a sheet, at 0 hit points.
             "out": not (combatant.on_sheet and character.dead) and out_of_fight(combatant),
-            "effects": effects, "fx": [{"kind": kind, "layers": fx.layers(kind)} for kind in kinds],
+            "effects": effects, "fx": [{"kind": kind, "layers": fx.layers(kind, value)} for kind, value in kinds.items()],
+            # «Más información»: its weapons, attacks and abilities, as far as the reader knows them (combat_info).
+            "info_url": reverse("turns_info", args=[campaign.pk, combatant.pk]) if character is not None else "",
+            "knowledge": knowledge_of(character) if character is not None else "",
+            "dynamics": dynamics.get(combatant.character_id, []),
+            "counters": on_cards.get(combatant.character_id, []) if shown and combatant.on_sheet else [],
             "flash": flash, "flash_id": flash_id, "flash_layers": fx.layers(flash) if flash else [],
             "hint": rules.ability_modifier(character.dexterity) if character and is_master else None,
             "wound": wound, "wound_label": wound_label(wound),
@@ -474,6 +513,10 @@ def turns_context(request, campaign, is_master):
                    my_turn=any(r["mine"] for r in actor_rows),
                    # The states to put on a card, for whoever can touch one: the catalog's and the master's own.
                    conditions=list(Effect.objects.conditions(campaign)) if is_master or any(r["mine"] for r in rows) else [])
+    # The same, with their pictures, for the box that puts one on a card (cards.js): once for the whole fight.
+    kinds = {e.pk: effect_kind(e.name, e.gif) for e in context["conditions"]}
+    context["condition_data"] = [{"pk": e.pk, "name": e.name, "kind": kinds[e.pk], "icon": fx.icon_for(e.name, kinds[e.pk]),
+                                  "levels": kinds[e.pk] in fx.LEVELS} for e in context["conditions"]]
     # Every side of the table (game rule 30), in rows of two: the party and its enemies, then the extra ones.
     keys = encounter.side_keys()
     sides = [{"key": key, "name": side_label(encounter, key), "extra": key not in (GRUPO, ENEMIGOS), "n": i + 1,
@@ -523,18 +566,33 @@ def turns_context(request, campaign, is_master):
     if is_master:
         # Who can still come in: anyone not in the fight yet, and a generic NPC however many of it there are already.
         inside = {c.character_id for c in combatants if c.on_sheet}
-        in_campaign = Character.objects.filter(campaigns=campaign).select_related("faction").order_by("name")
+        in_campaign = (Character.objects.filter(campaigns=campaign).select_related("faction", "char_class", "acts_with")
+                       .order_by("name"))
         # The NPCs and the templates by faction (game rule 29), as «Personajes» shows them; a search box filters them.
         factions = campaign_factions(campaign)
         add_npcs = list(in_campaign.filter(is_npc=True).exclude(Q(pk__in=inside) & Q(unique_person=True)))
-        add_templates = list(npc_templates_for(campaign).select_related("acts_with", "faction").order_by("name"))
+        add_templates = list(npc_templates_for(campaign).select_related("acts_with", "faction", "char_class")
+                             .order_by("name"))
         for character in add_npcs + add_templates:
             character.search = name_key(" ".join(
-                [character.name] + ([character.faction.title] if character.faction_id in factions else [])))
+                [character.name] + ([character.faction.title] if character.faction_id in factions else [])
+                + ([character.char_class.name] if character.char_class_id else [])))
+        # The bestiary: each NPC once, as a card. A template comes in as one (its partner behind it); an NPC of the
+        # campaign that is not a template (a copy), as itself. A person already fighting stays, marked, not addable.
+        bestiary, seen = [], set()
+        for character, kind in [(t, "plantilla") for t in add_templates] + [(c, "personaje") for c in add_npcs]:
+            if character.pk in seen:
+                continue
+            seen.add(character.pk)
+            character.add_as = kind
+            character.fighting = not character.generic and character.pk in inside
+            bestiary.append(character)
+        bestiary.sort(key=lambda c: name_key(c.name))
         context.update(
             add_pcs=in_campaign.filter(is_npc=False, status=Character.Status.APROBADO).exclude(pk__in=inside),
             add_npcs=add_npcs, add_npc_groups=by_faction(add_npcs, factions),
             add_templates=add_templates, add_template_groups=by_faction(add_templates, factions),
+            bestiary=bestiary, bestiary_groups=by_faction(bestiary, factions),
             max_at_once=MAX_AT_ONCE,
             # The master's own states (game rule 31), and the library of GIFs to give them one.
             own_states=list(Effect.objects.filter(campaign=campaign).order_by("name")),
@@ -556,6 +614,83 @@ class TurnsView(CampaignMemberMixin, TemplateView):
         context = super().get_context_data(**kwargs)
         context.update(turns_context(self.request, self.campaign, self.is_master))
         return context
+
+
+# ---- «Más información» of a card: its weapons, attacks and abilities (game rule 24) ----
+
+def _weapon_rows(character):
+    """Its equipped weapons, each with its to-hit bonus, its attacks (damage, reach) and its traits."""
+    rows = []
+    weapons = (character.inventory_set.filter(item__weapon__equipped=True)
+               .select_related("item__weapon").prefetch_related("item__itemeffect_set__effect").order_by("item__name"))
+    for row in weapons:
+        weapon = row.item.weapon
+        try:
+            to_hit = weapon.to_hit_bonus(character)
+        except ValueError:
+            to_hit = None
+        attacks = []
+        for attack in weapon.attacks.prefetch_related("dice", "armor_damages"):
+            meta = ["Alcance sin definir" if attack.range is None else f"Alcance {attack.range} m"]
+            if attack.area:
+                meta.append(f"área {attack.area} m")
+            if attack.cooldown:
+                meta.append(f"enfriamiento {attack.cooldown} rondas")
+            meta += [str(damage) for damage in attack.armor_damages.all()]
+            attacks.append({"name": attack.name, "damage": weapon.damage_text(attack, character), "meta": " · ".join(meta)})
+        traits = [e.effect.name + (f" {e.value}" if e.value is not None else "") for e in row.item.itemeffect_set.all()]
+        rows.append({"name": row.item.name, "to_hit": to_hit, "attacks": attacks, "traits": traits,
+                     "text": row.item.description})
+    return rows
+
+
+def combat_info(request, campaign, combatant):
+    """What a reader may know of a fighter (game rule 24). The master and its own player: everything. The players: of a
+    hidden one, nothing (not even how it looks); of an unknown one, how it looks; of a known one (and of the party),
+    its weapons, attacks and abilities."""
+    character = combatant.character
+    is_master = request.is_master
+    context = {"campaign": campaign, "is_master": is_master, "c": combatant, "character": character,
+               "knowledge_choices": KNOWLEDGE.items()}
+    if character is None:  # an enemy without a sheet: only its name
+        return {**context, "level": "sin-ficha", "name": combatant.display_name}
+    level = reader_knows(character, request.user, is_master)
+    context.update(level=level, knowledge=knowledge_of(character),
+                   name="???" if level == "oculto" else combatant.display_name,
+                   portrait="" if level == "oculto" else character.portrait)
+    if level != "conocido":
+        return context
+    skill = unique_skill_of(character) if campaign.is_aegis else None
+    if skill and skill.status != skill.Status.APROBADA:
+        skill = None
+    abilities = [row for row in character.characterability_set.select_related("ability").order_by("ability__name")
+                 if not (skill and row.ability_id == skill.ability_id)]
+    # Its other gimmicks (abilities told as a dynamic) go as cards, like its unique skill.
+    gimmicks = [row for row in abilities if campaign.is_aegis and not row.ability.unique and is_dynamic(row.ability.description)]
+    abilities = [row for row in abilities if row not in gimmicks]
+    context.update(weapons=_weapon_rows(character), abilities=abilities, unique_skill=skill, gimmicks=gimmicks,
+                   enemy_dynamic=is_master and is_named_enemy(character),
+                   spells=list(character.spells.order_by("level", "name").values_list("name", flat=True)),
+                   race=character.race, char_class=character.char_class, level_number=character.level)
+    return context
+
+
+@campaign_member
+def turns_info(request, campaign, pk):
+    """«Más información» of a card: a box over the fight (mesa.js opens it, the page behind blurred). The master says
+    here what the players know of it (oculto, desconocido, conocido)."""
+    combatant = get_object_or_404(Combatant.objects.select_related("character__race", "character__char_class"),
+                                  pk=pk, encounter__campaign=campaign)
+    msg = ""
+    if request.method == "POST":
+        master_only(request)
+        if combatant.character is not None:
+            msg = set_knowledge(combatant.character, request.POST.get("conocimiento", ""))
+    context = combat_info(request, campaign, combatant)
+    if is_ajax(request):
+        html = render_to_string("partials/combat_info.html", context, request=request)
+        return JsonResponse({"html": html, "target": "#info-combate-cuerpo", "msg": msg})
+    return render(request, "combat_info_page.html", context)
 
 
 class TurnError(Exception):
@@ -600,7 +735,11 @@ def _touch(request, combatant, action, encounter):
             raise TurnError("Escribe una cantidad mayor que 0.")
         delta = -amount if action == "dano" else amount
     else:
-        delta = -1 if action.endswith("menos") else 1
+        # The − and + of a card: one, or as many as were pressed in a row (`pasos`: the card counts them and sends
+        # them at once, cards.js). Not `cantidad`, the damage's box, which may hold a number meanwhile.
+        steps = _number(request.POST.get("pasos"))
+        steps = 1 if steps is None or steps < 1 else min(steps, MAX_STEPS)
+        delta = -steps if action.endswith("menos") else steps
     character = combatant.character
     name = combatant.display_name
     if action.startswith("ap"):
@@ -660,10 +799,31 @@ def _state(post, combatant, action, campaign):
         rounds = 1 if rounds is None or rounds < 1 else min(rounds, MAX_STATE_ROUNDS)
         value = _number(post.get("intensidad"))
         value = rules.clamp(value, 1, MAX_STATE_VALUE) if value else None
-        add_condition(effect, rounds, value=value, **owner)
-        strength = f" {value}" if value else ""
-        return f"{name}: {effect.name}{strength} durante {rounds} {'ronda' if rounds == 1 else 'rondas'}."
+        row = add_condition(effect, rounds, value=value, **owner)
+        return condition_text(name, effect, row, rounds, value)
     row = get_object_or_404(ActiveEffect.objects.select_related("effect"), pk=_number(post.get("estado")), **owner)
+    if action == "estado_cambiar":
+        # Its rounds and its intensity, from its tag on the card: what is sent is what it is now.
+        rounds, value = _number(post.get("rondas")), _number(post.get("intensidad"))
+        fields = []
+        if rounds is not None:
+            row.remaining_turns = rules.clamp(rounds, 1, MAX_STATE_ROUNDS)
+            fields.append("remaining_turns")
+        # Cansancio's intensity is its level: never none, and at the last one its sufferer dies (as add_condition).
+        levels = fx.kind_for(row.effect.name, row.effect.gif) in fx.LEVELS
+        if "intensidad" in post:
+            top = fx.EXHAUSTION_DEATH if levels else MAX_STATE_VALUE
+            row.value = rules.clamp(value, 1, top) if value else (1 if levels else None)
+            fields.append("value")
+        if not fields:
+            raise TurnError("¿Qué cambias del estado?")
+        row.save(update_fields=fields)
+        if levels:
+            row.killed = row.value >= fx.EXHAUSTION_DEATH and exhaust(**owner)
+            return condition_text(name, row.effect, row, row.remaining_turns, row.value)
+        strength = f" {row.value}" if row.value else ""
+        rounds_text = "1 ronda" if row.remaining_turns == 1 else f"{row.remaining_turns} rondas"
+        return f"{name}: {row.effect.name}{strength}, {rounds_text}."
     row.delete()
     return f"{name}: sin {row.effect.name}."
 
@@ -939,7 +1099,9 @@ def _master_action(request, campaign, encounter, action):
     if action == "anadir":
         initiative = _number(post.get("iniciativa"))
         # How many of a generic NPC: each one lives only in this fight (game rule 25). A person comes in once.
-        how_many = rules.clamp(_number(post.get("cuantos")) or 1, 1, MAX_AT_ONCE)
+        # The bestiary sends one form for all its cards: how many of each, as «cuantos-<its pk>».
+        who = post.get("plantilla") or post.get("personaje")
+        how_many = rules.clamp(_number(post.get("cuantos") or post.get(f"cuantos-{who}")) or 1, 1, MAX_AT_ONCE)
         # The side they join (game rule 30); empty: the party for its own, the enemies for anyone else.
         side = post.get("bando", "") if post.get("bando", "") in encounter.side_keys() else ""
         if post.get("plantilla") or post.get("personaje"):

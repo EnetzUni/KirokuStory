@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Contadores" %} · {{ campaign.name }}{% endblock %}
+{% block content %}
+<section class="pila contadores-pagina" aria-labelledby="h-contadores">
+    <div class="cabeza-seccion">
+        <div class="pila-s">
+            <h1 id="h-contadores"><span aria-hidden="true">🧮</span> {% translate "Contadores de la campaña" %}</h1>
+            <p class="ayuda">{% translate "Mecánicas propias de esta campaña en sus fichas: Cordura, Estrés, Oxígeno para un evento, un reloj de amenaza… Cada uno se dibuja como quieras y avisa al llegar a sus umbrales. Las fichas traídas de otra campaña lo tienen también, con su valor de aquí: la otra campaña no cambia." %}</p>
+        </div>
+        <a class="btn" href="{% url 'table_settings' campaign.pk %}">⚙️ {% translate "Ajustes de la mesa" %}</a>
+    </div>
+
+    {% include "partials/counters_list.html" %}
+
+    {# ---- Ready-made ones: one press makes one, to change as wanted ---- #}
+    <section class="pila" aria-labelledby="h-hechos">
+        <div class="pila-s">
+            <h2 id="h-hechos">{% translate "Empieza con uno hecho" %}</h2>
+            <p class="ayuda">{% translate "Se crea al momento, activo, con sus umbrales escritos; luego cambias lo que quieras." %}</p>
+        </div>
+        <form method="post" action="{% url 'counter_new' campaign.pk %}" class="hechos-rejilla">{% csrf_token %}
+            {% for p in presets %}
+            <button type="submit" class="hecho" name="preset" value="{{ p.key }}" style="--contador:{{ p.color }}">
+                <span class="hecho-cab"><b>{% if p.icon %}<span aria-hidden="true">{{ p.icon }}</span> {% endif %}{{ p.name }}</b><span class="pastilla">{{ p.scope_label }}</span></span>
+                <span class="hecho-muestra cnt k-{{ p.kind }}">{% include "partials/counter_draw.html" with w=p.w pick="" %}</span>
+                <span class="pequeno">{{ p.description }}</span>
+                <span class="hecho-mas" aria-hidden="true">+ {% translate "Añadir" %}</span>
+            </button>
+            {% endfor %}
+        </form>
+    </section>
+
+    {# ---- A new one, or one changed ---- #}
+    <form id="contador-form" method="post" action="{% if editing %}{% url 'counter_edit' campaign.pk editing.pk %}{% else %}{% url 'counter_new' campaign.pk %}{% endif %}" class="tarjeta pila contador-formulario" novalidate>
+        {% csrf_token %}
+        <div class="cabeza-seccion">
+            <h2>{% if editing %}{% blocktranslate with name=editing.name %}Cambiar «{{ name }}»{% endblocktranslate %}{% else %}{% translate "Crear un contador desde cero" %}{% endif %}</h2>
+            {% if editing %}<a class="btn btn-pequeno btn-texto" href="{% url 'counters' campaign.pk %}#contador-{{ editing.pk }}">{% translate "Cancelar" %}</a>{% endif %}
+        </div>
+        {% if form.non_field_errors %}<div class="errorlist">{{ form.non_field_errors }}</div>{% endif %}
+        <div class="rejilla" style="grid-template-columns:minmax(0,3fr) minmax(0,1fr)">
+            {% include "partials/field.html" with field=form.name %}
+            {% include "partials/field.html" with field=form.icon %}
+        </div>
+
+        <fieldset class="tipos-contador">
+            <legend class="etiqueta">{{ form.kind.label }}</legend>
+            <div class="tipos-rejilla">
+                {% for k in kind_cards %}
+                <label class="tipo-contador">
+                    <input type="radio" name="kind" value="{{ k.value }}"{% if form.kind.value == k.value %} checked{% endif %}>
+                    <span class="tipo-muestra cnt k-{{ k.value }}" style="--contador:{{ form.color.value|default:'#6B46C1' }}" aria-hidden="true">{% include "partials/counter_draw.html" with w=k.w pick="" %}</span>
+                    <b>{{ k.label }}</b>
+                    <small>{{ k.help }}</small>
+                </label>
+                {% endfor %}
+            </div>
+            {{ form.kind.errors }}
+        </fieldset>
+
+        <fieldset class="alcances">
+            <legend class="etiqueta">{{ form.scope.label }}</legend>
+            <div class="alcances-rejilla">
+                {% for value, label in form.fields.scope.choices %}
+                <label class="chip alcance">
+                    <input type="radio" name="scope" value="{{ value }}"{% if form.scope.value == value %} checked{% endif %}>
+                    <span aria-hidden="true">{% if value == "grupo" %}👥{% elif value == "todos" %}📚{% elif value == "elegidos" %}☑️{% else %}🤝{% endif %}</span> {{ label }}
+                </label>
+                {% endfor %}
+            </div>
+            <span class="ayuda">{% translate "«Cada personaje del grupo»: los PJ y los PNJ que van con ellos. «Todas las fichas»: también los PNJ y enemigos. «Uno para todo el grupo»: un solo valor, arriba en cada página (un reloj de amenaza)." %}</span>
+            {{ form.scope.errors }}
+            <div class="campo campo-elegidos">
+                <span class="etiqueta">{{ form.chosen.label }}</span>
+                <div class="elegidos-lista">{{ form.chosen }}</div>
+                <span class="ayuda">{{ form.chosen.help_text }}</span>
+                {{ form.chosen.errors }}
+            </div>
+        </fieldset>
+
+        <div class="rejilla" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr))">
+            {% include "partials/field.html" with field=form.minimum %}
+            {% include "partials/field.html" with field=form.maximum %}
+            {% include "partials/field.html" with field=form.start %}
+        </div>
+        <p class="ayuda">{% blocktranslate with p=limits.pips s=limits.segments e=limits.steps %}Puntos: hasta {{ p }}. Reloj: de 2 a {{ s }} partes. Escala: hasta {{ e }} pasos.{% endblocktranslate %}</p>
+        {% include "partials/field.html" with field=form.color %}
+        {% include "partials/field.html" with field=form.description %}
+        {% include "partials/field.html" with field=form.levels %}
+
+        <fieldset class="pila-s">
+            <legend class="etiqueta">{% translate "Quién y dónde" %}</legend>
+            <div class="fila-s">
+                {% include "partials/field.html" with field=form.players_see %}
+                {% include "partials/field.html" with field=form.players_edit %}
+                {% include "partials/field.html" with field=form.in_combat %}
+                {% include "partials/field.html" with field=form.active %}
+            </div>
+        </fieldset>
+        <div class="fila-s">
+            <button type="submit" class="btn btn-principal">{% if editing %}{% translate "Guardar los cambios" %}{% else %}{% translate "Crear el contador" %}{% endif %}</button>
+        </div>
+    </form>
+</section>
+{% endblock %}

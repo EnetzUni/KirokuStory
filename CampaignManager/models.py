@@ -12,7 +12,7 @@ from django.utils.translation import gettext_noop
 
 from almacen.fields import ImagenURLField
 
-from . import rules
+from . import player_view, rules
 
 
 # ---------------------------------------------------------------------------
@@ -67,6 +67,20 @@ class Campaign(models.Model):
     # The one clock everybody in the campaign shares (the map's weather layer shows it).
     time_zone = models.CharField(max_length=64, default="Europe/Madrid", validators=[validate_time_zone],
                                  help_text="IANA name, e.g. Europe/Madrid")
+    # The table's ambience («Ajustes de la mesa», ambience.py): a picture blurred behind every page of the campaign, to
+    # set the scene the party is in (one of ambience.BACKDROPS, or the master's own, which wins), and how much it shows.
+    backdrop = models.CharField(max_length=30, blank=True, help_text="A preset of ambience.BACKDROPS; empty: none")
+    backdrop_image = ImagenURLField(help_text="The master's own backdrop; it wins over the preset")
+    backdrop_strength = models.PositiveSmallIntegerField(
+        default=2, validators=[MinValueValidator(1), MaxValueValidator(3)], help_text="1 a hint, 3 plain to see")
+    # The weather at the table and its effects on the game, reminded at the top of every page while it is on.
+    weather_aid = models.BooleanField(default=False, help_text="Remind the weather and its effects on every page")
+    weather = models.CharField(max_length=20, blank=True, help_text="A key of ambience.WEATHERS")
+    weather_note = models.CharField(max_length=300, blank=True, help_text="The master's own words about it")
+    weather_fx = models.BooleanField(default=True, help_text="Draw it over the backdrop (rain, snow…)")
+    # Optional rules, on and off for each campaign (counters.py).
+    track_weight = models.BooleanField(default=False, help_text="Weigh what each character carries, and its load")
+    track_hunger = models.BooleanField(default=False, help_text="Count the days each one of the party goes without food")
 
     # dirige / juega en
     masters = models.ManyToManyField(User, related_name="dm_campaigns")
@@ -79,7 +93,7 @@ class Campaign(models.Model):
     def __str__(self):
         return self.name
 
-    def _role(self, user):
+    def _real_role(self, user):
         """"master", "player" or None. Remembered on this instance: a request asks many times."""
         if not user.is_authenticated:
             return None
@@ -93,8 +107,19 @@ class Campaign(models.Model):
                 cache[user.pk] = None
         return cache[user.pk]
 
+    def _role(self, user):
+        """The role as this request sees it: a master looking at the table as a player (player_view.py) is a player."""
+        role = self._real_role(user)
+        if role == "master" and player_view.is_on(user, self.pk):
+            return "player"
+        return role
+
     def is_master(self, user):
         return self._role(user) == "master"
+
+    def directs(self, user):
+        """Whether `user` is one of its masters, even while looking at it as a player."""
+        return self._real_role(user) == "master"
 
     def is_member(self, user):
         return self._role(user) is not None
@@ -233,6 +258,11 @@ class Character(models.Model):
     # Hidden (game rule 24): out of every list the players see, a spoiler; its own player and the masters see it.
     hidden = models.BooleanField(default=False, help_text="Hidden from the players: out of the lists they see (a spoiler). "
                                                           "Its own player and the masters still see it")
+    # What the players know of it (game rule 24): hidden, they know nothing (a silhouette and «???»); else they know how
+    # it looks, and only when it is `known` its weapons, attacks and abilities («Más información» on its fight card). The
+    # party's characters are always known to the players.
+    known = models.BooleanField(default=False, help_text="The players know its weapons, attacks and abilities "
+                                                         "(«Más información» in a fight). The party's are always known")
     # Only for NPCs (game rule 25): a person of its own, with a name (Ausar el Vil), or a generic one (Bandido). Only a
     # person dies and keeps its wounds from one fight to the next; a generic one comes into every fight whole.
     unique_person = models.BooleanField(default=False, help_text="Only for NPCs: a person of its own (Ausar el Vil), not a "
@@ -1082,6 +1112,10 @@ class Item(models.Model):
     price = models.IntegerField(null=True, blank=True)
     description = models.TextField(blank=True)
     consumable = models.BooleanField(default=False)
+    # In kg (the SRD's pounds at half a kilo), for the campaigns that count the load (Campaign.track_weight). Copies
+    # without their own weigh as their template (counters.item_weight). Empty: nobody has weighed it.
+    weight = models.DecimalField(max_digits=7, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(0)],
+                                 help_text="In kg; empty: not weighed")
     # A picture of the item, weapon or armor. Copies get their template's (see shown_image).
     image = ImagenURLField(encuadre="objeto", help_text="URL of a picture of the item (the image store's or another site's)")
     # Made by a master for one character (NPC creator, sheet editor): kept out of the players' lists.
@@ -1609,6 +1643,7 @@ def check_unique_abilities_on_gain(sender, instance, action, reverse, pk_set, **
 # ---------------------------------------------------------------------------
 # At the end because they refer to the models above.
 from .campaign_models import (  # noqa: E402,F401
-    BoardCard, BoardLink, CharacterImage, Combatant, Encounter, Map, MapLocation, Page, PartyMove,
-    Post, Quest, QuestObjective, Rumour, RumourCategory, Scene, Session, TimelineEvent, WeatherRegion,
+    BoardCard, BoardLink, CharacterImage, Combatant, Counter, CounterValue, Encounter, Map, MapLocation, Page, PartyMove,
+    Post, PostImage, Quest, QuestObjective, Rumour, RumourCategory, Scene, Session, TimelineEvent, TimelineEventImage,
+    WeatherRegion,
 )

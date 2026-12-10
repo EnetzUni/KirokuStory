@@ -1,5 +1,5 @@
 {
- "about": "Bestiario de NPCs — Sokoku (10 nov 2026) y fichas de Zarek, Leah, Thalion, Balasar, Ironfist, Pol y Rengar, y de Balatro, el lobo del grupo. Lo carga «python manage.py cargar_sokoku».",
+ "about": "Bestiario de NPCs — Sokoku (10 nov 2026) y fichas de Zarek, Leah, Thalion, Balasar, Ironfist, Pol, Rengar y Hayate (muerto), y de Balatro, el lobo del grupo. Lo carga «python manage.py cargar_sokoku».",
  "campaign": "Infinity Blade",
  "common_rules": [
   {
@@ -13436,6 +13436,275 @@
    ],
    "unique_skill": null,
    "pages": []
+  },
+  {
+   "name": "Hayate",
+   "player": "carosfir",
+   "dead": true,
+   "portrait": "hayate.png",
+   "framing": "49,20,1.3",
+   "race": "Humano",
+   "subrace": null,
+   "char_class": "Explorador",
+   "subclass": "Cazador",
+   "level": 9,
+   "xp": 47400,
+   "hp": 41,
+   "temp_hp": 0,
+   "ac": 18,
+   "speed": 10,
+   "inspiration": 0,
+   "scores": [
+    10,
+    20,
+    10,
+    10,
+    10,
+    10
+   ],
+   "background": "Hayate. Humano, explorador cazador; espadachín de la escuela Niten, con un brazo rúnico. Lo juega carosfir.\n\nMurió en la sesión 53.\n\nLo crio y entrenó como asesino el clan Togakure de Iga. Era de la aldea herrera de Harunori, que arrasó Higure. Entrenó con Siris, y Kenja (Soryn) le hizo el brazo rúnico.\n\nPendiente: su historia, su apariencia, sus características, salvaciones, competencias e idiomas llegan con su ficha de nivel20, que todavía no se ha enviado.",
+   "notes": "Muerto en la sesión 53. Queda pendiente decidir si su muerte es definitiva y si su espada, su máscara y su diario se quedan con el grupo (el grupo no tiene su cuerpo).\n\nVelocidad 10 m. Combate con dos katanas (Niten), con la escopeta como apoyo a corta distancia.\n\nArmadura japonesa de placas de acero pintadas de negro, con mangas y faldón de cota de malla: media, AP 4. CA 18 = 12 + DES (+5) + 1 de Eco en la Oscuridad; con Adaptable sube durante el combate.\n\nConjuros cambiados por la casa: Toque helado, alcance 40 m. Marca del cazador, alcance 30 m. Nube de oscurecimiento, alcance 40 m y radio 7 m por nivel de conjuro. Oscuridad, alcance 20 m y esfera de 5 m de radio.\nEspacios de conjuro según nivel20: 4 de nivel 1, 3 de nivel 2 y 2 de nivel 3.\n\nAfinidades: clan Togakure de Iga (lo criaron y entrenaron como asesino).\nAfinidad con PNJ: Higure, enemigo (arrasó la aldea herrera de Harunori, de donde era Hayate); Siris, entrenó con él; Kenja (Soryn), le hizo el brazo rúnico.\n\nPor confirmar: los efectos de la katana de fuego, la Pulsera del Escudo Ardiente, la Capucha de Parca, el Collar de Comunicación y el brazo rúnico, que no salen en ninguna ficha.\n\nCaracterísticas provisionales hasta que llegue su ficha de nivel20: DES 20 (+5), sacada de su CA; el resto, a 10.",
+   "armor": {
+    "name": "Armadura japonesa de placas negras",
+    "type": "Media",
+    "ap": 4,
+    "magic_ap": 0,
+    "current_ap": 4,
+    "text": "Placas de acero pintadas de negro, con mangas y faldón de cota de malla. AP 4: el de una armadura media en las Reglas de mesa."
+   },
+   "weapons": [
+    {
+     "name": "Katana",
+     "house": "Katana",
+     "formula": "6 + dex",
+     "equipped": true,
+     "traits": null,
+     "text": "Una de sus dos katanas (Niten: una en cada mano). Mejorada: +5 al impacto y +5 al daño, ya sumados (golpe 6 + DES = +11; por confirmar cuántas mejoras tiene de verdad). Esgrima: +2 contra enemigos sin escudo, −2 contra enemigos con escudo. Iaido: al empezar el combate, un golpe con ventaja. Tajo con Sangrado 3. Con Niten, cada golpe hace −4 al daño (tajo 2d8 + 8, estocada 2d8 + 6).",
+     "attacks": [
+      {
+       "range": 1,
+       "area": 0,
+       "cooldown": 0,
+       "stat_bonus": null,
+       "pierce": 1,
+       "shred": 0,
+       "name": "Katana · slash · 1 mano",
+       "dice": [
+        [
+         2,
+         8
+        ]
+       ],
+       "extra": 12
+      },
+      {
+       "range": 1,
+       "area": 0,
+       "cooldown": 0,
+       "stat_bonus": null,
+       "pierce": 1,
+       "shred": 0,
+       "name": "Katana · pierce · 1 mano",
+       "dice": [
+        [
+         2,
+         8
+        ]
+       ],
+       "extra": 10
+      },
+      {
+       "range": 1,
+       "area": 0,
+       "cooldown": 0,
+       "stat_bonus": "str",
+       "pierce": 1,
+       "shred": 0,
+       "name": "Katana · blunt · 1 mano",
+       "dice": [
+        [
+         2,
+         6
+        ]
+       ],
+       "extra": 10
+      }
+     ]
+    },
+    {
+     "name": "Katana de fuego",
+     "house": "Katana",
+     "formula": "6 + dex",
+     "equipped": true,
+     "traits": null,
+     "text": "La otra katana: la formó entrenando con Siris y tiene la misma tsuba que la de Higure. Efecto del fuego por confirmar. Mejorada: +5 al impacto y +5 al daño, ya sumados (golpe 6 + DES = +11; por confirmar cuántas mejoras tiene de verdad). Esgrima: +2 contra enemigos sin escudo, −2 contra enemigos con escudo. Iaido: al empezar el combate, un golpe con ventaja. Tajo con Sangrado 3. Con Niten, cada golpe hace −4 al daño (tajo 2d8 + 8, estocada 2d8 + 6).",
+     "attacks": [
+      {
+       "range": 1,
+       "area": 0,
+       "cooldown": 0,
+       "stat_bonus": null,
+       "pierce": 1,
+       "shred": 0,
+       "name": "Katana de fuego · slash · 1 mano",
+       "dice": [
+        [
+         2,
+         8
+        ]
+       ],
+       "extra": 12
+      },
+      {
+       "range": 1,
+       "area": 0,
+       "cooldown": 0,
+       "stat_bonus": null,
+       "pierce": 1,
+       "shred": 0,
+       "name": "Katana de fuego · pierce · 1 mano",
+       "dice": [
+        [
+         2,
+         8
+        ]
+       ],
+       "extra": 10
+      },
+      {
+       "range": 1,
+       "area": 0,
+       "cooldown": 0,
+       "stat_bonus": "str",
+       "pierce": 1,
+       "shred": 0,
+       "name": "Katana de fuego · blunt · 1 mano",
+       "dice": [
+        [
+         2,
+         6
+        ]
+       ],
+       "extra": 10
+      }
+     ]
+    },
+    {
+     "name": "Escopeta",
+     "house": "Escopeta",
+     "formula": null,
+     "equipped": true,
+     "traits": null,
+     "attacks": null,
+     "text": "La escopeta de la casa (4d8 + 12, Penetrante 4, Cono, Empuje 2, Tambor 2), sin mejorar."
+    },
+    {
+     "name": "Anillo de Llama Rota",
+     "house": null,
+     "formula": "-2 + dex",
+     "equipped": true,
+     "traits": null,
+     "text": "Anillo de fuego. Impacta a +3 (lo que le da nivel20) y hace 3d8 de fuego: fuego mágico, daño sobrenatural (AP a la mitad, por confirmar). Alcance sin definir.",
+     "attacks": [
+      {
+       "range": null,
+       "area": 0,
+       "cooldown": 0,
+       "stat_bonus": null,
+       "pierce": 0,
+       "shred": 0,
+       "name": "Anillo de Llama Rota · fuego",
+       "dice": [
+        [
+         3,
+         8
+        ]
+       ],
+       "extra": 0
+      }
+     ]
+    }
+   ],
+   "items": [
+    {
+     "name": "Cartuchos de escopeta",
+     "quantity": 1,
+     "consumable": true,
+     "text": "Munición de escopeta."
+    },
+    {
+     "name": "Diario del Viajero",
+     "quantity": 1,
+     "consumable": false,
+     "text": "El diario de Hayate."
+    },
+    {
+     "catalog": "Útiles de escalada",
+     "quantity": 1,
+     "text": ""
+    },
+    {
+     "name": "Semilla Korok",
+     "quantity": 1,
+     "consumable": false,
+     "text": ""
+    },
+    {
+     "name": "Pulsera del Escudo Ardiente",
+     "quantity": 1,
+     "consumable": false,
+     "text": "nivel20 la pone junto a la CA, sin bonificador. Efecto por confirmar."
+    },
+    {
+     "name": "Capucha de Parca",
+     "quantity": 1,
+     "consumable": false,
+     "text": "Del Titiritero de Esqueletos. Efecto por confirmar."
+    },
+    {
+     "name": "Collar de Comunicación",
+     "quantity": 1,
+     "consumable": false,
+     "text": "Efecto por confirmar."
+    }
+   ],
+   "gold": 0,
+   "spells": [
+    "Toque helado",
+    "Marca del cazador",
+    "Nube de oscurecimiento",
+    "Oscuridad"
+   ],
+   "feats": [],
+   "abilities": [
+    {
+     "name": "Niten (escuela de los dos cielos)",
+     "text": "Escuela de combate. Una acción de ataque son 2 golpes, uno con cada katana. Como la katana es un arma mediana, cada golpe hace −4 al daño. Los rasgos limitados (Remate: 1 por activación) siguen limitados. Hayate es el único PJ al que se le ha permitido luchar con dos armas."
+    },
+    {
+     "name": "Eco en la Oscuridad",
+     "text": "Rasgo personalizado. Su cuerpo reacciona al peligro antes que su mente: +1 a la CA y +1 a las tiradas de Sigilo."
+    },
+    {
+     "name": "Brazo rúnico",
+     "text": "Se lo hizo Kenja (Soryn). Cubierto de runas, sin circulación y capaz de adaptarse a cualquier magia. Efecto en la ficha por confirmar."
+    }
+   ],
+   "granted_uses": [],
+   "unique_skill": {
+    "name": "Adaptable",
+    "uses": null,
+    "text": "Cada turno en el que le atacan (acierten o fallen), su CA sube +1, hasta un máximo de +5. Se mantiene hasta el final del combate. Pasiva, durante todo el combate."
+   },
+   "pages": [
+    "Clan Togakure",
+    "Aldea herrera de Harunori",
+    "Higure",
+    "Siris",
+    "Brazo de Hayate",
+    "Espada, máscara, anillo de fuego y diario de Hayate",
+    "Gema de Hayate"
+   ]
   }
  ],
  "races": [

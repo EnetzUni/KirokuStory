@@ -1,12 +1,21 @@
 {% extends "base.html" %}
-{% load i18n %}
+{% load i18n mesa %}
 {% block title %}{% translate "Turnos" %} · {{ campaign.name }}{% endblock %}
+{% block estilos %}<link rel="stylesheet" href="{% asset 'css/cartas.css' %}">{% endblock %}
 {% block content %}
 <section class="pila" aria-labelledby="h-turnos">
-    <h1 id="h-turnos">{% translate "Turnos de combate" %}</h1>
+    <div class="cabeza-seccion">
+        <h1 id="h-turnos">{% translate "Turnos de combate" %}</h1>
+        {% if is_master and campaign.is_aegis %}<a class="btn btn-pequeno" href="{% url 'dynamics' campaign.pk %}"><span aria-hidden="true">✦</span> {% translate "Habilidades únicas" %}</a>{% endif %}
+    </div>
     {% include "partials/turns_list.html" %}
     <p id="mensaje-ajax" class="mensaje flotante" role="status" hidden></p>
 </section>
+{# «Más información» of a card: a box over the fight, the page behind blurred (mesa.js, [data-info-combate]). #}
+<dialog id="info-combate" class="info-combate" aria-labelledby="info-combate-titulo">
+    <button type="button" class="info-cerrar btn btn-texto" data-cerrar-info title="{% translate 'Cerrar' %}" aria-label="{% translate 'Cerrar' %}">✕</button>
+    <div id="info-combate-cuerpo" class="info-combate-cuerpo"></div>
+</dialog>
 {# The silhouette of a character hidden from the players (game rule 24, mesa.css .silueta): its picture in grey, darkened #}
 {# almost to black but for its brightest parts (a steep curve), tinted violet; and its strong edges (found on a softened #}
 {# copy, so fine textures do not count) lit in a pale glow. With the vignette of .silueta, the figure in the middle stands #}
@@ -27,3 +36,4 @@
     </filter>
 </svg>
 {% endblock %}
+{% block scripts %}<script src="{% asset 'js/cartas.js' %}"></script>{% endblock %}

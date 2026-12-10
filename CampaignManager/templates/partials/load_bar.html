@@ -1,0 +1,13 @@
+{% comment %}What a character carries and how that slows it (optional rule, counters.load_of): a bar to its carrying
+capacity (Fuerza × 7,5 kg) with a mark where each step of load starts.{% endcomment %}{% load i18n l10n mesa %}
+<div class="carga nivel-{{ load.level }}{% if paper %} en-hoja{% endif %}">
+    <div class="carga-cab">
+        <span class="{% if paper %}hoja-rotulo{% else %}rotulo{% endif %}">⚖️ {% translate "Carga" %}</span>
+        <b>{{ load.kg|kg }} / {{ load.capacity|kg }} kg · {% translate load.name %}</b>
+    </div>
+    {% localize off %}<div class="carga-barra" role="meter" aria-label="{% translate 'Carga' %}" aria-valuemin="0" aria-valuemax="{{ load.capacity }}" aria-valuenow="{{ load.kg }}" aria-valuetext="{{ load.kg }} kg {% translate 'de' %} {{ load.capacity }} kg: {% translate load.name %}">
+        <span style="width:{{ load.pct }}%"></span>{% for m in load.marks %}<i style="left:{{ m }}%"></i>{% endfor %}
+    </div>{% endlocalize %}
+    <p class="pequeno">{% if load.effect %}{% translate load.effect %} {% endif %}{% if load.speed is not None %}{% blocktranslate with speed=load.speed %}Velocidad con esta carga: {{ speed }} m.{% endblocktranslate %}{% endif %}</p>
+    {% if load.unweighed %}<p class="ayuda">{% translate "Sin peso (no cuentan)" %}: {{ load.unweighed|join:", " }}.</p>{% endif %}
+</div>

@@ -1,0 +1,11 @@
+{% comment %}The campaign's counters on this sheet (counters.sheet_counters) and its hunger (counters.hunger_box), in both
+views of the sheet. `paper`: in the paper sheet's box.{% endcomment %}{% load i18n %}
+{% if sheet_counters or hunger %}
+<section class="{% if paper %}hoja-caja hoja-contadores{% else %}tarjeta compacta contadores-ficha{% endif %}" aria-labelledby="h-contadores">
+    <h2 id="h-contadores" class="{% if paper %}hoja-titulo-caja{% else %}rotulo{% endif %}">{% translate "Contadores de la campaña" %}</h2>
+    <div class="cnt-rejilla">
+        {% for w in sheet_counters %}{% include "partials/counter_widget.html" with editable=w.can_change sheet=True target="#ficha" holder=None %}{% endfor %}
+        {% if hunger %}{% include "partials/hunger_box.html" %}{% endif %}
+    </div>
+</section>
+{% endif %}

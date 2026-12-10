@@ -268,10 +268,28 @@
   $(document).on("submit", "form[data-ajax]", function (event) {
     var $form = $(this);
     $form.trigger("mesa:enviar"); // last chance to fill fields (e.g. where a new note goes)
-    if ($form.find("input[type=file]").filter(function () { return this.files.length; }).length) {
+    var withFiles = $form.find("input[type=file]").filter(function () { return this.files.length; }).length;
+    if (withFiles && !$form.is("[data-ajax-archivos]")) {
       return; // file uploads go the normal way
     }
     event.preventDefault();
+    if (withFiles) {
+      // A form that takes its files along (a message of a scene with pictures): multipart, with FormData.
+      var formData = new FormData(this);
+      var sender = (event.originalEvent && event.originalEvent.submitter) || $form.data("submitter");
+      if (sender && sender.name) { formData.append(sender.name, sender.value); }
+      $form.removeData("submitter");
+      $form.find(":submit").prop("disabled", true);
+      $.ajax({url: $form.attr("action") || window.location.href, type: "POST", data: formData,
+              processData: false, contentType: false})
+        .done(function (response) { applyResponse(response, $form); })
+        .fail(function (xhr) {
+          var message = (xhr.responseJSON && xhr.responseJSON.msg) || "No se ha podido enviar. Vuelve a intentarlo.";
+          applyResponse({ msg: message, error: true }, $form);
+        })
+        .always(function () { $form.find(":submit").prop("disabled", false); });
+      return;
+    }
     var data = $form.serializeArray();
     var submitter = (event.originalEvent && event.originalEvent.submitter) || $form.data("submitter");
     if (submitter && submitter.name) { data.push({ name: submitter.name, value: submitter.value }); }
@@ -401,7 +419,9 @@
         box.scrollTop = lineState.fy * box.scrollHeight - box.clientHeight / 2;
       } else {
         var chosen = line.querySelector(".tl-tarjeta[aria-current]");
+        var stretch = line.querySelector(".tl-cabeza[aria-current]");  // a stretch chosen: from its start
         if (chosen) { box.scrollLeft = chosen.offsetLeft + chosen.offsetWidth / 2 - box.clientWidth / 2; }
+        else if (stretch) { box.scrollLeft = stretch.offsetLeft - 24; }
       }
       show();
       box.addEventListener("scroll", remember, { passive: true });
@@ -1884,8 +1904,9 @@
       return halves ? { span: columns, starts: [0, columns] } : { span: tracks, starts: [0] };
     });
     items.forEach(function (item, i) { item.style.gridColumn = "span " + shapes[i].span; });
+    // Its height in the layout (offsetHeight): not the one on screen, which a card lifted under the pointer changes.
     shapes.forEach(function (shape, i) {
-      shape.rows = Math.max(1, Math.ceil((items[i].getBoundingClientRect().height + rowGap) / (CARD_ROW + rowGap)));
+      shape.rows = Math.max(1, Math.ceil((items[i].offsetHeight + rowGap) / (CARD_ROW + rowGap)));
     });
     // Every folded tile spans the same rows, the tallest one's: tiles differ by a pixel (the card whose turn it is has a
     // thicker border, widths round differently), and a pixel past a row's edge took a row more, so the tile under it
@@ -2013,10 +2034,27 @@
   $(document).on("keydown", "[data-chat-texto]", function (event) {
     if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
-      if ($.trim(this.value)) { $(this).closest("form").trigger("submit"); }
+      var $chatForm = $(this).closest("form");
+      var pictures = $chatForm.find("[data-chat-imagenes]").prop("files");
+      if ($.trim(this.value) || (pictures && pictures.length)) { $chatForm.trigger("submit"); }
     }
   });
   $(document).on("input", "[data-chat-texto]", function () { growChat(this); });
+  // The pictures chosen for a message: small previews over the box, and × to leave them all out.
+  $(document).on("change", "[data-chat-imagenes]", function () {
+    var input = this, $box = $(input).closest("form").find("[data-chat-adjuntos]").empty();
+    $.each(input.files, function (_, file) {
+      var url = URL.createObjectURL(file);
+      $("<img>", {src: url, alt: file.name, title: file.name}).on("load", function () { URL.revokeObjectURL(url); }).appendTo($box);
+    });
+    if (input.files.length) {
+      $("<button>", {type: "button", "class": "btn btn-pequeno btn-texto", text: "×", title: "Quitar las imágenes",
+                     "aria-label": "Quitar las imágenes"})
+        .on("click", function () { input.value = ""; $box.empty().prop("hidden", true); }).appendTo($box);
+    }
+    $box.prop("hidden", !input.files.length);
+    $(input).closest("form").find("[data-chat-texto]").trigger("focus");
+  });
   $(document).on("change", "[data-hablante] input[name=as_who]", function () {
     var $picker = $(this).closest("[data-hablante]");
     $picker.find("[data-hablante-avatar]").replaceWith(
@@ -2119,6 +2157,35 @@
   // .juega-pifia or .juega-critico for as long as it lasts; the ids already played are kept for the session.
   var FLASHES_KEY = "turnos:destellos";
   var FLASH_TIME = { pifia: 2700, critico: 2100 };
+  // «Más información» of a fight card (combat_card.html): its weapons, attacks and abilities in a box over the fight,
+  // the page behind blurred (turns.html, dialog#info-combate). Without the box (or without JavaScript), its own page.
+  $(document).on("click", "a[data-info-combate]", function (event) {
+    var dialog = document.getElementById("info-combate");
+    if (!dialog || typeof dialog.showModal !== "function") { return; }
+    event.preventDefault();
+    var link = this;
+    $.get(link.href).done(function (response) {
+      $("#info-combate-cuerpo").replaceWith(response.html);
+      if (!dialog.open) { dialog.showModal(); }
+      $(dialog).find(".info-cerrar").trigger("focus");
+    }).fail(function () { window.location.href = link.href; });
+  });
+  $(document).on("click", "[data-cerrar-info]", function () { document.getElementById("info-combate").close(); });
+  $(document).on("click", "dialog#info-combate", function (event) {
+    if (event.target === this) { this.close(); }  // a press on the blurred page behind closes it
+  });
+
+  // a[data-alternar="id"]: shows or hides the section with that id where it is, without loading the page again
+  // («Fallecidos», beside «El grupo»). Its href does the same without JavaScript.
+  $(document).on("click", "[data-alternar]", function (event) {
+    var section = document.getElementById(this.getAttribute("data-alternar"));
+    if (!section) { return; }
+    event.preventDefault();
+    section.hidden = !section.hidden;
+    this.setAttribute("aria-expanded", String(!section.hidden));
+    if (!section.hidden) { section.scrollIntoView({behavior: "smooth", block: "start"}); }
+  });
+
   $(document).on("click", ".destello-boton", function (event) {
     event.preventDefault();
     event.stopPropagation();
@@ -2152,8 +2219,9 @@
   playFlashes(document);
 
   // ---- Colores de bando (turnos) ----
-  // A glow of colour behind each side, mixed where two meet (mesa.css .con-colores-bando): each device keeps whether it
-  // is on and the colours chosen, on <html>, which the refresh of #turnos does not replace.
+  // A glow of colour behind each side, mixed where two meet (mesa.css .con-colores-bando), soft or intense
+  // (.colores-intensos): each device keeps its choice and the colours, on <html>, which the refresh of #turnos does not
+  // replace. Kept as { on, tone: "suave" | "intenso", colors }; a choice saved before tones were there is soft.
   var SIDE_COLORS_KEY = "turnos:colores";
   function sideColors() {
     try { return JSON.parse(window.localStorage.getItem(SIDE_COLORS_KEY) || "{}") || {}; } catch (e) { return {}; }
@@ -2163,20 +2231,25 @@
   }
   function applySideColors() {
     var saved = sideColors(), root = document.documentElement, colors = saved.colors || {};
-    root.classList.toggle("con-colores-bando", !!saved.on);
+    var tone = saved.on ? (saved.tone === "intenso" ? "intenso" : "suave") : "";
+    root.classList.toggle("con-colores-bando", !!tone);
+    root.classList.toggle("colores-intensos", tone === "intenso");
     Object.keys(colors).forEach(function (key) {
       if (/^#[0-9a-f]{6}$/i.test(colors[key])) { root.style.setProperty("--color-" + key, colors[key]); }
     });
-    $("[data-colores-activar]").prop("checked", !!saved.on);
+    $("[data-colores-tono]").each(function () {
+      this.setAttribute("aria-pressed", String(this.getAttribute("data-colores-tono") === tone));
+    });
     $("[data-color-bando]").each(function () {
       var key = this.getAttribute("data-color-bando");
       var value = colors[key] || window.getComputedStyle(root).getPropertyValue("--color-" + key).trim();
       if (/^#[0-9a-f]{6}$/i.test(value)) { this.value = value.toLowerCase(); }
     });
   }
-  $(document).on("change", "[data-colores-activar]", function () {
-    var saved = sideColors();
-    saved.on = this.checked;
+  $(document).on("click", "[data-colores-tono]", function () {
+    var saved = sideColors(), tone = this.getAttribute("data-colores-tono");
+    saved.on = !!tone;
+    if (tone) { saved.tone = tone; }
     keepSideColors(saved);
     applySideColors();
   });
@@ -2198,8 +2271,10 @@
     setInterval(function () {
       // Not while typing in a field (a pressed tile or button keeps the focus, and that must not stop it).
       if (document.hidden || $box.find("input:focus, select:focus, textarea:focus").length) { return; }
-      // Nor while the master has a menu of the order strip open or drags a picture, nor while a flash plays.
-      if ($box.find(".pista-menu[open], .juega-pifia, .juega-critico").length || pistaDrag) { return; }
+      // Nor while the master has a menu of the order strip open or drags a picture, nor while a flash plays; nor while
+      // a card waits to send presses of its − and + or shows what just changed (cartas.js).
+      if ($box.find(".pista-menu[open], .juega-pifia, .juega-critico, .golpe").length || pistaDrag ||
+          document.body.classList.contains("cambio-pendiente")) { return; }
       $.get(url).done(function (data) {
         if (data.html === undefined) { return; }
         var $current = $("#" + $box.attr("id"));
@@ -2220,5 +2295,49 @@
         $box = $new;
       });
     }, seconds * 1000);
+  });
+  // ---- «Banco de gimmicks» in a unique skill's form ----
+  // Choosing a gimmick of the bank ([data-banco-gimmicks]) fills the fields of its form ([data-campos-gimmick]): name,
+  // the rule it breaks, what it does, its steps, its small print, how to run it at the table and how to beat it. The
+  // bank's data is on the page once (#banco-gimmicks-datos, json_script). What was written is replaced only if the
+  // master says so.
+  $(document).on("change", "[data-banco-gimmicks]", function () {
+    var select = this, key = select.value, source = document.getElementById("banco-gimmicks-datos");
+    if (!key || !source) { return; }
+    var entry = JSON.parse(source.textContent).filter(function (e) { return e.key === key; })[0];
+    if (!entry) { return; }
+    var $box = $(select).closest("[data-campos-gimmick]"), names = ["name", "rule", "description", "steps", "notes", "table", "counter"];
+    var written = names.some(function (name) { return ($box.find("[name=" + name + "]").val() || "").trim(); });
+    if (written && !window.confirm("¿Cambiar lo que hay escrito por «" + entry.name + "»?")) { select.value = ""; return; }
+    names.forEach(function (name) { $box.find("[name=" + name + "]").val(entry[name] || "").trigger("input"); });
+    select.value = "";
+    $box.find("[name=name]").trigger("focus");
+  });
+  // ---- The weather in motion (base.html .clima; the switch in the strip's weather, [data-clima-movimiento]) ----
+  // What moves (the GIFs of rain, snow…, the storm's flashes, the fog drifting) follows the system's «reduce motion»,
+  // unless the reader chooses otherwise for this browser: «clima-mov-si» on <html> shows it moving anyway,
+  // «clima-mov-no» keeps it still always (mesa.css). Choosing what the system already says forgets the choice.
+  var MOTION_KEY = "clima:movimiento";
+  var systemStill = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+  var motionChoice = null;
+  try { motionChoice = window.localStorage.getItem(MOTION_KEY); } catch (e) { /* not kept */ }
+  function weatherMoves() {
+    return motionChoice === "si" || (motionChoice !== "no" && !(systemStill && systemStill.matches));
+  }
+  function applyMotion() {
+    var root = document.documentElement, moves = weatherMoves();
+    root.classList.toggle("clima-mov-si", motionChoice === "si");
+    root.classList.toggle("clima-mov-no", motionChoice === "no");
+    $("[data-clima-movimiento]").attr("aria-pressed", moves ? "true" : "false");
+  }
+  applyMotion();
+  $(document).on("mesa:actualizado", applyMotion);
+  $(document).on("click", "[data-clima-movimiento]", function () {
+    var moves = !weatherMoves(), systemMoves = !(systemStill && systemStill.matches);
+    motionChoice = moves === systemMoves ? null : (moves ? "si" : "no");
+    try {
+      if (motionChoice) { window.localStorage.setItem(MOTION_KEY, motionChoice); } else { window.localStorage.removeItem(MOTION_KEY); }
+    } catch (e) { /* not kept: only on this page */ }
+    applyMotion();
   });
 })(jQuery);

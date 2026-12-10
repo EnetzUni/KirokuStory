@@ -13,7 +13,7 @@ from urllib.parse import urlencode
 from django.db.models import Q
 from django.urls import reverse
 from django.utils.html import escape, format_html
-from django.utils.safestring import SafeString
+from django.utils.safestring import SafeString, mark_safe
 
 from .models import Character, Page
 from .permissions import npc_templates_for
@@ -30,6 +30,51 @@ def shown(match):
 def plain(text):
     """The text without the brackets: what the links show."""
     return LINK.sub(shown, text or "")
+
+
+# ---- How a message of a scene is written (as in Discord) ----
+# **bold**, *italic*, _underlined_ and -struck-: the marks go right against the words they hold («-tachado-», not
+# «- esto -»), so a lone hyphen or an asterisk between spaces stays as it is. A line that starts with «-#» is small, a
+# whisper; one that starts with «#», big, up to the end of the line.
+MESSAGE_MARKS = [
+    (re.compile(r"\*\*\*(?=\S)(.+?)(?<=\S)\*\*\*"), ("b", "i")),  # ***both***
+    (re.compile(r"\*\*(?=\S)(.+?)(?<=\S)\*\*"), ("b",)),
+    (re.compile(r"(?<![\w*])\*(?=[^\s*])(.+?)(?<=[^\s*])\*(?![\w*])"), ("i",)),
+    (re.compile(r"(?<![\w_])_(?=[^\s_])(.+?)(?<=[^\s_])_(?![\w_])"), ("u",)),
+    (re.compile(r"(?<![\w-])-(?=[^\s-])(.+?)(?<=[^\s-])-(?![\w-])"), ("s",)),
+]
+HOLE = re.compile(r"\x00(\d+)\x00")
+
+
+def message_line(line, link=None):
+    """One line of a message as safe HTML: escaped, with its marks and its [[links]] (`link(name, label)` makes one;
+    without it, what the link shows). The links are kept apart while the marks are read, so their URLs are not touched."""
+    links = []
+
+    def keep(match):
+        links.append(link(match.group(1), match.group(2)) if link else escape(shown(match)))
+        return f"\x00{len(links) - 1}\x00"
+
+    html = str(escape(LINK.sub(keep, line)))
+    for pattern, tags in MESSAGE_MARKS:
+        opening = "".join(f"<{tag}>" for tag in tags)
+        closing = "".join(f"</{tag}>" for tag in reversed(tags))
+        html = pattern.sub(lambda m, a=opening, b=closing: f"{a}{m.group(1)}{b}", html)
+    return mark_safe(HOLE.sub(lambda m: str(links[int(m.group(1))]), html))
+
+
+def message(text, link=None):
+    """A message of a scene as safe HTML, line by line (the box keeps its line breaks: white-space pre-wrap)."""
+    out = []
+    for line in (text or "").replace("\r\n", "\n").split("\n"):
+        size = ""
+        if line.startswith("-#"):
+            size, line = "susurro", line[2:].lstrip()
+        elif line.startswith("#"):
+            size, line = "grande", line.lstrip("#").lstrip()
+        html = message_line(line, link)
+        out.append(format_html('<span class="msg-{}">{}</span>', size, html) if size else html)
+    return mark_safe("\n".join(str(part) for part in out))
 
 
 def first_sentence(text):
@@ -97,6 +142,10 @@ class WikiResolver:
             out += self._link(match.group(1), match.group(2))
             last = match.end()
         return out + escape((text or "")[last:])
+
+    def message(self, text):
+        """A message of a scene: its marks (**bold**, *italic*…), its big and small lines and its links."""
+        return message(text, self._link)
 
     def paragraphs(self, text):
         """Paragraphs separated by a blank line, as a list of safe HTML strings."""

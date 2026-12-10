@@ -1,5 +1,6 @@
 """Load the NPCs of the master's «Bestiario de NPCs — Sokoku» and the sheets of Zarek, Leah, Thalion,
-Balasar, Ironfist, Pol and Rengar into a campaign (by default «Infinity Blade»), and Balatro, the party's wolf.
+Balasar, Ironfist, Pol and Rengar into a campaign (by default «Infinity Blade»), and Balatro, the party's wolf. Also
+Hayate's, who died in session 53: a sheet the data marks `dead` comes in dead (it goes to «Fallecidos»).
 
 The data is CampaignManager/data/sokoku.json, made from the bestiary and from the players'
 nivel20 sheets and «extra» files; the portraits are in data/sokoku_retratos and go to the image
@@ -87,7 +88,7 @@ def new_attack(spec):
 
 class Command(BaseCommand):
     help = ("Carga los PNJ del bestiario de Sokoku y las fichas de Zarek, Leah, Thalion, Balasar, Ironfist, Pol y Rengar "
-            "(y Balatro, el lobo del grupo) en una campaña.")
+            "(y Balatro, el lobo del grupo, y Hayate, muerto) en una campaña.")
 
     def add_arguments(self, parser):
         parser.add_argument("--campana", help="Id o nombre de la campaña (por defecto, «Infinity Blade»)")
@@ -351,7 +352,8 @@ class Command(BaseCommand):
             # AP over its armor's (Pol's dragon scales), and how many magic points it has left (else all of them).
             "ap_bonus": spec.get("ap_bonus", 0),
             "magic_points_bonus": 0, "background": spec["background"], "notes": spec["notes"],
-            "portrait": self.framed(self.pc_portraits.get(spec["portrait"], ""), spec.get("framing")), "dead": False,
+            "portrait": self.framed(self.pc_portraits.get(spec["portrait"], ""), spec.get("framing")),
+            "dead": bool(spec.get("dead")),  # Hayate, who died in session 53
             **self.scores(spec["scores"]),
         })
         if character is None:

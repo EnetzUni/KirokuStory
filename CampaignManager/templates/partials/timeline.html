@@ -1,4 +1,4 @@
-{% load i18n l10n %}
+{% load i18n l10n mesa %}
 <div id="linea" class="pila">
     {% if adventure_links %}
     <div class="fila-s" role="group" aria-label="{% translate 'Filtrar por aventura' %}">
@@ -14,10 +14,14 @@
     </div>
 
     {% if is_master %}
-    <form method="post" action="{% url 'diary_event_add' campaign.pk %}" class="tarjeta compacta" data-ajax data-target="#linea">
+    <form method="post" action="{% url 'diary_event_add' campaign.pk %}" class="tarjeta compacta tl-nuevo" data-ajax data-target="#linea">
         {% csrf_token %}
-        <div class="campo"><label for="ev-titulo">{% translate "Añadir un suceso" %}</label>
-            <input id="ev-titulo" class="entrada" type="text" name="title" placeholder="{% translate 'Qué ha pasado' %}" required maxlength="200"></div>
+        <div class="tl-nuevo-fila">
+            <div class="campo" style="flex:3 1 260px"><label for="ev-titulo">{% translate "Añadir un suceso" %}</label>
+                <input id="ev-titulo" class="entrada" type="text" name="title" placeholder="{% translate 'Qué ha pasado' %}" required maxlength="200"></div>
+            <div class="campo" style="flex:1 1 180px"><label for="ev-sesion">{% translate "En la sesión" %}</label>
+                <select id="ev-sesion" class="entrada" name="session">{% for value, label in event_form.fields.session.choices %}<option value="{{ value }}"{% if value == add_session.pk %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+        </div>
         <div class="fila-s" role="group" aria-label="{% translate 'Tipo de suceso' %}">
             {% for value, label in event_form.fields.kind.choices %}<label class="chip"><input type="radio" name="kind" value="{{ value }}" {% if forloop.first %}checked{% endif %}>{{ label }}</label>{% endfor %}
         </div>
@@ -29,7 +33,8 @@
                 <textarea id="ev-secreto" class="entrada" name="secret" rows="2"></textarea></div>
         </details>
         <div class="fila-s">
-            <button type="submit" class="btn btn-principal" {% if not add_session %}disabled{% endif %}>{% if add_session %}{% translate "Añadir a la sesión" %} {{ add_session.number }}{% else %}{% translate "Escribe antes una sesión" %}{% endif %}</button>
+            <button type="submit" class="btn btn-principal" {% if not add_session %}disabled{% endif %}>{% if add_session %}{% translate "Añadir a la línea" %}{% else %}{% translate "Escribe antes una sesión" %}{% endif %}</button>
+            <label class="casilla"><input type="checkbox" name="important"> ★ {% translate "Importante (con su crónica e imágenes)" %}</label>
             <label class="casilla"><input type="checkbox" name="hidden"> {% translate "Solo para el máster" %}</label>
         </div>
     </form>
@@ -39,7 +44,8 @@
     {% if segments %}
     {# The line, always across (on every screen), in a window of its own: it scrolls sideways inside, and with JavaScript #}
     {# it has zoom (− / + / its size, pinching on a touch screen, Ctrl + wheel) and a full screen, which also holds the #}
-    {# detail of the event chosen (mesa.js «Línea del tiempo»). #}
+    {# detail of the event chosen (mesa.js «Línea del tiempo»). Each stretch (a session) has its colour: its arc's, or #}
+    {# one of a palette in turn; its header opens its panel, to change it or to add to it. #}
     <div class="tl-ventana" data-linea-ventana data-pantalla="linea" tabindex="-1">
         <div class="tl-controles" role="group" aria-label="{% translate 'Zoom' %}">
             <button type="button" class="btn tl-salir" data-linea-accion="salir">✕ {% translate "Salir" %}<span class="tecla-esc"> · Esc</span></button>
@@ -50,23 +56,30 @@
                     data-etiqueta-abrir="{% translate 'Pantalla completa' %}" data-etiqueta-cerrar="{% translate 'Salir de la pantalla completa' %}">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"></path></svg>
                 <span>{% translate "Pantalla completa" %}</span></button>
+            <span class="tl-leyenda pequeno atenuado">{% translate "Pulsa la cabecera de un tramo para verlo" %}{% if is_master %} {% translate "y cambiarlo" %}{% endif %} · ★ {% translate "suceso importante, con su crónica" %}</span>
         </div>
         {% localize off %}
         <div class="tl-marco">
             <div class="tl" style="width:{{ width }}px;height:{{ height }}px">
                 {% for seg in segments %}
-                <span class="tl-tramo{% if seg.even %} par{% endif %}" style="left:{{ seg.left }}px;width:{{ seg.width }}px;height:{{ height }}px" aria-hidden="true"></span>
-                <span class="tl-etiqueta" title="{{ seg.full }}" style="left:{{ seg.left|add:8 }}px;width:{{ seg.width|add:-16 }}px">{{ seg.label }}</span>
+                <span class="tl-tramo{% if seg.even %} par{% endif %}{% if seg.chosen %} elegido{% endif %}" style="left:{{ seg.left }}px;width:{{ seg.width }}px;height:{{ height }}px;--tramo:{{ seg.color }}" aria-hidden="true"></span>
+                <span class="tl-barra-tramo" style="left:{{ seg.left }}px;width:{{ seg.width }}px;--tramo:{{ seg.color }}" aria-hidden="true"></span>
+                {% if seg.href %}
+                <a class="tl-etiqueta tl-cabeza" href="{{ seg.href }}" data-ajax-link title="{{ seg.full }}" style="left:{{ seg.left|add:4 }}px;width:{{ seg.width|add:-8 }}px;--tramo:{{ seg.color }}"{% if seg.chosen %} aria-current="true"{% endif %}>
+                    <span class="tl-cabeza-texto"><b>S{{ seg.session.number }} · </b>{{ seg.label }}</span>{% if seg.count %}<span class="tl-cabeza-cuenta" aria-label="{% blocktranslate count n=seg.count %}{{ n }} suceso{% plural %}{{ n }} sucesos{% endblocktranslate %}">{{ seg.count }}</span>{% endif %}{% if is_master %}<span class="tl-cabeza-editar" aria-hidden="true">✎</span>{% endif %}</a>
+                {% else %}
+                <span class="tl-etiqueta tl-cabeza sin-sesion" title="{{ seg.full }}" style="left:{{ seg.left|add:4 }}px;width:{{ seg.width|add:-8 }}px;--tramo:{{ seg.color }}"><span class="tl-cabeza-texto">{{ seg.label }}</span></span>
+                {% endif %}
                 {% endfor %}
-                <span class="tl-barra" style="width:{{ past_width }}px" aria-hidden="true"></span>
                 <span class="tl-futuro" style="left:{{ future_left }}px;width:160px" aria-hidden="true"></span>
-                <span class="tl-etiqueta" style="left:{{ future_left|add:8 }}px;color:var(--link)">{{ future_label }}</span>
+                <span class="tl-etiqueta tl-cabeza futuro" style="left:{{ future_left|add:4 }}px;width:152px"><span class="tl-cabeza-texto">{{ future_label }}</span></span>
                 {% for m in marks %}
                 <span class="tl-tallo k-{{ m.event.kind }} k-fondo" style="left:{{ m.x }}px;top:{{ m.stem_top }}px" aria-hidden="true"></span>
-                <span class="tl-punto k-{{ m.event.kind }} k-fondo" style="left:{{ m.x }}px" aria-hidden="true"></span>
-                <a class="tl-tarjeta k-{{ m.event.kind }}{% if m.event.hidden %} oculto{% endif %}" href="{{ m.href }}#detalle-suceso"
-                   data-detalle="#detalle-{{ m.event.pk }}" style="left:{{ m.card_left }}px;top:{{ m.card_top }}px" {% if chosen and chosen.event.pk == m.event.pk %}aria-current="true"{% endif %}>
-                    <small class="k-color">{{ m.event.get_kind_display }}</small><span>{{ m.event.title }}</span></a>
+                <span class="tl-punto k-{{ m.event.kind }} k-fondo{% if m.event.important %} importante{% endif %}" style="left:{{ m.x }}px;--tramo:{{ m.color }}" aria-hidden="true">{% if m.event.important %}★{% endif %}</span>
+                <a class="tl-tarjeta k-{{ m.event.kind }}{% if m.event.hidden %} oculto{% endif %}{% if m.event.important %} importante{% endif %}{% if m.event.cover %} con-portada{% endif %}" href="{{ m.href }}#detalle-suceso"
+                   data-detalle="#detalle-{{ m.event.pk }}" style="left:{{ m.card_left }}px;top:{{ m.card_top }}px;--tramo:{{ m.color }}" {% if chosen and chosen.event.pk == m.event.pk %}aria-current="true"{% endif %}>
+                    {% if m.event.cover %}<img class="tl-portada" src="{{ m.event.cover.url }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% endif %}
+                    <small class="k-color">{% if m.event.important %}<span class="tl-estrella">★ </span>{% endif %}{{ m.event.get_kind_display }}</small><span>{{ m.event.title }}</span></a>
                 {% endfor %}
                 {% if bars %}
                 {# The general path: one bar per adventure, from the session it starts in to the one it ends in. #}
@@ -78,28 +91,114 @@
                     <b>{{ b.quest.title }}</b> <span>{{ b.quest.get_status_display }}</span></a>
                 {% endfor %}
                 {% endif %}
+                {% if mission_bars %}
+                {# Under the arcs, their missions: thinner bars, with their arc's colour when they have none. #}
+                <span class="tl-carril-titulo" style="top:{{ mission_bars.0.top|add:-20 }}px">{% translate "Misiones" %}</span>
+                {% for b in mission_bars %}
+                {% with color=b.quest.shown_color %}
+                <a class="tl-aventura tl-mision {{ b.quest.status }}{% if b.open %} abierta{% endif %}{% if b.quest.hidden %} oculta{% endif %}{% if color %} con-color{% endif %}" href="{% url 'diary' campaign.pk %}#aventura-{{ b.quest.pk }}"
+                   style="left:{{ b.left }}px;top:{{ b.top }}px;width:{{ b.width }}px{% if color %};--aventura:{{ color }}{% endif %}"
+                   title="{{ b.quest.parent.title }} › {{ b.quest.title }} · {{ b.quest.get_status_display }} · S{{ b.first }}{% if b.last %}–S{{ b.last }}{% elif b.open %} →{% endif %}">
+                    <b>{{ b.quest.title }}</b> <span>{{ b.quest.get_status_display }}</span></a>
+                {% endwith %}
+                {% endfor %}
+                {% endif %}
             </div>
         </div>
         {% endlocalize %}
-        {% if marks %}
+
+        {% if chosen_segment %}
+        {# ---- A stretch chosen: its session, to change it from here and to add to it ---- #}
+        {% with s=chosen_segment.session %}
+        <section id="detalle-suceso" class="tl-detalle tl-panel-tramo" style="--tramo:{{ chosen_segment.color }}" aria-labelledby="h-tramo">
+            <div class="fila-s">
+                <span class="pastilla tl-pastilla-tramo">{% translate "Sesión" %} {{ s.number }}</span>
+                <span class="pequeno atenuado">{% if s.played_on %}{{ s.played_on|date:"d/m/Y" }} · {% endif %}{{ s.world_day }}</span>
+                <span class="pequeno atenuado">{% blocktranslate count n=chosen_segment.count %}{{ n }} suceso{% plural %}{{ n }} sucesos{% endblocktranslate %}</span>
+            </div>
+            <h2 id="h-tramo" style="font-size:22px">{{ s.title }}</h2>
+            {% if is_master %}
+            <form method="post" action="{% url 'diary_session_quick' campaign.pk s.pk %}" data-ajax data-target="#linea" class="tl-tramo-form">{% csrf_token %}
+                <div class="campo" style="flex:2 1 240px"><label for="tramo-titulo">{% translate "Título de la sesión" %}</label>
+                    <input id="tramo-titulo" class="entrada" type="text" name="title" value="{{ s.title }}" maxlength="200" required></div>
+                <div class="campo" style="flex:1 1 160px"><label for="tramo-dia">{% translate "Día en el mundo" %}</label>
+                    <input id="tramo-dia" class="entrada" type="text" name="world_day" value="{{ s.world_day }}" maxlength="100"></div>
+                <button type="submit" class="btn btn-principal">{% translate "Guardar" %}</button>
+            </form>
+            <form method="post" action="{% url 'diary_event_add' campaign.pk %}" data-ajax data-target="#linea" class="tl-tramo-form">{% csrf_token %}
+                <input type="hidden" name="session" value="{{ s.pk }}"><input type="hidden" name="kind" value="{{ event_form.fields.kind.choices.0.0 }}">
+                <div class="campo" style="flex:2 1 240px"><label for="tramo-suceso">{% blocktranslate with n=s.number %}Añadir un suceso a la sesión {{ n }}{% endblocktranslate %}</label>
+                    <input id="tramo-suceso" class="entrada" type="text" name="title" maxlength="200" required placeholder="{% translate 'Qué ha pasado' %}"></div>
+                <label class="casilla"><input type="checkbox" name="important"> ★ {% translate "Importante" %}</label>
+                <button type="submit" class="btn">{% translate "Añadir" %}</button>
+            </form>
+            <div class="fila-s"><a class="btn btn-pequeno" href="{% url 'diary_session_edit' campaign.pk s.pk %}">{% translate "Editar la sesión entera (crónica, botín, vídeo…)" %}</a></div>
+            {% endif %}
+            <div class="fila-s"><a class="btn btn-pequeno btn-texto" href="{{ close_segment_link }}" data-ajax-link>✕ {% translate "Cerrar el tramo" %}</a></div>
+        </section>
+        {% endwith %}
+        {% elif marks %}
         <div id="detalle-suceso">
         {% for m in marks %}
-        <div id="detalle-{{ m.event.pk }}" class="tl-detalle{% if m.event.hidden %} oculto{% endif %}" {% if not chosen or chosen.event.pk != m.event.pk %}hidden{% endif %}>
+        <div id="detalle-{{ m.event.pk }}" class="tl-detalle{% if m.event.hidden %} oculto{% endif %}{% if m.event.important %} importante{% endif %}" style="--tramo:{{ m.color }}" {% if not chosen or chosen.event.pk != m.event.pk %}hidden{% endif %}>
             <div class="fila-s"><span class="pastilla k-{{ m.event.kind }} k-pastilla">{{ m.event.get_kind_display }}</span>
+                {% if m.event.important %}<span class="pastilla tl-pastilla-importante">★ {% translate "Importante" %}</span>{% endif %}
                 <span class="pequeno atenuado">{% if m.event.session %}{% translate "Sesión" %} {{ m.event.session.number }} · {% endif %}{{ m.event.world_day }}</span>
                 {% if m.event.hidden %}<span class="pastilla p-morado">{% translate "OCULTO" %}</span>{% endif %}</div>
             <h2 style="font-size:22px">{{ m.event.title }}</h2>
+            {% if m.quests %}
+            {# The arc and the missions of its session. #}
+            <div class="fila-s tl-de-arco">{% for q in m.quests %}<a class="chip{% if q.parent_id %} tl-chip-mision{% endif %}" href="{% url 'diary' campaign.pk %}#aventura-{{ q.pk }}"><span class="tl-estado {{ q.status }}" aria-hidden="true"></span>{% if q.parent_id %}{% translate "Misión" %}: {% endif %}{{ q.title }}</a>{% endfor %}</div>
+            {% endif %}
+            {% if m.event.important %}
+            <a class="tl-abrir-cronica" href="{{ m.chronicle }}">
+                {% if m.event.cover %}<img src="{{ m.event.cover.url }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% endif %}
+                <span><b>{% translate "Abrir la crónica" %} →</b><small>{% if m.event.chronicle %}{{ m.event.chronicle|truncatewords:28 }}{% elif is_master %}{% translate "Todavía sin crónica: escríbela y pon sus imágenes." %}{% else %}{% translate "Lo que pasó, con todo detalle." %}{% endif %}</small></span>
+            </a>
+            {% endif %}
             {% if m.event.description %}<p style="white-space:pre-line">{{ m.event.description }}</p>{% endif %}
             {% if is_master and m.event.secret %}<div class="secreto"><span class="rotulo">{% translate "Secreto del máster · solo lo ves tú" %}</span><span style="white-space:pre-line">{{ m.event.secret }}</span></div>{% endif %}
             <div class="fila-s">
                 {% for c in m.event.characters.all %}<span class="pastilla">{{ c.name }}</span>{% endfor %}
                 {% if m.event.location and m.event.location.status != "oculto" or m.event.location and is_master %}
                 <a class="chip" href="{% url 'map' campaign.pk %}?mapa={{ m.event.location.map_id }}&amp;lugar={{ m.event.location.pk }}">{{ m.event.location.name }} · {% translate "mapa" %}</a>{% endif %}
-                {% if is_master %}
-                <form method="post" action="{% url 'diary_event_toggle' campaign.pk m.event.pk %}" data-ajax data-target="#linea" class="en-linea">
-                    {% csrf_token %}<button type="submit" class="chip">{% if m.event.hidden %}{% translate "Revelar a los jugadores" %}{% else %}{% translate "Ocultar" %}{% endif %}</button></form>
-                {% endif %}
             </div>
+            {% if is_master %}
+            <div class="fila-s tl-mandos">
+                <a class="btn btn-pequeno" href="{{ m.edit_href }}#detalle-suceso" data-ajax-link>✎ {% translate "Editar" %}</a>
+                <form method="post" action="{% url 'diary_event_toggle' campaign.pk m.event.pk %}" data-ajax data-target="#linea" class="en-linea">
+                    {% csrf_token %}<button type="submit" class="btn btn-pequeno">{% if m.event.hidden %}{% translate "Revelar a los jugadores" %}{% else %}{% translate "Ocultar" %}{% endif %}</button></form>
+                {% if not m.event.important %}<a class="btn btn-pequeno" href="{% url 'diary_event' campaign.pk m.event.pk %}" title="{% translate 'Una pantalla propia con lo que pasó y sus imágenes' %}">★ {% translate "Darle su crónica" %}</a>{% endif %}
+                <form method="post" action="{% url 'diary_event_delete' campaign.pk m.event.pk %}" data-ajax data-target="#linea" class="en-linea">
+                    {% csrf_token %}<button type="submit" class="btn btn-pequeno btn-texto" data-confirmar="{% blocktranslate with title=m.event.title %}¿Borrar el suceso «{{ title }}»? Su crónica y sus imágenes se borran con él.{% endblocktranslate %}">{% translate "Borrar" %}</button></form>
+            </div>
+            {% if editing and chosen.event.pk == m.event.pk %}
+            {# ---- Everything of the event, here: its words, its session (moving it), who was there, its chronicle ---- #}
+            <form method="post" action="{% url 'diary_event_edit' campaign.pk m.event.pk %}" data-ajax data-target="#linea" class="tl-editar pila-s">{% csrf_token %}
+                <h3 class="rotulo">✎ {% translate "Editar el suceso" %}</h3>
+                {% include "partials/field.html" with field=editing.title %}
+                <div class="fila-s" role="group" aria-label="{% translate 'Tipo de suceso' %}">
+                    {% for value, label in editing.fields.kind.choices %}<label class="chip"><input type="radio" name="kind" value="{{ value }}"{% if editing.kind.value == value %} checked{% endif %}>{{ label }}</label>{% endfor %}
+                </div>
+                <div class="tl-nuevo-fila">
+                    <div style="flex:1 1 200px">{% include "partials/field.html" with field=editing.session %}</div>
+                    <div style="flex:1 1 200px">{% include "partials/field.html" with field=editing.world_day %}</div>
+                </div>
+                {% include "partials/field.html" with field=editing.description %}
+                {% include "partials/field.html" with field=editing.secret %}
+                <div class="campo"><span class="etiqueta">{{ editing.characters.label }}</span><div class="elegidos-lista">{{ editing.characters }}</div></div>
+                <div class="fila-s">
+                    {% include "partials/field.html" with field=editing.important %}
+                    {% include "partials/field.html" with field=editing.hidden %}
+                </div>
+                {% include "partials/field.html" with field=editing.chronicle %}
+                <div class="fila-s">
+                    <button type="submit" class="btn btn-principal">{% translate "Guardar el suceso" %}</button>
+                    <a class="btn btn-texto" href="{{ m.href }}#detalle-suceso" data-ajax-link>{% translate "Cancelar" %}</a>
+                </div>
+            </form>
+            {% endif %}
+            {% endif %}
         </div>
         {% endfor %}
         </div>

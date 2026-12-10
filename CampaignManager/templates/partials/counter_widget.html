@@ -1,0 +1,42 @@
+{% comment %}One counter, drawn, with its buttons for who may change it.
+  w: counters.widget (with counters.with_actions: act_less, act_more, act_pick, act_set)
+  editable: show its buttons · sheet: they go to the sheet (sheet_action, #ficha) · else to views_table.counter_value,
+  with holder (the character; none: the party's one), where («lista», «franja») and target (what is re-rendered)
+  compact: the strip and the combat cards (no thresholds' texts: they go in its title)
+  label: instead of its name (on the counters page, the name of the sheet){% endcomment %}{% load i18n l10n %}{% localize off %}
+<div class="cnt k-{{ w.kind }}{% if compact %} compacto{% endif %}{% if w.notes %} con-notas{% endif %}" style="--contador:{{ w.counter.color }}"{% if compact and w.notes %} title="{{ w.notes|join:' · ' }}"{% endif %}>
+    <div class="cnt-cab">
+        <span class="cnt-nombre">{% if label %}{% if label_url %}<a href="{{ label_url }}">{{ label }}</a>{% else %}{{ label }}{% endif %}{% else %}{% if w.counter.icon %}<span class="cnt-icono" aria-hidden="true">{{ w.counter.icon }}</span>{% endif %}{{ w.counter.name }}{% endif %}</span>
+        <b class="cnt-cifra" aria-hidden="true" data-valor="cnt-{{ w.counter.pk }}-{{ holder.pk|default:'g' }}">{% if w.kind == "escala" %}{{ w.step_name }}{% else %}{{ w.value }}{% if w.min == 0 %}<small> / {{ w.max }}</small>{% endif %}{% endif %}</b>
+    </div>
+    <span class="sr-only">{{ w.text }}{% if w.notes %}. {{ w.notes|join:". " }}{% endif %}</span>
+    {% if editable %}
+    {% if sheet %}{% url 'sheet_action' campaign.pk character.pk as cnt_url %}{% else %}{% url 'counter_value' campaign.pk w.counter.pk as cnt_url %}{% endif %}
+    {% if w.kind == "deslizador" %}
+    <form method="post" action="{{ cnt_url }}" data-ajax data-auto data-target="{{ target }}" class="cnt-deslizar">
+        {% include "partials/counter_hidden.html" %}<input type="hidden" name="accion" value="{{ w.act_set }}">
+        <input type="range" name="valor" min="{{ w.min }}" max="{{ w.max }}" value="{{ w.value }}" style="--pct:{{ w.pct }}%" aria-label="{{ w.counter.name }}{% if holder %} · {{ holder.name }}{% endif %}" aria-valuetext="{{ w.text }}">
+        <button type="submit" class="btn btn-pequeno sin-js">{% translate "Poner" %}</button>
+    </form>
+    {% else %}
+    <form method="post" action="{{ cnt_url }}" data-ajax data-target="{{ target }}" class="cnt-mandos">
+        {% include "partials/counter_hidden.html" %}
+        <button type="submit" class="btn btn-cuadrado btn-pequeno cnt-btn" name="accion" value="{{ w.act_less }}"{% if not w.can_less %} disabled{% endif %} aria-label="{% blocktranslate with name=w.counter.name %}{{ name }}: uno menos{% endblocktranslate %}">−</button>
+        {% include "partials/counter_draw.html" with pick=w.act_pick %}
+        <button type="submit" class="btn btn-cuadrado btn-pequeno cnt-btn" name="accion" value="{{ w.act_more }}"{% if not w.can_more %} disabled{% endif %} aria-label="{% blocktranslate with name=w.counter.name %}{{ name }}: uno más{% endblocktranslate %}">+</button>
+    </form>
+    {% if w.big and not compact %}
+    <form method="post" action="{{ cnt_url }}" data-ajax data-target="{{ target }}" class="cnt-poner">
+        {% include "partials/counter_hidden.html" %}
+        <label class="sr-only" for="cnt-{{ w.counter.pk }}-{{ holder.pk|default:'g' }}-{{ sheet|yesno:'f,l' }}">{% blocktranslate with name=w.counter.name %}Nuevo valor de {{ name }}{% endblocktranslate %}</label>
+        <input id="cnt-{{ w.counter.pk }}-{{ holder.pk|default:'g' }}-{{ sheet|yesno:'f,l' }}" class="entrada-num corta" type="number" name="valor" min="{{ w.min }}" max="{{ w.max }}" value="{{ w.value }}" inputmode="numeric">
+        <button type="submit" class="btn btn-pequeno" name="accion" value="{{ w.act_set }}">{% translate "Poner" %}</button>
+    </form>
+    {% endif %}
+    {% endif %}
+    {% else %}
+    <div class="cnt-mandos">{% include "partials/counter_draw.html" with pick="" %}</div>
+    {% endif %}
+    {% if w.notes and not compact %}<ul class="cnt-notas">{% for n in w.notes %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}
+</div>
+{% endlocalize %}

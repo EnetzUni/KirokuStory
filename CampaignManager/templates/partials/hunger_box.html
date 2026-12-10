@@ -1,0 +1,20 @@
+{% comment %}Hunger (optional rule, SRD 5.2.1 «Malnutrition»): days in a row without food; on the 5th, a level of
+Cansancio, and one more each day after it. «Comer una ración» takes one from the inventory.{% endcomment %}{% load i18n %}
+<div class="cnt hambre{% if hunger.exhausted %} mal{% elif hunger.left <= 2 and hunger.days %} aviso{% endif %}{% if hunger.ate %} comido{% endif %}" style="--contador:#B7791F">
+    <div class="cnt-cab">
+        <span class="cnt-nombre"><span class="cnt-icono" aria-hidden="true">🍖</span>{% translate "Hambre" %}</span>
+        <b class="cnt-cifra" data-valor="hambre">{% if hunger.ate %}{% translate "Ha comido hoy" %}{% else %}{% blocktranslate count n=hunger.days %}{{ n }} día sin comer{% plural %}{{ n }} días sin comer{% endblocktranslate %}{% endif %}</b>
+    </div>
+    <div class="cnt-mandos"><span class="cnt-puntos" aria-hidden="true">{% for p in hunger.pips %}<i class="cnt-punto{% if p.on %} on{% endif %}{% if p.danger %} peligro{% endif %}"></i>{% endfor %}</span></div>
+    <p class="pequeno hambre-aviso">{% if hunger.ate %}{% translate "Mañana empieza de cero." %}
+        {% elif hunger.exhausted %}{% translate "Sin comer: un nivel de Cansancio más por cada día que pase así." %}
+        {% elif hunger.days %}{% blocktranslate count n=hunger.left %}Si no come, Cansancio en {{ n }} día.{% plural %}Si no come, Cansancio en {{ n }} días.{% endblocktranslate %}
+        {% else %}{% blocktranslate with n=hunger.limit %}Cada día sin comer cuenta: a los {{ n }} seguidos, un nivel de Cansancio.{% endblocktranslate %}{% endif %}</p>
+    {% if hunger.can_change %}
+    <form method="post" action="{% url 'sheet_action' campaign.pk character.pk %}" data-ajax data-target="#ficha" class="fila-s">{% include "partials/sheet_hidden.html" %}
+        <button type="submit" class="btn btn-pequeno" name="accion" value="comer"{% if not hunger.rations or hunger.ate %} disabled{% endif %}>{% translate "Comer una ración" %} <span class="pastilla">{{ hunger.rations }}</span></button>
+        <button type="submit" class="btn btn-pequeno btn-texto" name="accion" value="comer_otra"{% if hunger.ate %} disabled{% endif %}>{% translate "Ha comido otra cosa" %}</button>
+        {% if is_master %}<button type="submit" class="btn btn-pequeno" name="accion" value="pasa_dia" data-confirmar="{% translate '¿Pasa un día para todo el grupo? Quien no haya comido suma un día sin comer.' %}">🌙 {% translate "Pasa un día" %}</button>{% endif %}
+    </form>
+    {% endif %}
+</div>

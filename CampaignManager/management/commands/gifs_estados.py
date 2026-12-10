@@ -609,6 +609,135 @@ def petrificado():
     return [ImageChops.multiply(img, down(cracks))], 1000
 
 
+def ralentizado():
+    """Slowed: time grown thick. Slow rings that spread from the middle, a glowing hourglass whose sand trickles, and
+    motes of light that drift down very slowly (long frames: everything goes at half speed)."""
+    n, rng = 24, random.Random(121)
+    motes = [dict(x=rng.uniform(0.05, 0.95), off=rng.random(), sway=rng.random(), r=rng.uniform(1.6, 2.6))
+             for _ in range(16)]
+    dist = np.hypot((XX - W / 2) / W, (YY - H * 0.5) / H)
+    hx, hy, hw, hh = W * 0.8, H * 0.13, 15, 22  # the hourglass, top right
+    grains = [rng.random() for _ in range(5)]
+    frames = []
+    for f in range(n):
+        t = f / n
+        a = acc()
+        for k in range(3):  # the rings: each one spreads and fades, the next takes its place
+            p = (t + k / 3) % 1.0
+            ring = np.exp(-((dist - p * 0.75) / 0.022) ** 2) * (1 - p) ** 1.5
+            a += ring[..., None] * np.array([70, 170, 200], np.float32) * 0.7
+        a += edge_mask(30)[..., None] * np.array([20, 60, 90], np.float32) * (0.75 + 0.25 * math.sin(TAU * t))
+        for m in motes:
+            p = phase(f, n, m["off"])
+            x = m["x"] * W + math.sin(TAU * (p + m["sway"])) * 5
+            y = H * (-0.05 + p * 1.1)
+            blob(a, x, y, m["r"], m["r"] * 1.8, (150, 225, 240), 1.1 * math.sin(math.pi * p))
+        blob(a, hx, hy, 26, 30, (110, 80, 20), 0.6)  # the warm halo of the hourglass
+        layer = canvas()
+        d = ImageDraw.Draw(layer)
+        cx, cy = hx * S, hy * S
+        w, h = hw * S, hh * S
+        frame = (235, 200, 120)
+        d.line([(cx - w - 3 * S, cy - h), (cx + w + 3 * S, cy - h)], fill=frame, width=2 * S)
+        d.line([(cx - w - 3 * S, cy + h), (cx + w + 3 * S, cy + h)], fill=frame, width=2 * S)
+        glass = [(cx - w, cy - h), (cx + w, cy - h), (cx + 2 * S, cy), (cx + w, cy + h), (cx - w, cy + h),
+                 (cx - 2 * S, cy)]
+        d.polygon(glass, outline=(170, 210, 230), width=S)
+        top = 0.75 - 0.35 * (0.5 - 0.5 * math.cos(TAU * t))  # the sand: it ebbs and comes back, without a jump
+        sand = (255, 205, 90)
+        ty = cy - h * top
+        d.polygon([(cx - w * top, ty), (cx + w * top, ty), (cx, cy - S)], fill=sand)
+        bottom = 1 - top + 0.25
+        by = cy + h * (1 - bottom)
+        d.polygon([(cx, by), (cx + w * bottom * 0.95, cy + h - S), (cx - w * bottom * 0.95, cy + h - S)], fill=sand)
+        d.line([(cx, cy), (cx, by)], fill=sand, width=S)
+        for g in grains:
+            p = (t * 2 + g) % 1.0
+            y = cy + (by - cy) * p
+            d.ellipse((cx - S, y - S, cx + S, y + S), fill=(255, 235, 160))
+        frames.append(add(to_img(a), down(glow_of(layer, 3 * S, 0.8))))
+    return frames, 120
+
+
+def drenado():
+    """Magic drained: a broken arcane circle around the body that flickers as it dies out, and motes of blue magic that
+    leave the body and are pulled away up and out, fading."""
+    n, rng = 24, random.Random(131)
+    cx, cy, rx, ry = W / 2, H * 0.55, W * 0.42, H * 0.16
+    gaps = [(0.08, 0.17), (0.41, 0.47), (0.66, 0.78)]  # where the circle is broken, as parts of a turn
+    motes = [dict(a=rng.uniform(0, TAU), off=rng.random(), spin=rng.choice([-1, 1]), r=rng.uniform(2.2, 3.6))
+             for _ in range(30)]
+    runes = [dict(x=rng.uniform(0.15, 0.85), off=rng.random(), kind=rng.randrange(4)) for _ in range(5)]
+    frames = []
+    for f in range(n):
+        t = f / n
+        rng_f = random.Random(900 + f)
+        flicker = 0.55 + 0.45 * abs(math.sin(TAU * t * 3)) * (0.6 + 0.4 * rng_f.random())
+        layer = canvas()
+        d = ImageDraw.Draw(layer)
+        steps = 120
+        for k in range(steps):  # the circle, in short arcs; none in its gaps (they widen and narrow a little)
+            u = k / steps
+            if any(g0 - 0.02 * math.sin(TAU * t) <= u <= g1 + 0.02 * math.sin(TAU * t) for g0, g1 in gaps):
+                continue
+            a0, a1 = TAU * u, TAU * (u + 1 / steps)
+            p0 = ((cx + rx * math.cos(a0)) * S, (cy + ry * math.sin(a0)) * S)
+            p1 = ((cx + rx * math.cos(a1)) * S, (cy + ry * math.sin(a1)) * S)
+            d.line([p0, p1], fill=mix((0, 0, 0), (130, 180, 255), flicker), width=2 * S)
+            if k % 10 == 0:  # its marks
+                ox, oy = math.cos(a0), math.sin(a0) * ry / rx
+                d.line([p0, (p0[0] + ox * 5 * S, p0[1] + oy * 5 * S)], fill=mix((0, 0, 0), (170, 200, 255), flicker),
+                       width=S)
+        for r in runes:  # glyphs that come loose and float up, fading
+            p = phase(f, n, r["off"])
+            x, y = r["x"] * W * S, H * (0.62 - p * 0.55) * S
+            tone = mix((0, 0, 0), (190, 160, 255), math.sin(math.pi * p) * 0.9)
+            s = 6 * S
+            shapes = [[(x - s, y + s), (x, y - s), (x + s, y + s)], [(x - s, y - s), (x + s, y + s), (x - s, y + s)],
+                      [(x, y - s), (x, y + s), (x + s, y)], [(x - s, y), (x + s, y), (x, y - s), (x, y + s)]]
+            d.line(shapes[r["kind"]], fill=tone, width=S + 1)
+        a = acc()
+        for m in motes:  # from the body outwards, turning, sucked away
+            p = phase(f, n, m["off"])
+            ang = m["a"] + m["spin"] * p * 1.6
+            reach = p ** 1.3
+            x = cx + math.cos(ang) * (8 + reach * W * 0.7)
+            y = cy - p * H * 0.45 + math.sin(ang) * (6 + reach * H * 0.3)
+            blob(a, x, y, m["r"], m["r"], (110, 165, 255), 2.6 * (1 - p) ** 0.8)
+        blob(a, cx, cy, W * 0.35, H * 0.2, (50, 75, 170), 0.5 * flicker)
+        frames.append(add(to_img(a), down(glow_of(layer, 3 * S, 0.9))))
+    return frames, 70
+
+
+# Where the sweat drops of Cansancio go, one more for each level: around the head, by the temples and the cheeks.
+SWEAT = [(0.79, 0.15, 12, 0.0), (0.21, 0.18, 11, 0.35), (0.88, 0.33, 10, 0.6), (0.12, 0.36, 10, 0.15),
+         (0.36, 0.04, 9, 0.8)]
+
+
+def cansancio(level):
+    """Exhaustion, at one level: as many cartoon sweat drops by the head as levels, each bobbing and shining."""
+    n = 20
+    frames = []
+    for f in range(n):
+        layer = canvas()
+        d = ImageDraw.Draw(layer)
+        for x, y, r, off in SWEAT[:level]:
+            p = phase(f, n, off)
+            x, y, r = x * W * S, (y * H + math.sin(TAU * p) * 2.5 + 2.4 * r) * S, r * S
+            r *= 1 + 0.06 * math.sin(TAU * p)
+            d.polygon([(x, y - 2.4 * r), (x - r * 0.92, y - r * 0.3), (x + r * 0.92, y - r * 0.3)], fill=(110, 185, 255))
+            d.ellipse((x - r, y - r, x + r, y + r), fill=(110, 185, 255))
+            d.ellipse((x - r * 0.55, y - r * 0.65, x - r * 0.05, y - r * 0.1), fill=(235, 248, 255))
+            shine = max(0.0, math.sin(TAU * (p + 0.25))) ** 6
+            if shine > 0.05:
+                s = 6 * S * shine
+                sx, sy = x + r * 0.55, y - r * 1.2
+                d.line([(sx - s, sy), (sx + s, sy)], fill=(255, 255, 255), width=S)
+                d.line([(sx, sy - s), (sx, sy + s)], fill=(255, 255, 255), width=S)
+        frames.append(down(glow_of(layer, 2 * S, 0.5)))
+    return frames, 70
+
+
 # ---- The master's two buttons ----
 
 def sudor():
@@ -664,7 +793,8 @@ DRAW = {
     "veneno-tinte": veneno_tinte, "paralizado": paralizado, "aturdido": aturdido, "confundido": confundido,
     "electrificado": electrificado, "cegado": cegado, "aterrado": aterrado, "atado": atado, "suspendido": suspendido,
     "hechizado": hechizado, "dormido": dormido, "invisible": invisible, "petrificado": petrificado, "sudor": sudor,
-    "critico": critico,
+    "critico": critico, "ralentizado": ralentizado, "drenado": drenado,
+    **{f"cansancio-{level}": (lambda level=level: cansancio(level)) for level in range(1, fx.LEVELS["cansancio"] + 1)},
 }
 
 

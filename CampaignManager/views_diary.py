@@ -16,11 +16,15 @@ from django.views.generic import CreateView, RedirectView, TemplateView, UpdateV
 from django.utils.translation import gettext_noop
 
 from almacen.fields import ImagenURLFormField
+from almacen.servicios import EspacioInsuficiente, guardar_subida
 
 from .ajax import is_ajax, respond
-from .forms import BoardCardForm, EventForm, ObjectiveFormSet, PostForm, QuestForm, SceneForm, SessionForm
+from .forms import (
+    BoardCardForm, ChronicleForm, EventEditForm, EventForm, ObjectiveFormSet, PostForm, QuestForm, SceneForm, SessionForm,
+)
 from .models import (
-    BoardCard, BoardLink, Character, Page, Post, Quest, QuestObjective, Scene, Session, TimelineEvent,
+    BoardCard, BoardLink, Character, Page, Post, PostImage, Quest, QuestObjective, Scene, Session, TimelineEvent,
+    TimelineEventImage,
 )
 from .campaign_models import BOARD_CENTRE_X, BOARD_CENTRE_Y, BOARD_HEIGHT, BOARD_WIDTH, CARD_HEIGHT, CARD_WIDTH
 from .permissions import CampaignMemberMixin, MasterRequiredMixin, campaign_member, master_only
@@ -143,15 +147,18 @@ class SessionUpdateView(MasterRequiredMixin, SessionFormMixin, DiaryMixin, Updat
 # ---------------------------------------------------------------------------
 
 SLOT = 160
+# The stretches of the line (one per session) take their arc's colour, or these in turn.
+SEGMENT_COLORS = ["#BC6C25", "#2B6CB0", "#2F855A", "#6B46C1", "#B83280", "#1D6158", "#B7791F", "#9E2A2B"]
 
 
 EVENTS_HEIGHT = 296   # the events part of the timeline (cards above and below the axis)
 LANE_ROW = 34         # one row of adventure bars under it
 
 
-def _adventure_lane(quests, spans, sessions, last_number, future_right):
+def _adventure_lane(quests, spans, sessions, last_number, future_right, top=EVENTS_HEIGHT + 14):
     """Bars for the adventures under the events: from the first to the last session each
-    one covers (into «Próxima» while in progress), packed in rows so they do not overlap."""
+    one covers (into «Próxima» while in progress), packed in rows so they do not overlap.
+    The arcs go in one lane and their missions in another under it (`top`: where the lane starts)."""
     bars, row_ends = [], []
     for quest in sorted((q for q in quests if q.start_session), key=lambda q: (q.start_session.number, q.pk)):
         own = [s for s in sessions if s.pk in spans and quest.covers(s.number, last_number)]
@@ -165,7 +172,7 @@ def _adventure_lane(quests, spans, sessions, last_number, future_right):
             row_ends.append(right)
         row_ends[row] = right
         first, last = own[0].number, (quest.end_session.number if quest.end_session else None)
-        bars.append({"quest": quest, "left": left, "width": max(24, right - left), "top": EVENTS_HEIGHT + 14 + row * LANE_ROW,
+        bars.append({"quest": quest, "left": left, "width": max(24, right - left), "top": top + row * LANE_ROW,
                      "open": open_, "first": first, "last": last})
     return bars, len(row_ends)
 
@@ -174,7 +181,7 @@ def timeline_context(request, campaign, is_master, selected=None):
     user = request.user
     show_hidden = is_master and request.GET.get("ocultos") != "0"
     events = (TimelineEvent.objects.visible_for(user, campaign)
-              .select_related("session", "location", "location__map").prefetch_related("characters"))
+              .select_related("session", "location", "location__map").prefetch_related("characters", "images"))
     if is_master and not show_hidden:
         events = events.filter(hidden=False)
     party = list(campaign.party_for(user))
@@ -184,9 +191,14 @@ def timeline_context(request, campaign, is_master, selected=None):
     sessions = list(Session.objects.visible_for(user, campaign).order_by("number"))
     last_number = sessions[-1].number if sessions else 0
     # The path of the adventures (arcs): their missions are told in «Aventuras».
-    quests = [q for q in adventure_quests(campaign, user) if q.start_session and q.parent_id is None]
+    every = adventure_quests(campaign, user)
+    quests = [q for q in every if q.start_session and q.parent_id is None]
+    arc_ids = {q.pk for q in every if q.parent_id is None}
+    missions = [q for q in every if q.start_session and q.parent_id in arc_ids]
     # One adventure: only its sessions and their events.
     adventure = next((q for q in quests if str(q.pk) == request.GET.get("aventura")), None)
+    if adventure is not None:
+        missions = [m for m in missions if m.parent_id == adventure.pk]
     if adventure is not None:
         sessions = [s for s in sessions if adventure.covers(s.number, last_number)]
     visible_ids = {s.pk for s in sessions}
@@ -205,33 +217,60 @@ def timeline_context(request, campaign, is_master, selected=None):
         query = {k: v for k, v in {**params, **changes}.items() if v}
         return "?" + urlencode(query) if query else "?"
 
+    # What each session was part of: its arc and its missions, in the order they started (with one adventure chosen, only it).
+    in_session = {s.pk: sorted((q for q in ([adventure] if adventure else quests) + missions if q.covers(s.number, last_number)),
+                               key=lambda q: (q.parent_id is not None, q.start_session.number, q.pk)) for s in sessions}
     segments, marks, spans, x = [], [], {}, 0
-    groups = ([(None, "Sin sesión", "Sucesos sin sesión")] if by_session.get(None) else []) + [
-        (s.pk, f"S{s.number} · {s.title}", f"Sesión {s.number} · {s.title}" + (f" · {s.played_on:%d/%m/%Y}" if s.played_on else ""))
-        for s in sessions]
-    for index, (key, label, full) in enumerate(groups):
+    groups = ([(None, None)] if by_session.get(None) else []) + [(s.pk, s) for s in sessions]
+    for index, (key, session) in enumerate(groups):
         group_events = by_session.get(key, [])
         width = max(1, len(group_events)) * SLOT
-        segments.append({"left": x, "width": width, "label": label, "full": full, "even": index % 2 == 1})
+        arcs = [q for q in in_session.get(key, []) if q.parent_id is None]
+        # Each stretch with a colour: its arc's, or one of the palette in turn, so one session is told from the next.
+        color = next((q.color for q in arcs if q.color), SEGMENT_COLORS[index % len(SEGMENT_COLORS)])
+        if session is None:
+            label, full = "Sin sesión", "Sucesos sin sesión"
+        else:
+            label = session.title
+            full = (f"Sesión {session.number} · {session.title}" + (f" · {session.played_on:%d/%m/%Y}" if session.played_on else "")
+                    + "".join(f" · {q.title}" for q in in_session[session.pk]))
+        segments.append({"left": x, "width": width, "label": label, "full": full, "even": index % 2 == 1,
+                         "session": session, "color": color, "count": len(group_events),
+                         "href": link(sesion=session.pk, evento="") if session else "",
+                         "chosen": session is not None and str(session.pk) == request.GET.get("sesion")})
         if key is not None:
             spans[key] = (x, width)
         for j, event in enumerate(group_events):
             up = len(marks) % 2 == 0
             mx = x + SLOT // 2 + j * SLOT
-            marks.append({"event": event, "x": mx, "card_left": mx - 72, "href": link(evento=event.pk),
-                          "card_top": 36 if up else 180, "stem_top": 130 if up else 160})
+            marks.append({"event": event, "x": mx, "card_left": mx - 72, "href": link(evento=event.pk, sesion=""),
+                          "edit_href": link(evento=event.pk, editar=event.pk, sesion=""),
+                          "card_top": 40 if up else 184, "stem_top": 134 if up else 164,
+                          "quests": in_session.get(key, []), "color": color,
+                          "chronicle": reverse("diary_event", args=[campaign.pk, event.pk]) if event.important else ""})
         x += width
     bars, rows = _adventure_lane([adventure] if adventure else quests, spans, sessions, last_number, x + SLOT)
-    height = EVENTS_HEIGHT + (rows * LANE_ROW + 24 if rows else 0)
+    # The missions, in a lane of their own under the arcs.
+    mission_top = EVENTS_HEIGHT + 14 + rows * LANE_ROW + (24 if rows else 0)
+    mission_bars, mission_rows = _adventure_lane(missions, spans, sessions, last_number, x + SLOT, top=mission_top)
+    height = EVENTS_HEIGHT + (rows * LANE_ROW + 24 if rows else 0) + (mission_rows * LANE_ROW + 24 if mission_rows else 0)
     selected_id = selected or request.GET.get("evento")
-    chosen = next((m for m in marks if str(m["event"].pk) == str(selected_id)), marks[-1] if marks else None)
+    # A stretch chosen (its header pressed): its panel instead of an event's, to change it or add to it.
+    chosen_segment = None if selected else next((s for s in segments if s["chosen"]), None)
+    chosen = None if chosen_segment else next((m for m in marks if str(m["event"].pk) == str(selected_id)),
+                                              marks[-1] if marks else None)
     last = last_session(campaign)
+    editing = None
+    if is_master and chosen and str(chosen["event"].pk) == request.GET.get("editar"):
+        editing = EventEditForm(instance=chosen["event"], campaign=campaign, auto_id="editar-%s")
     return {
         "segments": segments, "marks": marks, "chosen": chosen, "past_width": x, "height": height,
+        "chosen_segment": chosen_segment, "editing": editing, "close_segment_link": link(sesion=""),
+        "edit_link": link(evento=chosen["event"].pk, editar=chosen["event"].pk, sesion="") if chosen else "",
         "future_left": x, "future_label": f"Próxima · S{(last.number + 1) if last else 1}", "width": x + SLOT + 24,
         "party": party, "pc_filter": params["pj"], "show_hidden": show_hidden,
-        "event_form": EventForm(campaign=campaign) if is_master else None, "add_session": last,
-        "adventure": adventure, "bars": bars,
+        "event_form": EventForm(campaign=campaign, initial={"session": last}) if is_master else None, "add_session": last,
+        "adventure": adventure, "bars": bars, "mission_bars": mission_bars,
         "pc_links": [{"label": pc.name, "href": link(pj=pc.pk), "on": params["pj"] == str(pc.pk)} for pc in party],
         "all_pcs_link": link(pj=""), "hidden_link": link(ocultos="0" if show_hidden else ""),
         "adventure_links": [{"label": q.title, "href": link(aventura=q.pk, evento=""), "on": adventure == q, "status": q.status,
@@ -243,6 +282,16 @@ def timeline_context(request, campaign, is_master, selected=None):
 class TimelineView(DiaryMixin, TemplateView):
     template_name = "diary_timeline.html"
     tab = "diary_timeline"
+
+    def get(self, request, *args, **kwargs):
+        # A stretch or an event chosen from the line itself (its links with data-ajax-link): only the line, again.
+        if is_ajax(request):
+            context = {"campaign": self.campaign, "is_master": self.is_master,
+                       "wiki": WikiResolver(self.campaign, request.user, self.is_master),
+                       **timeline_context(request, self.campaign, self.is_master)}
+            return JsonResponse({"html": render_to_string("partials/timeline.html", context, request=request),
+                                 "target": "#linea"})
+        return super().get(request, *args, **kwargs)
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -262,15 +311,157 @@ def _timeline_response(request, campaign, msg="", error=False, selected=None):
 def event_add(request, campaign):
     master_only(request)
     form = EventForm(request.POST, campaign=campaign)
-    session = last_session(campaign)
-    if session is None:
+    if last_session(campaign) is None:
         return _timeline_response(request, campaign, "Crea antes una sesión.", error=True)
     if not form.is_valid():
         return _timeline_response(request, campaign, "Falta el título del suceso.", error=True)
     event = form.save(commit=False)
-    event.session, event.world_day = session, campaign.world_day
+    # In the session chosen, or the last one.
+    event.session = form.cleaned_data.get("session") or last_session(campaign)
+    event.world_day = event.session.world_day or campaign.world_day
     event.save()
-    return _timeline_response(request, campaign, f"Suceso añadido a la sesión {session.number}.", selected=event.pk)
+    return _timeline_response(request, campaign, f"Suceso añadido a la sesión {event.session.number}.", selected=event.pk)
+
+
+@require_POST
+@campaign_member
+def event_edit(request, campaign, pk):
+    """Change everything of an event from the line: its words, its session (moving it), who was there, its chronicle."""
+    master_only(request)
+    event = get_object_or_404(TimelineEvent, pk=pk, campaign=campaign)
+    form = EventEditForm(request.POST, instance=event, campaign=campaign)
+    if not form.is_valid():
+        first = next(iter(form.errors.values()))[0]
+        return _timeline_response(request, campaign, f"No se ha guardado: {first}", error=True, selected=event.pk)
+    form.save()
+    return _timeline_response(request, campaign, f"Suceso «{event.title}» cambiado.", selected=event.pk)
+
+
+@require_POST
+@campaign_member
+def event_delete(request, campaign, pk):
+    master_only(request)
+    event = get_object_or_404(TimelineEvent, pk=pk, campaign=campaign)
+    title = event.title
+    event.delete()
+    return _timeline_response(request, campaign, f"Suceso «{title}» borrado.")
+
+
+@require_POST
+@campaign_member
+def session_quick(request, campaign, pk):
+    """A stretch of the line (a session) changed from the line itself: its title and its day in the world."""
+    master_only(request)
+    session = get_object_or_404(Session, pk=pk, campaign=campaign)
+    title = " ".join(request.POST.get("title", "").split())[:200]
+    if not title:
+        return _timeline_response(request, campaign, "La sesión necesita un título.", error=True)
+    session.title = title
+    session.world_day = " ".join(request.POST.get("world_day", "").split())[:100]
+    session.save(update_fields=["title", "world_day"])
+    return _timeline_response(request, campaign, f"Sesión {session.number}: «{session.title}».")
+
+
+# ---- An important event's screen: its chronicle and its pictures ----
+
+def _visible_event(request, campaign, pk):
+    """The event, if this reader may open its screen: players, only a visible important one."""
+    event = get_object_or_404(TimelineEvent.objects.select_related("session", "location", "location__map"),
+                              pk=pk, campaign=campaign)
+    if not request.is_master and (event.hidden or not event.important):
+        raise Http404("Ese suceso no tiene pantalla propia.")
+    return event
+
+
+class EventChronicleView(DiaryMixin, TemplateView):
+    """«Crónica»: the screen of an important event, with the whole story, its pictures (pressed, whole), who was there
+    and where; and the important events before and after it, to read them in a row. The master writes it here."""
+    template_name = "diary_event.html"
+    tab = "diary_timeline"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        self.request.is_master = self.is_master  # as the function views have it (permissions.campaign_member)
+        event = _visible_event(self.request, self.campaign, kwargs["pk"])
+        context.update(chronicle_context(self.request, self.campaign, event))
+        return context
+
+
+def chronicle_context(request, campaign, event):
+    is_master = request.is_master
+    row = list(TimelineEvent.objects.visible_for(request.user, campaign).filter(important=True)
+               .select_related("session").order_by("session__number", "id"))
+    at = next((i for i, e in enumerate(row) if e.pk == event.pk), None)
+    party = set(campaign.party_for(request.user).values_list("pk", flat=True))
+    people = [c for c in event.characters.order_by("is_npc", "name") if is_master or c.pk in party]
+    return {
+        "event": event, "images": list(event.images.all()), "people": people,
+        "before": row[at - 1] if at else None, "after": row[at + 1] if at is not None and at + 1 < len(row) else None,
+        "show_place": event.location and (is_master or event.location.status != "oculto"),
+        "form": ChronicleForm(instance=event) if is_master else None,
+        "max_images": TimelineEventImage.MAX,
+    }
+
+
+@require_POST
+@campaign_member
+def chronicle_action(request, campaign, pk):
+    """The master writes an event's chronicle: its text and whether it is important («guardar»), a picture more
+    («imagen»), its caption («pie:id»), its place in the row («subir:id», «bajar:id») or away («quitar:id»)."""
+    master_only(request)
+    event = get_object_or_404(TimelineEvent, pk=pk, campaign=campaign)
+    action, _, arg = request.POST.get("accion", "").partition(":")
+    back = reverse("diary_event", args=[campaign.pk, event.pk])
+    msg, error = "", False
+    if action == "guardar":
+        form = ChronicleForm(request.POST, instance=event)
+        if form.is_valid():
+            form.save()
+            msg = "Crónica guardada."
+        else:
+            msg, error = "No se ha guardado la crónica.", True
+    elif action == "imagen":
+        try:
+            url = ImagenURLFormField(required=True).clean(request.POST.get("imagen", ""))
+        except ValidationError:
+            url = None
+        if url is None:
+            msg, error = "Sube una imagen o pega su enlace (https://…).", True
+        elif event.images.count() >= TimelineEventImage.MAX:
+            msg, error = f"Como mucho {TimelineEventImage.MAX} imágenes por suceso.", True
+        else:
+            last = event.images.aggregate(top=Max("order"))["top"]
+            TimelineEventImage.objects.create(event=event, url=url, caption=" ".join(request.POST.get("pie", "").split())[:200],
+                                              order=(last + 1) if last is not None else 0)
+            msg = "Imagen añadida a la crónica."
+    elif action in ("pie", "subir", "bajar", "quitar") and arg.isdigit():
+        image = get_object_or_404(TimelineEventImage, pk=int(arg), event=event)
+        if action == "pie":
+            image.caption = " ".join(request.POST.get(f"pie-{image.pk}", "").split())[:200]
+            image.save(update_fields=["caption"])
+            msg = "Pie de foto guardado."
+        elif action == "quitar":
+            image.delete()
+            msg = "Imagen quitada."
+        else:
+            images = list(event.images.all())
+            i = images.index(image)
+            j = i - 1 if action == "subir" else i + 1
+            if 0 <= j < len(images):
+                images[i], images[j] = images[j], images[i]
+                for n, img in enumerate(images):
+                    if img.order != n:
+                        img.order = n
+                        img.save(update_fields=["order"])
+                msg = "Orden cambiado: la primera es la portada."
+    else:
+        raise Http404("Acción desconocida.")
+    if is_ajax(request):
+        context = {"campaign": campaign, "is_master": True, "wiki": WikiResolver(campaign, request.user, True),
+                   **chronicle_context(request, campaign, event)}
+        return JsonResponse({"msg": msg, "error": error, "target": "#cronica",
+                             "html": render_to_string("partials/event_chronicle.html", context, request=request)})
+    return respond(request, redirect_to=back, msg=msg, error=error)
 
 
 @require_POST
@@ -572,7 +763,8 @@ def scenes_context(request, campaign, is_master, scene=None):
     if scene is None:
         return context
     masters = set(campaign.masters.values_list("pk", flat=True))
-    posts = visible_posts.filter(scene=scene).select_related("author", "as_character", "whisper_to")
+    posts = (visible_posts.filter(scene=scene).select_related("author", "as_character", "whisper_to")
+             .prefetch_related("images"))
     options = post_options(campaign, scene, user, is_master)
     targets = scene.participants.filter(is_npc=False, player__isnull=False)
     # Who the box writes as at first: whoever the reader last wrote as in this scene, else the first they can.
@@ -635,8 +827,12 @@ def post_add(request, campaign, pk):
     options = post_options(campaign, scene, request.user, request.is_master)
     targets = scene.participants.filter(is_npc=False, player__isnull=False)
     form = PostForm(request.POST, options=options, whisper_targets=targets, is_master=request.is_master)
-    if not form.is_valid():
-        return _scene_response(request, campaign, scene, "Escribe un mensaje y elige con quién lo escribes.", error=True)
+    files = [f for f in request.FILES.getlist("imagenes") if f.size][:PostImage.MAX + 1]
+    if not form.is_valid() or not (form.cleaned_data["text"].strip() or files):
+        return _scene_response(request, campaign, scene, "Escribe un mensaje (o adjunta una imagen) y elige con quién lo escribes.",
+                               error=True)
+    if len(files) > PostImage.MAX:
+        return _scene_response(request, campaign, scene, f"Como mucho {PostImage.MAX} imágenes por mensaje.", error=True)
     as_who = form.cleaned_data["as_who"]
     character = None if as_who == "narrador" else get_object_or_404(Character, pk=as_who)
     roll, text = roll_dice(form.cleaned_data["text"])
@@ -645,7 +841,17 @@ def post_add(request, campaign, pk):
     else:
         # A player's whisper goes to the masters: whispered to their own character.
         whisper_to = character if form.cleaned_data.get("whisper") else None
-    Post.objects.create(scene=scene, author=request.user, as_character=character, text=text, roll=roll, whisper_to=whisper_to)
+    # The pictures go to the image store first: one that is not an image, or too big, sends nothing.
+    urls = []
+    for upload in files:
+        try:
+            urls.append(guardar_subida(upload, subido_por=request.user).url)
+        except (ValidationError, EspacioInsuficiente) as problem:
+            text_error = " ".join(problem.messages) if isinstance(problem, ValidationError) else str(problem)
+            return _scene_response(request, campaign, scene, f"{upload.name}: {text_error}", error=True)
+    post = Post.objects.create(scene=scene, author=request.user, as_character=character, text=text, roll=roll,
+                               whisper_to=whisper_to)
+    PostImage.objects.bulk_create(PostImage(post=post, url=url, order=i) for i, url in enumerate(urls))
     return _scene_response(request, campaign, scene, f"Tirada: {roll}" if roll else "")
 
 

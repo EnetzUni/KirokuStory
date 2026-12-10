@@ -1,0 +1,4 @@
+{% extends "diary_base.html" %}
+{% load i18n %}
+{% block title %}{{ event.title }} · {% translate "Crónica" %} · {{ campaign.name }}{% endblock %}
+{% block diary %}{% include "partials/event_chronicle.html" %}{% endblock %}

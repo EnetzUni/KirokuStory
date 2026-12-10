@@ -1,0 +1,6 @@
+{% load i18n mesa %}{# One weapon of the creator's «Equipo inicial», as a card to tick. #}
+<label class="eleccion compacta" data-buscar="{{ w.item.name }}"><input type="checkbox" name="weapons" value="{{ w.item.pk }}"{% if w.checked %} checked{% endif %}>
+    <span class="eleccion-cabeza"><span class="eleccion-icono claro" aria-hidden="true">{% if w.item.image %}<img src="{{ w.item.image }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% else %}{{ w.item.name|initial }}{% endif %}</span>
+        <span class="pila-s" style="gap:0"><strong>{{ w.item.name }}</strong>
+            <span class="pequeno atenuado">{% translate "Golpe" %} {{ w.item.weapon.to_hit }}{% if w.damage %} · {{ w.damage }}{% endif %}</span></span></span>
+</label>

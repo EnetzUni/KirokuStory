@@ -1,0 +1,9 @@
+{% comment %}A switch of the table in the master's «Mesa» menu: one button that turns it on or off (role switch, with its
+state for screen readers).{% endcomment %}{% load i18n %}
+<form method="post" action="{% url url_name nav_campaign.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ here }}">
+    {% if rule %}<input type="hidden" name="regla" value="{{ rule }}">{% endif %}
+    <button type="submit" class="mesa-interruptor" role="switch" aria-checked="{{ on|yesno:'true,false' }}" name="{{ field }}" value="{% if on %}{{ off_value }}{% else %}{{ on_value }}{% endif %}">
+        <span class="mesa-interruptor-fila"><span>{{ label }}</span><span class="palanca{% if on %} on{% endif %}" aria-hidden="true"><i></i></span></span>
+        <small>{{ hint }}</small>
+    </button>
+</form>

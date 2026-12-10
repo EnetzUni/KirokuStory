@@ -1,0 +1,391 @@
+/* Kiroku Story · los creadores y editores: el asistente de la campaña, el creador de personajes y PNJ, el editor de
+   fichas, la preparación de un combate y el editor del Mundo. Same flat style as mesa.css (its colours and controls),
+   with the pieces they share: a guide of steps that says what each one has, choices as cards, numbers with − and +,
+   options as chips, a live preview to one side and a foot that stays at hand with what is not saved yet. */
+
+/* ---------- Options of a field as chips (partials/field.html: radio buttons and boxes) ---------- */
+fieldset.campo{border:0;padding:0;margin:0;min-width:0}
+fieldset.campo>legend{padding:0;margin-bottom:6px}
+.opciones>div{display:flex;flex-wrap:wrap;gap:6px}
+.opciones>div>div{display:contents}
+.campo .opciones label{min-height:40px;padding:0 14px;border-radius:var(--r-ctl);border:1px solid var(--line);background:var(--surface);
+  display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:400;cursor:pointer;position:relative}
+.campo .opciones label:hover{border-color:var(--accent)}
+.campo .opciones label:has(input:checked){background:var(--accent-soft);border-color:var(--accent);color:var(--accent-soft-text);font-weight:700}
+.opciones input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
+.opciones label:has(input:focus-visible){outline:3px solid var(--accent);outline-offset:2px}
+/* Several can be chosen: a box drawn inside each chip, ticked when chosen. */
+.opciones.multiples label::before{content:"";flex:none;width:16px;height:16px;border:1.5px solid var(--muted);border-radius:3px;background:var(--surface)}
+.opciones.multiples label:has(input:checked)::before{background:var(--accent);border-color:var(--accent);
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%23FEFAE0' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+.campo .interruptor{font-weight:700}
+.campo .interruptor span{font-weight:700}
+
+/* ---------- Numbers with − and + (editores.js wraps input[type=number] of a [data-editor] in .num) ---------- */
+.num{display:flex;align-items:stretch;min-height:var(--tap);border:1px solid var(--line);border-radius:var(--r-ctl);background:var(--surface2);
+  overflow:hidden;max-width:100%}
+.num:focus-within{border-color:var(--accent)}
+.campo .num input,.num input{flex:1 1 auto;min-width:2.5em;width:100%;border:0 !important;background:transparent !important;text-align:center;
+  font-weight:700;padding:0 2px !important;min-height:0 !important;-moz-appearance:textfield;appearance:textfield}
+.num input::-webkit-inner-spin-button,.num input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.num input:focus-visible{outline:none}
+.num button{flex:none;width:38px;border:0;background:transparent;color:var(--text);font-size:19px;font-weight:700;line-height:1;padding:0}
+.num button:hover{background:var(--accent-soft)}
+.num button:active{background:var(--accent);color:var(--on-accent)}
+.num button:disabled{opacity:.3}
+
+/* ---------- Title fields as big as the title they will be ---------- */
+.entrada-titulo{width:100%;border:0;border-bottom:2px solid var(--line);background:transparent;font-size:30px;font-weight:700;line-height:1.25;
+  padding:4px 0 6px;border-radius:0;color:var(--text)}
+.entrada-titulo:focus{outline:none;border-bottom-color:var(--accent)}
+.entrada-titulo::placeholder{color:var(--muted);opacity:.7;font-weight:400}
+
+/* ---------- The guide: the steps of a creator, each with what it has (✓ and a count) ---------- */
+.asistente{display:grid;grid-template-columns:minmax(200px,250px) minmax(0,1fr);gap:22px;align-items:start}
+.asistente.con-vista{grid-template-columns:minmax(190px,230px) minmax(0,1fr) minmax(250px,300px)}
+.asistente>*{min-width:0}
+.guia{position:sticky;top:12px;display:flex;flex-direction:column;gap:10px}
+.guia-progreso{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+.guia-progreso b{color:var(--text)}
+.guia ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;counter-reset:paso}
+.guia li>a,.guia li>button,.guia li>span{width:100%;font:inherit;font-size:15px;text-align:left;display:flex;align-items:center;gap:10px;
+  min-height:var(--tap);padding:4px 8px;border-radius:var(--r-card);border:1px solid transparent;background:transparent;color:var(--text);
+  text-decoration:none;cursor:pointer}
+.guia li>a:hover,.guia li>button:hover{background:var(--surface)}
+.guia li>[aria-current="step"]{background:var(--surface);border-color:var(--accent);font-weight:700}
+.guia li>.desactivado{opacity:.5;cursor:not-allowed}
+.guia-marca{flex:none;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;
+  background:var(--neutral-bg);color:var(--neutral-text);border:1px solid var(--line)}
+.guia-marca .icono{width:17px;height:17px}
+.guia .paso-hecho .guia-marca{background:var(--ok-bg);color:var(--ok-text);border-color:var(--ok-text)}
+.guia [aria-current="step"] .guia-marca{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.guia-texto{flex:1 1 auto;min-width:0;line-height:1.2}
+.guia-cuenta{flex:none;font-size:12px;font-weight:700;padding:1px 8px;border-radius:999px;background:var(--neutral-bg);color:var(--neutral-text)}
+.guia .paso-hecho .guia-cuenta{background:var(--ok-bg);color:var(--ok-text)}
+@media (max-width:1000px){
+  .asistente,.asistente.con-vista{grid-template-columns:minmax(0,1fr)}
+  .guia{position:static}
+  /* Across, one line that scrolls sideways: the step being written always in sight (editores.js scrolls to it). */
+  .guia ol{position:relative;flex-direction:row;overflow-x:auto;gap:4px;padding-bottom:4px;scrollbar-width:thin}
+  .guia li{flex:none}
+  .guia li>a,.guia li>button,.guia li>span{width:auto;white-space:nowrap;padding-right:12px;background:var(--surface);border-color:var(--line)}
+}
+
+/* ---------- A step: its head, its body and its foot ---------- */
+.paso-cabeza{display:flex;align-items:flex-start;gap:14px}
+.paso-cabeza .icono-grande{flex:none;width:52px;height:52px;border-radius:var(--r-card);display:flex;align-items:center;justify-content:center;
+  background:var(--accent-soft);color:var(--accent-soft-text)}
+.paso-cabeza .icono-grande .icono{width:28px;height:28px}
+.paso-cabeza h2{font-size:24px}
+.paso-cabeza p{color:var(--muted)}
+.paso-pie{display:flex;flex-direction:row-reverse;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}
+.paso-pie>span{display:flex;flex-direction:row-reverse;flex-wrap:wrap;align-items:center;gap:8px}
+.editor-pie.paso-pie{flex-direction:row-reverse}
+.estado-cambios{font-size:13px;color:var(--muted);display:inline-flex;align-items:center;gap:6px}
+.estado-cambios.sucio::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--copper)}
+.atajo{font-size:11px;font-weight:700;padding:1px 6px;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;color:var(--muted);
+  background:var(--surface2);white-space:nowrap}
+
+/* Two columns inside a step: what is written, and how it will look. */
+.paso-dos{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,300px);gap:22px;align-items:start}
+@media (max-width:760px){.paso-dos{grid-template-columns:minmax(0,1fr)}}
+
+/* ---------- Choices as cards (.eleccion of mesa.css): a tick when chosen, and what it gives, shown when chosen ---------- */
+.eleccion{transition:border-color .12s}
+.eleccion:hover{border-color:var(--accent)}
+.eleccion::after{content:"";position:absolute;top:10px;right:10px;width:22px;height:22px;border-radius:50%;border:1.5px solid var(--line);background:var(--surface)}
+.eleccion:has(input:checked)::after{border-color:var(--accent);background:var(--accent)
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%23FEFAE0' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/14px no-repeat}
+.eleccion strong{padding-right:28px}
+.eleccion-cabeza{display:flex;align-items:center;gap:10px;padding-right:26px}
+.eleccion-cabeza strong{padding-right:0}
+.eleccion-icono{flex:none;width:44px;height:44px;border-radius:var(--r-card);display:flex;align-items:center;justify-content:center;font-size:20px;
+  font-weight:700;color:#FFFFFF;overflow:hidden;background:var(--accent)}
+.eleccion-icono img{width:100%;height:100%;object-fit:cover}
+.eleccion-icono.claro{background:var(--surface2);border:1px solid var(--line);color:var(--text)}
+.eleccion-icono.claro img{object-fit:contain;padding:4px}
+.eleccion-detalle{display:none;margin-top:6px;padding-top:6px;border-top:1px dashed var(--line);font-size:13px}
+.eleccion:has(input:checked) .eleccion-detalle{display:block}
+.eleccion .datos-rango{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.eleccion .datos-rango span{font-size:12px;padding:1px 7px;border-radius:var(--r-ctl);background:var(--surface2);border:1px solid var(--line)}
+.grupo-elecciones{display:flex;flex-direction:column;gap:8px}
+.grupo-elecciones>h3{font-size:15px;color:var(--label);display:flex;align-items:center;gap:8px}
+.grupo-elecciones>h3 .pastilla{font-weight:700}
+.rejilla-elecciones{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr));gap:8px}
+.rejilla-elecciones.anchas{grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr))}
+
+/* ---------- A search over a list of cards (input[data-filtrar-en]) ---------- */
+.buscador-lista{position:relative;max-width:420px}
+.buscador-lista input[type=search]{padding-left:38px!important}
+.buscador-lista::before{content:"";position:absolute;left:12px;top:50%;width:16px;height:16px;margin-top:-8px;opacity:.6;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23283618' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-4-4'/%3E%3C/svg%3E") center/contain no-repeat}
+
+/* ---------- The live preview to one side (a character, a campaign) ---------- */
+.vista-viva{position:sticky;top:12px;display:flex;flex-direction:column;gap:10px}
+.vista-viva .rotulo{display:flex;align-items:center;gap:6px}
+.vista-viva .rotulo::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--ok-text)}
+.carta-viva{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);overflow:hidden;display:flex;flex-direction:column}
+.carta-viva-retrato{position:relative;aspect-ratio:4/3;display:flex;align-items:center;justify-content:center;font-size:64px;font-weight:700;
+  color:#FFFFFF;overflow:hidden}
+.carta-viva-retrato img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.carta-viva-cuerpo{padding:12px 14px 14px;display:flex;flex-direction:column;gap:8px}
+.carta-viva-nombre{font-size:21px;font-weight:700;line-height:1.15}
+.carta-viva-nombre.vacio{color:var(--muted);font-style:italic;font-weight:400}
+.carta-viva-sub{font-size:13px;color:var(--muted)}
+.mini-stats{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
+.mini-stats div{display:flex;flex-direction:column;align-items:center;padding:4px 0;border-radius:var(--r-ctl);background:var(--surface2);border:1px solid var(--line)}
+.mini-stats small{font-size:10px;font-weight:700;letter-spacing:.06em;color:var(--muted)}
+.mini-stats b{font-size:17px;line-height:1.1}
+.mini-stats span{font-size:11px;color:var(--muted)}
+.mini-datos{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+.mini-datos div{display:flex;flex-direction:column;align-items:center;padding:4px 2px;border-radius:var(--r-ctl);background:var(--surface2)}
+.mini-datos small{font-size:11px;color:var(--muted)}
+.mini-datos b{font-size:17px}
+.cambio-vivo{animation:cambio-vivo .6s ease-out}
+@keyframes cambio-vivo{from{background:var(--ochre)}to{background:transparent}}
+@media (max-width:1000px){.vista-viva{position:static}}
+@media (prefers-reduced-motion:reduce){.cambio-vivo{animation:none}.eleccion{transition:none}}
+
+/* ---------- Characteristics: a block each, the number big, − and +, and what it adds ---------- */
+.reparto{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.stat-bloque{border:1px solid var(--line);border-radius:var(--r-card);padding:10px 10px 12px;background:var(--surface2);display:flex;flex-direction:column;
+  align-items:center;gap:6px;text-align:center}
+.stat-bloque label{display:flex;flex-direction:column;align-items:center;gap:0;line-height:1.15}
+.stat-bloque label small{font-size:12px;font-weight:700;letter-spacing:.08em;color:var(--muted)}
+.stat-bloque label span{font-size:14px;font-weight:700}
+.stat-bloque .num{width:100%;background:var(--surface)}
+.stat-bloque .num input{font-size:24px}
+.stat-mod{font-size:14px;font-weight:700;min-width:44px;padding:1px 10px;border-radius:999px;border:1px solid var(--line);background:var(--surface)}
+.stat-mod.alto{background:var(--ok-bg);color:var(--ok-text);border-color:var(--ok-text)}
+.stat-mod.bajo{background:var(--danger-bg);color:var(--danger-text);border-color:var(--danger-text)}
+.stat-coste{font-size:12px;color:var(--muted)}
+/* The points left of the point buy, as a bar. */
+.puntos-barra{display:flex;flex-direction:column;gap:4px}
+.puntos-barra .barra{height:12px;border-radius:6px}
+.puntos-barra .barra>span{transition:width .2s}
+.puntos-barra.pasado .barra>span{background:var(--danger-text)}
+.puntos-barra.pasado b{color:var(--danger-text)}
+/* The standard array: its values, crossed out as they are used. */
+.valores-estandar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.valores-estandar span{min-width:40px;text-align:center;font-weight:700;padding:4px 8px;border-radius:var(--r-ctl);border:1px solid var(--accent);
+  background:var(--accent-soft);color:var(--accent-soft-text)}
+.valores-estandar span.usado{opacity:.45;text-decoration:line-through;border-color:var(--line);background:var(--surface2)}
+.metodo-solo{display:none}
+[data-metodo="estandar"] .solo-estandar,[data-metodo="puntos"] .solo-puntos,[data-metodo="libre"] .solo-libre{display:flex}
+
+/* ---------- Rows to add several at once (the assistant's places, factions, NPCs…) ---------- */
+.filas-nuevas{display:flex;flex-direction:column;gap:10px}
+.fila-nueva{border:1px solid var(--line);border-radius:var(--r-card);background:var(--surface2);padding:12px 14px;display:flex;flex-direction:column;gap:8px;
+  position:relative}
+.fila-nueva:focus-within{border-color:var(--accent);background:var(--surface)}
+.fila-nueva-num{position:absolute;top:-10px;left:12px;font-size:12px;font-weight:700;padding:0 8px;border-radius:999px;background:var(--surface);
+  border:1px solid var(--line);color:var(--muted)}
+.fila-nueva-campos{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1.3fr) auto;gap:8px 12px;align-items:end}
+.fila-nueva-campos.con-tipo{grid-template-columns:minmax(0,2fr) auto minmax(0,1.3fr) auto}
+.fila-nueva-campos .interruptor{white-space:nowrap}
+.fila-nueva .campo label{font-size:13px}
+.fila-nueva>details>summary{cursor:pointer;font-size:14px;color:var(--link);font-weight:700;list-style:none;display:inline-flex;align-items:center;gap:6px;
+  min-height:36px}
+.fila-nueva>details>summary::-webkit-details-marker{display:none}
+.fila-nueva>details>summary::before{content:"›";display:inline-block;transition:transform .15s}
+.fila-nueva>details[open]>summary::before{transform:rotate(90deg)}
+.fila-nueva>details>.pila-s{margin-top:6px}
+.fila-nueva.vacia-oculta{display:none}
+@media (max-width:760px){
+  .fila-nueva-campos,.fila-nueva-campos.con-tipo{grid-template-columns:minmax(0,1fr)}
+}
+
+/* What the campaign already has, as small cards that a search narrows. */
+.ya-tiene{display:flex;flex-direction:column;gap:8px}
+.ya-tiene-lista{list-style:none;margin:0;padding:2px;display:flex;flex-wrap:wrap;gap:6px;max-height:232px;overflow-y:auto}
+.ya-tiene-lista a{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:2px 12px 2px 8px;border-radius:999px;border:1px solid var(--line);
+  background:var(--surface);color:var(--text);text-decoration:none;font-size:14px}
+.ya-tiene-lista a:hover{border-color:var(--accent)}
+.ya-tiene-lista .punto{flex:none}
+.ya-tiene-lista small{color:var(--muted);font-size:12px}
+
+/* ---------- Users at the table, each with a role ---------- */
+.lista-personas{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.persona-mesa{display:flex;align-items:center;gap:12px;padding:6px 8px 6px 6px;border:1px solid var(--line);border-radius:var(--r-card);background:var(--surface)}
+.persona-mesa:has(input:checked){border-color:var(--accent)}
+.persona-mesa .avatar{width:38px;height:38px;font-size:16px}
+.persona-nombre{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;line-height:1.2}
+.persona-nombre small{color:var(--muted);font-size:12px}
+.rol-mesa{display:inline-flex}
+.rol-mesa label{min-height:38px;padding:0 12px;border:1px solid var(--line);background:var(--surface2);font-size:14px;display:inline-flex;align-items:center;
+  gap:6px;cursor:pointer;position:relative}
+.rol-mesa label+label{margin-left:-1px}
+.rol-mesa label:first-child{border-radius:var(--r-ctl) 0 0 var(--r-ctl)}
+.rol-mesa label:last-child{border-radius:0 var(--r-ctl) var(--r-ctl) 0}
+.rol-mesa input{position:absolute;opacity:0;width:1px;height:1px}
+.rol-mesa label:has(input:checked){background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:700;z-index:1}
+.rol-mesa label.rol-maestro:has(input:checked){background:var(--copper);border-color:var(--copper)}
+.rol-mesa label:has(input:focus-visible){outline:3px solid var(--accent);outline-offset:2px;z-index:2}
+
+/* ---------- Ruleset cards ---------- */
+.reglamentos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:10px}
+.reglamentos .eleccion ul{margin:4px 0 0;padding-left:18px;font-size:14px;color:var(--text2);display:flex;flex-direction:column;gap:2px}
+
+/* ---------- The campaign's card as it will look ---------- */
+.portada-viva{aspect-ratio:16/9;display:flex;align-items:flex-end;padding:12px 14px;color:#FFFFFF;position:relative;overflow:hidden;
+  background:linear-gradient(135deg,#283618,#606C38)}
+.portada-viva img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.portada-viva b{position:relative;font-size:22px;line-height:1.1;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.portada-viva::after{content:"";position:absolute;inset:40% 0 0;background:linear-gradient(transparent,rgba(0,0,0,.55))}
+.portada-viva b{z-index:1}
+
+/* ---------- The summary of the assistant: a tile for each part ---------- */
+.resumen-partes{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr));gap:10px}
+.parte{display:flex;flex-direction:column;gap:6px;padding:14px;border:1px solid var(--line);border-radius:var(--r-card);background:var(--surface2);
+  text-decoration:none;color:var(--text);font:inherit;text-align:left;cursor:pointer}
+.parte:hover{border-color:var(--accent);background:var(--surface)}
+.parte-cabeza{display:flex;align-items:center;gap:8px;font-weight:700}
+.parte-cabeza .icono{color:var(--label)}
+.parte b.grande{font-size:28px;line-height:1}
+.parte.vacia b.grande{color:var(--muted)}
+.parte .pequeno{color:var(--muted)}
+.parte.lista{border-color:var(--ok-text)}
+
+/* ---------- The sheet's editor: beside its parts, a card that follows the changes and the index of the parts ---------- */
+.editor-ficha{display:grid;grid-template-columns:minmax(210px,250px) minmax(0,1fr);gap:22px;align-items:start}
+.lateral-ficha{position:sticky;top:12px;display:flex;flex-direction:column;gap:12px;max-height:calc(100vh - 24px);overflow-y:auto}
+.indice-ficha{display:flex;flex-direction:column;gap:2px}
+.indice-ficha a{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 10px;border-radius:var(--r-ctl);color:var(--text);text-decoration:none;font-size:15px}
+.indice-ficha a:hover{background:var(--surface)}
+.indice-ficha a[aria-current]{background:var(--surface);font-weight:700;box-shadow:inset 3px 0 0 var(--accent)}
+.indice-ficha a.con-error::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--danger-text);margin-left:auto;flex:none}
+.indice-ficha a .icono{color:var(--label)}
+.cabeza-ficha{align-items:center;text-align:center;gap:8px;padding:16px}
+.cabeza-ficha .avatar{width:96px;height:96px;font-size:38px;position:relative}
+.cabeza-ficha .avatar img{position:absolute;inset:0}
+.cabeza-ficha-texto{width:100%;min-width:0;display:flex;flex-direction:column;align-items:center;gap:6px}
+.cabeza-ficha-texto h1{font-size:24px;line-height:1.1;overflow-wrap:anywhere}
+.cabeza-ficha-barras{width:100%;display:grid;grid-template-columns:minmax(0,1fr);gap:6px;text-align:left}
+.marcas-ficha{justify-content:center}
+@media (max-width:900px){
+  .editor-ficha{grid-template-columns:minmax(0,1fr)}
+  .lateral-ficha{display:contents}
+  .cabeza-ficha{flex-direction:row;flex-wrap:wrap;text-align:left}
+  .cabeza-ficha .avatar{width:72px;height:72px;font-size:30px}
+  .cabeza-ficha-texto{flex:1 1 200px;width:auto;align-items:flex-start}
+  .marcas-ficha{justify-content:flex-start}
+  .indice-ficha{position:sticky;top:0;z-index:15;flex-direction:row;overflow-x:auto;background:var(--bg);padding:6px 0;gap:4px}
+  .indice-ficha a{flex:none;white-space:nowrap;border:1px solid var(--line);background:var(--surface)}
+}
+.parte-ficha{scroll-margin-top:70px}
+.parte-ficha>legend{display:flex;align-items:center;gap:8px}
+.desplegable-extra{border:1px dashed var(--line);border-radius:var(--r-card);padding:0 14px}
+.desplegable-extra>summary{min-height:var(--tap);display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--link);font-weight:700;list-style:none}
+.desplegable-extra>summary::-webkit-details-marker{display:none}
+.desplegable-extra>summary .icono{transition:transform .15s}
+.desplegable-extra[open]>summary .icono{transform:rotate(45deg)}
+.desplegable-extra[open]{padding-bottom:14px;background:var(--surface)}
+.campos-stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+
+/* ---------- Preparing a fight: the bestiary as cards ---------- */
+.bestiario{display:flex;flex-direction:column;gap:12px}
+.bestiario-barra{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.bestiario-grupo{display:flex;flex-direction:column;gap:8px}
+.bestiario-grupo>h3{font-size:14px;color:var(--label);display:flex;align-items:center;gap:8px;text-transform:uppercase;letter-spacing:.05em}
+.bestiario-rejilla{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.bestia{border:1px solid var(--line);border-radius:var(--r-card);background:var(--surface);overflow:hidden;display:flex;flex-direction:column;margin:0}
+.bestia:hover{border-color:var(--accent)}
+.bestia-retrato{position:relative;aspect-ratio:1/1;display:flex;align-items:center;justify-content:center;font-size:40px;font-weight:700;color:#FFFFFF;
+  overflow:hidden}
+.bestia-retrato img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.bestia-retrato .pastilla{position:absolute;top:6px;left:6px;font-size:11px}
+.bestia-cuerpo{padding:8px 10px 10px;display:flex;flex-direction:column;gap:4px;flex:1 1 auto}
+.bestia-nombre{font-weight:700;font-size:14px;line-height:1.2}
+.bestia-dato{font-size:12px;color:var(--muted)}
+.bestia-anadir{display:flex;gap:4px;margin-top:auto;padding-top:4px}
+.bestia-anadir .num{flex:1 1 60px;min-height:36px}
+.bestia-anadir .num button{width:28px;font-size:16px}
+.bestia-anadir .num input{font-size:15px}
+.bestia-anadir .btn{min-height:36px;padding:0 10px;flex:1 1 auto}
+.bestia.recien{animation:cambio-vivo .8s ease-out}
+.bestiario.caja-scroll{--alto-caja:min(68vh,640px);padding:2px 4px 6px 0}
+.bestiario-grupo>h3{position:sticky;top:0;z-index:2;background:var(--fondo-caja,var(--surface));padding:6px 0;margin:0}
+.bestia.en-combate{opacity:.6}
+.bestia.en-combate:hover{border-color:var(--line)}
+.bestia-nombre{overflow-wrap:anywhere}
+.bestiario-barra .opciones{flex:1 1 auto}
+.combate-vacio{display:flex;flex-direction:column;align-items:center;text-align:center;gap:12px;padding:34px 20px}
+.combate-vacio .icono{width:54px;height:54px;color:var(--label)}
+.combate-vacio h2{font-size:24px}
+
+/* ---------- The world's editor: a start for each kind of page ---------- */
+.plantillas-pagina{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.plantillas-pagina .btn{min-height:36px}
+.contador-palabras{font-size:12px;color:var(--muted);text-align:right}
+.borrador-aviso{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px;border-radius:var(--r-card);background:var(--info-bg);color:var(--info-text)}
+
+/* Long lists of choices (the weapons of a campaign with many NPCs): a box that scrolls, a compact card each. */
+.caja-elecciones{max-height:430px;overflow-y:auto;padding:2px 4px 2px 2px;scrollbar-width:thin}
+.eleccion.compacta{min-height:0;padding:8px 10px}
+.eleccion.compacta::after{top:8px;right:8px;width:20px;height:20px}
+.eleccion.compacta .eleccion-icono{width:36px;height:36px}
+.eleccion.compacta strong{font-size:15px}
+.desplegable-extra .caja-elecciones{margin-bottom:4px}
+
+/* ---------- The sheet's editor: its header, its parts ---------- */
+.marcas-ficha:not(:has(.pastilla:not([hidden]))){display:none}
+.cabeza-ficha-barras .medidor{font-size:13px}
+.cabeza-ficha-barras .medidor>span:first-child{min-width:30px}
+.parte-ficha .paso-cabeza h2{font-size:21px}
+.parte-ficha .paso-cabeza .icono-grande{width:44px;height:44px}
+.parte-ficha .paso-cabeza .icono-grande .icono{width:24px;height:24px}
+.subparte{display:flex;flex-direction:column;gap:6px;padding-top:12px;border-top:1px solid var(--line)}
+.subparte>h3{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:32px}
+.subparte>h3 .btn{font-weight:400}
+.rejilla-campos.dos-campos{grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr))}
+/* A yes/no with its help, as a small card. */
+.interruptores-ficha{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr));gap:10px}
+.interruptores-ficha>.campo{border:1px solid var(--line);border-radius:var(--r-card);padding:10px 12px;background:var(--surface2);margin:0}
+.interruptores-ficha>.campo:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
+/* A lineage field when the race chosen has none. */
+[data-segun-caja].sin-opciones select{opacity:.55}
+.armadura-puesta{border:1px solid var(--line);border-radius:var(--r-card);padding:12px 14px;background:var(--surface2)}
+/* Without a keyboard (a phone, a tablet) the shortcut says nothing. */
+@media (hover:none) and (pointer:coarse){.atajo{display:none}}
+@media (max-width:600px){.bestia-retrato{aspect-ratio:4/3;font-size:32px}}
+
+/* ---------- La silueta a mano (silhouette_editor.html, silueta.js) ----------
+   Like the background removers' «restore / erase» brushes: the whole portrait on a dark checkerboard, the figure over
+   it in violet with a bright edge; the tools and the card as the players will see it, beside it; saving, at the foot. */
+.silueta-cabeza{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:10px 20px}
+.silueta-cabeza p{margin:0;max-width:70ch}
+.silueta-zona{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}
+.silueta-zona>.editor-pie{grid-column:1/-1}
+.silueta-lienzo{position:relative;display:flex;min-height:320px;max-height:80vh;overflow:auto;padding:12px;overscroll-behavior:contain;
+  border:1px solid var(--line);border-radius:var(--r-card);background:#1D1922 repeating-conic-gradient(#28232E 0 25%,#1F1B25 0 50%) 0 0/24px 24px}
+.silueta-escenario{position:relative;flex:none;margin:auto;touch-action:none;user-select:none;-webkit-user-select:none;cursor:none;
+  box-shadow:0 6px 24px rgba(0,0,0,.45)}
+.silueta-escenario.lazo{cursor:crosshair}
+.silueta-foto,.silueta-capa{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
+.silueta-cursor{position:absolute;left:0;top:0;z-index:2;border-radius:50%;pointer-events:none;transform:translate(-50%,-50%);
+  border:1.5px solid #FFFFFF;box-shadow:0 0 0 1.5px rgba(0,0,0,.55),inset 0 0 0 1px rgba(0,0,0,.35)}
+.silueta-cursor.quitar{border-style:dashed;border-color:#FFD9BF}
+.silueta-aviso{position:absolute;left:12px;right:12px;bottom:12px;z-index:3;margin:0;padding:8px 12px;border-radius:var(--r-ctl);
+  background:rgba(22,17,27,.86);color:#F3EAF6;font-size:14px;pointer-events:none}
+.silueta-aviso:empty{display:none}
+.silueta-panel{display:flex;flex-direction:column;gap:12px;position:sticky;top:12px}
+.silueta-panel .tarjeta{gap:10px}
+.silueta-dos{display:flex}
+.silueta-dos .chip{flex:1;justify-content:center;gap:6px}
+.silueta-modo[data-modo="anadir"][aria-pressed="true"]{background:#ECDDF6;border-color:#7A4FA0;color:#3E2352}
+.silueta-modo[data-modo="quitar"][aria-pressed="true"]{background:#F4E3D4;border-color:#A0603A;color:#5A2F14}
+.silueta-grosor{display:grid;grid-template-columns:auto minmax(0,1fr) 3ch;align-items:center;gap:8px}
+.silueta-grosor input{width:100%;accent-color:#7A4FA0}
+.silueta-grosor.apagado{opacity:.45}
+.silueta-teclas{margin:0}
+.silueta-carta{position:relative;width:min(180px,100%);aspect-ratio:3/4;margin:0 auto;overflow:hidden;border-radius:10px;background:#140F18;
+  container-type:inline-size;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+.silueta-carta canvas{position:absolute;inset:0;width:100%;height:100%;display:block;object-fit:cover;object-position:center 20%}
+.silueta-carta::before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;
+  background:radial-gradient(ellipse at 50% 38%,rgba(10,8,20,0) 40%,rgba(10,8,20,.6) 100%)}
+.silueta-carta .silueta-signo{font-size:46cqw;top:44%}
+@media (max-width:900px){
+  .silueta-zona{grid-template-columns:minmax(0,1fr)}
+  .silueta-panel{position:static}
+  .silueta-lienzo{max-height:64vh}
+}

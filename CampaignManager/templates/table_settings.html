@@ -1,0 +1,181 @@
+{% extends "base.html" %}
+{% load i18n l10n almacen mesa %}
+{% block title %}{% translate "Ajustes de la mesa" %} · {{ campaign.name }}{% endblock %}
+{% block content %}
+<section class="pila mesa-ajustes" aria-labelledby="h-mesa">
+    <div class="cabeza-seccion">
+        <div class="pila-s">
+            <h1 id="h-mesa"><span aria-hidden="true">🎲</span> {% translate "Ajustes de la mesa" %}</h1>
+            <p class="ayuda">{% translate "Lo que rodea a la historia de esta campaña: el fondo de sus páginas, el clima en la mesa, las reglas opcionales y los contadores. Solo para esta campaña; los jugadores ven el resultado, no estos ajustes." %}</p>
+        </div>
+        <a class="btn" href="{% url 'counters' campaign.pk %}">🧮 {% translate "Contadores" %}</a>
+    </div>
+    <nav class="fila-s" aria-label="{% translate 'Apartados' %}">
+        <a class="chip" href="#fondo">🖼️ {% translate "Fondo" %}</a>
+        <a class="chip" href="#clima">🌦️ {% translate "Clima" %}</a>
+        <a class="chip" href="#reglas">⚖️ {% translate "Peso y hambre" %}</a>
+        <a class="chip" href="#contadores">🧮 {% translate "Contadores" %}</a>
+    </nav>
+
+    {# ---- Fondo ---- #}
+    <section id="fondo" class="tarjeta pila" aria-labelledby="h-fondo">
+        <div class="cabeza-seccion">
+            <div class="pila-s">
+                <h2 id="h-fondo">🖼️ {% translate "Fondo de la campaña" %}</h2>
+                <p class="ayuda">{% translate "Una imagen difuminada detrás de todas las páginas de la campaña, para ambientar el lugar donde está el grupo. Se ve en los márgenes y entre las tarjetas: el texto no pierde contraste. Cámbialo cuando cambiéis de escenario." %}</p>
+            </div>
+            <div class="fondo-actual{% if not backdrop_url %} vacio{% endif %}">
+                {% if backdrop_url %}<span class="fondo-muestra" style="background-image:url('{{ backdrop_url }}')" aria-hidden="true"></span>{% endif %}
+                <span><span class="pequeno atenuado">{% translate "Ahora" %}</span><br><b>{% if backdrop_url %}{% translate backdrop_name %}{% else %}{% translate "Sin fondo" %}{% endif %}</b></span>
+            </div>
+        </div>
+
+        <div class="fila-s">
+            <span class="etiqueta">{% translate "Intensidad" %}</span>
+            <form method="post" action="{% url 'table_backdrop' campaign.pk %}" class="chips-unidos" role="group" aria-label="{% translate 'Intensidad del fondo' %}">{% csrf_token %}<input type="hidden" name="accion" value="fuerza">
+                {% for n, label in strengths %}<button type="submit" class="chip" name="fuerza" value="{{ n }}" aria-pressed="{% if campaign.backdrop_strength == n %}true{% else %}false{% endif %}">{% translate label %}</button>{% endfor %}
+            </form>
+            {% if backdrop_url %}
+            <form method="post" action="{% url 'table_backdrop' campaign.pk %}">{% csrf_token %}
+                <button type="submit" class="btn btn-pequeno btn-texto" name="accion" value="ninguno">✕ {% translate "Quitar el fondo" %}</button>
+            </form>
+            {% endif %}
+        </div>
+
+        <form method="post" action="{% url 'table_backdrop' campaign.pk %}" class="pila">{% csrf_token %}
+            {% for label, items in backdrop_groups %}
+            <fieldset class="fondos-grupo">
+                <legend class="etiqueta">{% translate label %}</legend>
+                <div class="fondos-rejilla">
+                    {% for b in items %}
+                    <button type="submit" class="fondo-opcion" name="accion" value="preset:{{ b.key }}" aria-pressed="{% if not campaign.backdrop_image and campaign.backdrop == b.key %}true{% else %}false{% endif %}">
+                        <span class="fondo-muestra" style="background-image:url('{{ b.url }}')" aria-hidden="true"></span>
+                        <span class="fondo-nombre">{% translate b.name %}</span>
+                    </button>
+                    {% endfor %}
+                </div>
+            </fieldset>
+            {% endfor %}
+        </form>
+
+        <form method="post" action="{% url 'table_backdrop' campaign.pk %}" class="fila-s fondo-propio">{% csrf_token %}<input type="hidden" name="accion" value="imagen">
+            <span class="etiqueta">{% translate "O una imagen tuya" %}</span>
+            {% translate "Subir una imagen de fondo" as upload_label %}
+            {% selector_imagen "imagen" "" id="fondo-imagen" vista=False quitar=False autoenviar=True etiqueta=upload_label %}
+            <button type="submit" class="btn btn-pequeno sin-js">{% translate "Usar de fondo" %}</button>
+            <span class="ayuda">{% translate "Un paisaje o un mapa: se verá difuminado. Gana a los de arriba hasta que elijas uno." %}</span>
+        </form>
+    </section>
+
+    {# ---- Clima ---- #}
+    <section id="clima" class="tarjeta pila" aria-labelledby="h-clima">
+        <div class="cabeza-seccion">
+            <div class="pila-s">
+                <h2 id="h-clima">🌦️ {% translate "Clima en la mesa" %}</h2>
+                <p class="ayuda">{% translate "Encendido, sale arriba en cada página de la campaña, con lo que hace en el juego (visión, terreno, armas a distancia, Cansancio…), y se dibuja en movimiento detrás del contenido (con escarcha en los bordes si hiela y algún relámpago en la tormenta). Cada uno puede verlo quieto o en movimiento desde el clima de la franja de arriba. Es una ayuda para recordarlo: el máster decide cuándo se aplica." %}</p>
+            </div>
+            <form method="post" action="{% url 'table_weather' campaign.pk %}">{% csrf_token %}
+                <button type="submit" class="mesa-interruptor grande" role="switch" aria-checked="{{ campaign.weather_aid|yesno:'true,false' }}" name="accion" value="{% if campaign.weather_aid %}apagar{% else %}encender{% endif %}">
+                    <span class="mesa-interruptor-fila"><span>{% translate "Recordatorio del clima" %}</span><span class="palanca{% if campaign.weather_aid %} on{% endif %}" aria-hidden="true"><i></i></span></span>
+                </button>
+            </form>
+        </div>
+        <form method="post" action="{% url 'table_weather' campaign.pk %}" class="pila">{% csrf_token %}
+            <input type="hidden" name="accion" value="cambiar"><input type="hidden" name="completo" value="1">
+            <fieldset class="climas">
+                <legend class="sr-only">{% translate "Clima" %}</legend>
+                {% for w in weathers %}
+                <label class="clima-opcion tono-{{ w.key }}">
+                    <input type="radio" name="clima" value="{{ w.key }}"{% if current_weather.key == w.key %} checked{% endif %}>
+                    <span class="clima-muestra {% if w.fx %}clima-{{ w.fx }}{% else %}sin-clima{% endif %}" aria-hidden="true"><i class="clima-tinte"></i><i class="clima-gif"></i><i class="clima-escarcha"></i></span>
+                    <span class="clima-opcion-icono" aria-hidden="true">{{ w.icon }}</span>
+                    <span class="clima-opcion-nombre">{% translate w.name %}</span>
+                </label>
+                {% endfor %}
+            </fieldset>
+            <div class="rejilla" style="grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr))">
+                <div class="pila-s">
+                    <div class="campo"><label for="clima-nota">{% translate "Nota para la mesa (opcional)" %}</label>
+                        <input id="clima-nota" class="entrada" type="text" name="nota" maxlength="300" value="{{ campaign.weather_note }}" placeholder="{% translate 'Desde ayer; amaina al anochecer…' %}"></div>
+                    <label class="casilla"><input type="checkbox" name="dibujar" value="1"{% if campaign.weather_fx %} checked{% endif %}> {% translate "Dibujarlo en las páginas (lluvia, nieve, niebla, escarcha…)" %}</label>
+                    <span class="ayuda">{% translate "Sin destellos; con «reducir movimiento» del sistema, quieto." %}</span>
+                    <div><button type="submit" class="btn btn-principal">{% translate "Poner este clima" %}</button></div>
+                </div>
+                <div class="clima-efectos-ahora">
+                    <h3 class="rotulo">{{ current_weather.icon }} {% translate current_weather.name %} · {% translate "en el juego" %}</h3>
+                    <ul>{% for effect in current_weather.effects %}<li>{% translate effect %}</li>{% endfor %}</ul>
+                </div>
+            </div>
+        </form>
+    </section>
+
+    {# ---- Reglas opcionales ---- #}
+    <section id="reglas" class="pila" aria-labelledby="h-reglas">
+        <h2 id="h-reglas">⚖️ {% translate "Reglas opcionales" %}</h2>
+        <div class="rejilla" style="grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr))">
+            <div class="tarjeta pila-s regla-opcional{% if campaign.track_weight %} activa{% endif %}">
+                <div class="cabeza-seccion">
+                    <h3>⚖️ {% translate "Peso e inventario" %}</h3>
+                    <form method="post" action="{% url 'table_rules' campaign.pk %}">{% csrf_token %}<input type="hidden" name="regla" value="peso">
+                        <button type="submit" class="mesa-interruptor" role="switch" aria-checked="{{ campaign.track_weight|yesno:'true,false' }}" name="valor" value="{% if campaign.track_weight %}0{% else %}1{% endif %}" aria-label="{% translate 'Peso e inventario' %}">
+                            <span class="palanca{% if campaign.track_weight %} on{% endif %}" aria-hidden="true"><i></i></span></button>
+                    </form>
+                </div>
+                <p class="pequeno">{% translate "El inventario suma lo que lleva cada uno, en kilos. Hasta Fuerza × 2,5 kg, nada; hasta × 5, «Cargado» (−3 m); hasta × 7,5, «Muy cargado» (−6 m y desventaja en pruebas, ataques y salvaciones de FUE, DES y CON); más, no puede moverse. Cada pieza del catálogo tiene su peso (se cambia al editarla)." %}</p>
+                {% if load_rows %}
+                <ul class="mesa-lista">
+                    {% for r in load_rows %}
+                    <li><a href="{% url 'sheet' campaign.pk r.character.pk %}?tab=inv">{{ r.character.name }}</a>
+                        {% localize off %}<span class="carga-barra mini nivel-{{ r.level }}" aria-hidden="true"><span style="width:{{ r.pct }}%"></span>{% for m in r.marks %}<i style="left:{{ m }}%"></i>{% endfor %}</span>{% endlocalize %}
+                        <span class="pequeno"><b>{{ r.kg|kg }}/{{ r.capacity|kg }} kg</b> · {% translate r.name %}</span></li>
+                    {% endfor %}
+                </ul>
+                {% endif %}
+            </div>
+            <div class="tarjeta pila-s regla-opcional{% if campaign.track_hunger %} activa{% endif %}">
+                <div class="cabeza-seccion">
+                    <h3>🍖 {% translate "Hambre" %}</h3>
+                    <form method="post" action="{% url 'table_rules' campaign.pk %}">{% csrf_token %}<input type="hidden" name="regla" value="hambre">
+                        <button type="submit" class="mesa-interruptor" role="switch" aria-checked="{{ campaign.track_hunger|yesno:'true,false' }}" name="valor" value="{% if campaign.track_hunger %}0{% else %}1{% endif %}" aria-label="{% translate 'Hambre' %}">
+                            <span class="palanca{% if campaign.track_hunger %} on{% endif %}" aria-hidden="true"><i></i></span></button>
+                    </form>
+                </div>
+                <p class="pequeno">{% blocktranslate with n=hunger_days %}Cada ficha del grupo cuenta los días seguidos sin comer (SRD, «Malnutrición»). Al final del día {{ n }}.º sin comer, un nivel de Cansancio, y otro por cada día más. En su ficha: «Comer una ración» (gasta una del inventario) o «Ha comido otra cosa». Al acabar el día, «Pasa un día».{% endblocktranslate %}</p>
+                {% if campaign.track_hunger %}
+                <ul class="mesa-lista">
+                    {% for r in hunger_rows %}
+                    <li class="{{ r.state }}"><a href="{% url 'sheet' campaign.pk r.character.pk %}">{{ r.character.name }}</a>
+                        <span class="pequeno">{% if r.ate %}✓ {% translate "ha comido hoy" %}{% else %}{% blocktranslate count n=r.days %}{{ n }} día sin comer{% plural %}{{ n }} días sin comer{% endblocktranslate %}{% endif %} · {% blocktranslate count n=r.rations %}{{ n }} ración{% plural %}{{ n }} raciones{% endblocktranslate %}</span></li>
+                    {% empty %}<li class="atenuado">{% translate "El grupo está vacío." %}</li>
+                    {% endfor %}
+                </ul>
+                <form method="post" action="{% url 'table_hunger_day' campaign.pk %}">{% csrf_token %}
+                    <button type="submit" class="btn" data-confirmar="{% translate '¿Pasa un día para todo el grupo? Quien no haya comido suma un día sin comer.' %}">🌙 {% translate "Pasa un día" %}</button>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+    </section>
+
+    {# ---- Contadores ---- #}
+    <section id="contadores" class="tarjeta pila" aria-labelledby="h-contadores-mesa">
+        <div class="cabeza-seccion">
+            <div class="pila-s">
+                <h2 id="h-contadores-mesa">🧮 {% translate "Contadores" %}</h2>
+                <p class="ayuda">{% translate "Contadores propios de esta campaña en todas sus fichas (aunque vengan de otra campaña, con sus estadísticas): Cordura, Estrés, Oxígeno para un evento, un reloj de amenaza para todo el grupo… Número, puntos, barra, deslizador, círculo, reloj o escala con nombres." %}</p>
+            </div>
+            <a class="btn btn-principal" href="{% url 'counters' campaign.pk %}">{% if own_counters %}{% translate "Gestionar contadores" %}{% else %}+ {% translate "Crear un contador" %}{% endif %}</a>
+        </div>
+        {% if own_counters %}
+        <div class="cnt-rejilla">
+            {% for c in own_counters %}
+            <a class="cnt-resumen{% if not c.counter.active %} apagado{% endif %}" href="{% url 'counters' campaign.pk %}#contador-{{ c.counter.pk }}">
+                {% include "partials/counter_widget.html" with w=c.preview compact=True editable=False %}
+                <span class="pequeno atenuado">{{ c.counter.get_scope_display }}{% if not c.counter.active %} · {% translate "apagado" %}{% endif %}</span>
+            </a>
+            {% endfor %}
+        </div>
+        {% endif %}
+    </section>
+</section>
+{% endblock %}

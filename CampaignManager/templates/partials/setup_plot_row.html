@@ -1,0 +1,24 @@
+{% load i18n %}{% comment %}
+One new plot of the assistant's «Tramas»: its title, the adventure it is inside (none: it is an adventure) and its state;
+what it is about; its objectives, one per line, and the hidden ones; and, folded, the secret and whether it is hidden.
+{% endcomment %}
+<div class="fila-nueva">
+    <span class="fila-nueva-num" aria-hidden="true">{{ num }}</span>
+    <div class="fila-nueva-campos">
+        <div class="campo"><label for="{{ entry.title.id_for_label }}">{{ entry.title.label }}</label>{{ entry.title }}{{ entry.title.errors }}</div>
+        <div class="campo"><label for="{{ entry.parent.id_for_label }}">{{ entry.parent.label }}</label>{{ entry.parent }}{{ entry.parent.errors }}</div>
+        <div class="campo"><label for="{{ entry.status.id_for_label }}">{{ entry.status.label }}</label>{{ entry.status }}{{ entry.status.errors }}</div>
+    </div>
+    {% include "partials/field.html" with field=entry.description %}
+    <div class="rejilla-campos" style="grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr))">
+        {% include "partials/field.html" with field=entry.objectives %}
+        {% include "partials/field.html" with field=entry.hidden_objectives %}
+    </div>
+    <details{% if entry.secret.value or entry.hidden.value or entry.secret.errors %} open{% endif %}>
+        <summary>{% translate "El secreto, y si la ven los jugadores" %}</summary>
+        <div class="pila-s">
+            <div class="secreto">{% include "partials/field.html" with field=entry.secret %}</div>
+            {% include "partials/field.html" with field=entry.hidden %}
+        </div>
+    </details>
+</div>

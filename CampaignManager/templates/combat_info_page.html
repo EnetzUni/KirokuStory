@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{{ name }} · {% translate "Turnos" %} · {{ campaign.name }}{% endblock %}
+{% block content %}
+{# «Más información» of a fight card without JavaScript: the same box, on a page of its own. #}
+<section class="pila tarjeta info-combate-pagina" aria-labelledby="info-combate-titulo">
+    <a class="btn btn-pequeno" style="align-self:flex-start" href="{% url 'turns' campaign.pk %}">← {% translate "Volver a los turnos" %}</a>
+    {% include "partials/combat_info.html" %}
+</section>
+{% endblock %}

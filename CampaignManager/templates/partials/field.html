@@ -1,6 +1,14 @@
-{% comment %}One form field with its label, help and errors.{% endcomment %}
+{% comment %}One form field with its label, help and errors. A yes/no field is a switch; a choice among a few (radio
+buttons, boxes) is a row of chips under a legend; numbers get − and + in the editors (editores.js).{% endcomment %}
 {% if field.is_hidden %}{{ field }}{% elif field.widget_type == "checkbox" %}
-<div class="campo"><label class="casilla">{{ field }} {{ field.label }}</label>{% if field.help_text %}<span class="ayuda">{{ field.help_text }}</span>{% endif %}{{ field.errors }}</div>
+<div class="campo"><label class="interruptor">{{ field }}<span>{{ field.label }}</span></label>{% if field.help_text %}<span class="ayuda">{{ field.help_text }}</span>{% endif %}{{ field.errors }}</div>
+{% elif field.widget_type == "radioselect" or field.widget_type == "checkboxselectmultiple" %}
+<fieldset class="campo campo-opciones">
+    <legend class="etiqueta">{{ field.label }}</legend>
+    <div class="opciones{% if field.widget_type == 'checkboxselectmultiple' %} multiples{% endif %}">{{ field }}</div>
+    {% if field.help_text %}<span class="ayuda">{{ field.help_text }}</span>{% endif %}
+    {{ field.errors }}
+</fieldset>
 {% else %}
 <div class="campo">
     <label for="{{ field.id_for_label }}">{{ field.label }}</label>

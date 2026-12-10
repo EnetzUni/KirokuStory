@@ -1,0 +1,25 @@
+{% load i18n %}{% comment %}
+One new page of a list tab of the campaign's assistant (a place, a faction, an NPC, an object or a story): its name,
+what kind it is when the tab has two, where it is and whether the players see it on one line; a sentence under them;
+and, folded, what the group knows and the master's secret. `num` is its number («__num__» in the row's template).
+{% endcomment %}
+<div class="fila-nueva">
+    <span class="fila-nueva-num" aria-hidden="true">{{ num }}</span>
+    {{ entry.category.errors }}{% if entry.category.is_hidden %}{{ entry.category }}{% endif %}
+    <div class="fila-nueva-campos{% if not entry.category.is_hidden %} con-tipo{% endif %}">
+        <div class="campo"><label for="{{ entry.title.id_for_label }}">{{ entry.title.label }}</label>{{ entry.title }}{{ entry.title.errors }}</div>
+        {% if not entry.category.is_hidden %}
+        <fieldset class="campo"><legend class="etiqueta pequeno">{{ entry.category.label }}</legend><div class="opciones">{{ entry.category }}</div></fieldset>
+        {% endif %}
+        <div class="campo"><label for="{{ entry.parent.id_for_label }}">{{ entry.parent.label }}</label>{{ entry.parent }}{{ entry.parent.errors }}</div>
+        <label class="interruptor" title="{{ entry.revealed.help_text }}">{{ entry.revealed }}<span>{% translate "La ven" %}</span></label>
+    </div>
+    <div class="campo"><label for="{{ entry.summary.id_for_label }}">{{ entry.summary.label }} <span class="atenuado pequeno">· {% translate "una frase" %}</span></label>{{ entry.summary }}{{ entry.summary.errors }}</div>
+    <details{% if entry.body.value or entry.secret.value or entry.body.errors or entry.secret.errors %} open{% endif %}>
+        <summary>{% translate "Escribir más: lo que sabe el grupo y el secreto" %}</summary>
+        <div class="pila-s">
+            {% include "partials/field.html" with field=entry.body %}
+            <div class="secreto">{% include "partials/field.html" with field=entry.secret %}</div>
+        </div>
+    </details>
+</div>

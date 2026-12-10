@@ -2,240 +2,361 @@
 {% load i18n mesa almacen %}
 {% block title %}{% if npc %}{% translate "Crear PNJ" %}{% else %}{% translate "Crear personaje" %}{% endif %} · {{ campaign.name }}{% endblock %}
 {% block content %}
+{% comment %}
+The character creator, for a player's character or a master's NPC: the guide of steps on the left (a tick on the ones
+done), the step in the middle and the character as it will be on the right, following what is chosen (editores.js).
+Races, classes and equipment are cards; the characteristics, blocks with − and +. A master's NPC sees first the kinds
+and tiers of the campaign's own NPCs, each with its usual numbers, and can start from its typical NPC.
+{% endcomment %}
 <section class="pila" aria-labelledby="h-creador">
     <nav class="migas" aria-label="{% translate 'Ruta' %}"><a href="{% url 'characters' campaign.pk %}">{% translate "Personajes" %}</a> <span aria-hidden="true">›</span> <span>{% if npc %}{% translate "Crear PNJ" %}{% else %}{% translate "Crear personaje" %}{% endif %}</span></nav>
-    <h1 id="h-creador">{% if npc %}{% translate "Crear PNJ" %}{% else %}{% translate "Crear personaje" %}{% endif %}</h1>
-    {% if npc %}<p class="ayuda">{% translate "Los mismos pasos que un personaje, sin jugador. El PNJ queda en la campaña como plantilla: luego puedes copiarlo a la campaña o a los turnos tantas veces como quieras." %}</p>{% endif %}
+    <div class="cabeza-seccion">
+        <div class="pila-s" style="gap:4px">
+            <h1 id="h-creador">{% if npc %}{% translate "Crear PNJ" %}{% else %}{% translate "Crear personaje" %}{% endif %}</h1>
+            {% if npc %}<p class="atenuado">{% translate "Sin jugador. Queda en la campaña como plantilla: luego lo copias a la campaña o a los turnos tantas veces como quieras." %}</p>{% endif %}
+        </div>
+    </div>
 
     {# Enter in a field presses the form's first button: this one, so Enter still moves forward and not to step 1. #}
     <button type="submit" form="creador" name="ir" value="{% if step < last_step %}siguiente{% else %}enviar{% endif %}" class="sr-only" tabindex="-1" aria-hidden="true"></button>
-    <ol class="pasos" aria-label="{% translate 'Pasos' %}">
-        {% for s in steps %}
-        <li>{% if s.current %}<span aria-current="step"><b>{{ s.num }}</b>{% translate s.label %}</span>{% else %}<button type="submit" form="creador" name="ir" value="paso-{{ s.n }}" formnovalidate><b>{{ s.num }}</b>{% translate s.label %}</button>{% endif %}</li>
-        {% endfor %}
-    </ol>
 
-    <form id="creador" method="post" class="tarjeta pila" novalidate>{% csrf_token %}
-        <input type="hidden" name="paso" value="{{ step }}">
-        {% if form.non_field_errors %}{{ form.non_field_errors }}{% endif %}
+    <div class="asistente con-vista">
+        <nav class="guia" aria-label="{% translate 'Pasos' %}">
+            <div class="guia-progreso">
+                <span>{% blocktranslate with n=steps_done total=steps_total %}<b>{{ n }} de {{ total }}</b> pasos listos{% endblocktranslate %}</span>
+                <span class="barra"><span style="width:{% widthratio steps_done steps_total 100 %}%"></span></span>
+            </div>
+            <ol>
+                {% for s in steps %}
+                <li class="{% if s.done %}paso-hecho{% endif %}">
+                    {% if s.current %}<span aria-current="step">{% else %}<button type="submit" form="creador" name="ir" value="paso-{{ s.n }}" formnovalidate>{% endif %}
+                        <span class="guia-marca">{% if s.done and not s.current %}{% include "partials/icono.html" with nombre="hecho" tam=16 %}<span class="sr-only">{% translate "Listo:" %}</span>{% else %}{{ s.num }}{% endif %}</span>
+                        <span class="guia-texto">{% translate s.label %}</span>
+                    {% if s.current %}</span>{% else %}</button>{% endif %}
+                </li>
+                {% endfor %}
+            </ol>
+        </nav>
 
-        {% if step == 0 %}
-        <fieldset class="pila-s" style="border:0;padding:0;margin:0">
-            <legend class="etiqueta">{% translate "Raza" %}</legend>
+        <form id="creador" method="post" class="tarjeta pila" novalidate data-editor>{% csrf_token %}
+            <input type="hidden" name="paso" value="{{ step }}">
+            <div class="paso-cabeza">
+                <span class="icono-grande">{% include "partials/icono.html" with nombre=current_step.icon %}</span>
+                <div class="pila-s" style="gap:2px">
+                    <h2>{% translate current_step.label %}</h2>
+                    <p>{% translate intro %}</p>
+                </div>
+            </div>
+            {% if form.non_field_errors %}<div class="aviso">{{ form.non_field_errors }}</div>{% endif %}
+
+            {% if step == 0 %}
             {{ form.race.errors }}
-            <div class="rejilla-s" style="grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr))">
-                {% for r in races %}
-                <label class="eleccion"><input type="radio" name="race" value="{{ r.race.pk }}"{% if r.checked %} checked{% endif %} data-raza>
-                    <strong>{{ r.race.name }}</strong>
-                    <span class="pequeno atenuado">{{ r.race.description|plain|truncatechars:150 }}</span>
-                    <span class="pequeno">{% translate "Velocidad" %} {{ r.race.speed }} m{% if r.subraces %} · {% blocktranslate count n=r.subraces|length %}{{ n }} linaje{% plural %}{{ n }} linajes{% endblocktranslate %}{% endif %}</span>
-                </label>
-                {% endfor %}
-            </div>
-        </fieldset>
-        {{ form.subrace.errors }}
-        {% for r in races %}{% if r.subraces %}
-        <fieldset class="pila-s linaje-grupo" data-de-raza="{{ r.race.pk }}" style="border:0;padding:0;margin:0">
-            <legend class="etiqueta">{% blocktranslate with race=r.race.name %}Linaje de {{ race }}{% endblocktranslate %}</legend>
-            <div class="rejilla-s" style="grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr))">
-                {% for s in r.subraces %}
-                <label class="eleccion"><input type="radio" name="subrace" value="{{ s.subrace.pk }}"{% if s.checked %} checked{% endif %}>
-                    <strong>{{ s.subrace.name }}</strong>
-                    <span class="pequeno atenuado">{{ s.subrace.description|plain|truncatechars:150 }}</span>
-                </label>
-                {% endfor %}
-            </div>
-        </fieldset>
-        {% endif %}{% endfor %}
-        {% if npc %}
-        <fieldset class="pila-s libre" style="margin:0">
-            <legend class="etiqueta">{% translate "Libre: una raza nueva" %}</legend>
-            <p class="ayuda">{% translate "Si la escribes, el PNJ será de esta raza y no de la elegida arriba. Queda guardada para tus próximos PNJ; los jugadores no la ven." %}</p>
-            <div class="fila-s" style="align-items:flex-start">
-                <div style="flex:1 1 220px">{% include "partials/field.html" with field=form.race_name %}</div>
-                <div style="flex:0 1 140px">{% include "partials/field.html" with field=form.race_speed %}</div>
-            </div>
-        </fieldset>
-        {% endif %}
-        {% if race_traits %}
-        <div class="pila-s"><span class="etiqueta">{% blocktranslate with race=race.name %}Rasgos de {{ race }} a nivel 1{% endblocktranslate %}</span>
-            <p class="pequeno">{% for t in race_traits %}{{ t.ability.name }}{% if not forloop.last %} · {% endif %}{% endfor %}{% for t in subrace_traits %} · {{ t.ability.name }}{% endfor %}</p></div>
-        {% endif %}
-
-        {% elif step == 1 %}
-        <fieldset class="pila-s" style="border:0;padding:0;margin:0">
-            <legend class="etiqueta">{% translate "Clase" %}</legend>
-            {{ form.char_class.errors }}
-            <div class="rejilla-s" style="grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr))">
-                {% for c in classes %}
-                <label class="eleccion"><input type="radio" name="char_class" value="{{ c.c.pk }}"{% if c.checked %} checked{% endif %}>
-                    <strong>{{ c.c.name }}{% if c.c.aegis_only %} <span class="pastilla p-teal">Aegis</span>{% endif %}</strong>
-                    <span class="pequeno atenuado">{% translate "Característica principal" %}: {{ c.c.primary_ability }}{% if c.die %} · {% translate "dado de golpe" %} d{{ c.die }}{% endif %}{% if c.c.magic == "combate" %} · {% translate "magia de combate: añadidos en vez de conjuros" %}{% endif %}</span>
-                </label>
-                {% endfor %}
-            </div>
-        </fieldset>
-        {% if npc %}
-        <fieldset class="pila-s libre" style="margin:0">
-            <legend class="etiqueta">{% translate "Libre: una clase nueva" %}</legend>
-            <p class="ayuda">{% translate "Si la escribes, el PNJ será de esta clase. Su magia decide los puntos de magia por nivel." %}</p>
-            <div class="fila-s" style="align-items:flex-start">
-                <div style="flex:1 1 220px">{% include "partials/field.html" with field=form.class_name %}</div>
-                <div style="flex:0 1 200px">{% include "partials/field.html" with field=form.class_magic %}</div>
-            </div>
-        </fieldset>
-        {% endif %}
-        {% if class_traits %}
-        <div class="pila-s"><span class="etiqueta">{% blocktranslate with c=char_class.name %}Rasgos de {{ c }} a nivel 1{% endblocktranslate %}</span>
-            <p class="pequeno">{% for t in class_traits %}{{ t.ability.name }}{% if not forloop.last %} · {% endif %}{% endfor %}</p></div>
-        {% endif %}
-
-        {% elif step == 2 %}
-        <fieldset class="pila-s" style="border:0;padding:0;margin:0">
-            <legend class="etiqueta">{% translate "Método" %}</legend>
-            <div class="fila-s">
-                <label class="chip"><input type="radio" name="method" value="estandar"{% if method == "estandar" %} checked{% endif %}>{% translate "Valores estándar" %}</label>
-                <label class="chip"><input type="radio" name="method" value="puntos"{% if method == "puntos" %} checked{% endif %}>{% translate "Reparto de puntos" %}</label>
-                {% if npc %}<label class="chip"><input type="radio" name="method" value="libre"{% if method == "libre" %} checked{% endif %}>{% translate "Libre" %}</label>{% endif %}
-            </div>
-            <p class="ayuda">{% translate "Valores estándar: reparte 15, 14, 13, 12, 10 y 8, uno en cada característica." %}<br>
-                {% blocktranslate with total=points_total %}Reparto de puntos: tienes {{ total }} puntos y cada característica va de 8 a 15.{% endblocktranslate %}
-                {% translate "Coste" %}: {% for score, cost in point_costs %}{{ score }} → {{ cost }}{% if not forloop.last %} · {% endif %}{% endfor %}.
-                {% if npc %}<br>{% translate "Libre: cualquier valor de 1 a 30, sin límite de puntos. Solo para PNJ." %}{% endif %}</p>
-        </fieldset>
-        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px" data-reparto data-total="{{ points_total }}">
-            {% for s in stats %}
-            <div class="caracteristica">
-                <label for="id_{{ s.key }}"><small>{{ s.abbr }}</small> <span class="pequeno" style="border:0;background:none">{{ s.label }}</span></label>
-                <input id="id_{{ s.key }}" class="entrada-num" style="text-align:center" type="number" name="{{ s.key }}" value="{{ s.value }}" min="{{ score_min }}" max="{{ score_max }}" inputmode="numeric">
-                <span data-mod>{{ s.mod|signed }}</span>
-            </div>
+            {% for title, group in race_groups %}
+            <fieldset class="grupo-elecciones campo">
+                <legend class="sr-only">{% if title %}{% translate title %}{% else %}{% translate "Raza" %}{% endif %}</legend>
+                {% if title %}<h3 aria-hidden="true">{% translate title %} <span class="pastilla">{{ group|length }}</span></h3>{% endif %}
+                <div class="rejilla-elecciones">
+                    {% for r in group %}
+                    <label class="eleccion"><input type="radio" name="race" value="{{ r.race.pk }}"{% if r.checked %} checked{% endif %} data-raza>
+                        <span class="eleccion-cabeza"><span class="eleccion-icono" style="background:{{ r.race|avatar_color }}" aria-hidden="true">{{ r.race.name|initial }}</span>
+                            <span class="pila-s" style="gap:0"><strong>{{ r.race.name }}</strong>
+                                <span class="pequeno atenuado">{% translate "Velocidad" %} {{ r.race.speed }} m{% if r.subraces %} · {% blocktranslate count n=r.subraces|length %}{{ n }} linaje{% plural %}{{ n }} linajes{% endblocktranslate %}{% endif %}{% if r.npcs %} · {% blocktranslate count n=r.npcs %}{{ n }} PNJ{% plural %}{{ n }} PNJ{% endblocktranslate %}{% endif %}</span></span></span>
+                        {% if not r.race.bespoke %}<span class="pequeno atenuado">{{ r.race.description|plain|truncatechars:140 }}</span>{% endif %}
+                        {% if r.gifts %}<span class="eleccion-detalle"><b>{% translate "A nivel 1" %}:</b> {{ r.gifts|join:" · " }}</span>{% endif %}
+                    </label>
+                    {% endfor %}
+                </div>
+            </fieldset>
             {% endfor %}
-        </div>
-        <p class="etiqueta">{% translate "Puntos sin gastar" %}: <b data-puntos>{{ points_left }}</b></p>
-        {% for field in form %}{{ field.errors }}{% endfor %}
-
-        {% elif step == 3 %}
-        {% include "partials/field.html" with field=form.name %}
-        {% include "partials/field.html" with field=form.portrait %}
-        {% include "partials/field.html" with field=form.background %}
-        {% if form.player %}{% include "partials/field.html" with field=form.player %}{% endif %}
-        {% if npc %}
-        <fieldset class="pila-s libre" style="margin:0">
-            <legend class="etiqueta">{% translate "Libre: nivel y números" %}</legend>
-            <div class="fila-s" style="align-items:flex-start">
-                <div style="flex:0 1 120px">{% include "partials/field.html" with field=form.level %}</div>
-                <div style="flex:1 1 200px">{% include "partials/field.html" with field=form.hp %}</div>
-                <div style="flex:1 1 200px">{% include "partials/field.html" with field=form.ac %}</div>
-            </div>
-        </fieldset>
-        {% endif %}
-
-        {% elif step == 4 %}
-        <fieldset class="pila-s" style="border:0;padding:0;margin:0">
-            <legend class="etiqueta">{% translate "Armas" %}</legend>
-            {{ form.weapons.errors }}
-            <div class="rejilla-s" style="grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr))">
-                {% for w in weapon_choices %}
-                <label class="eleccion"><input type="checkbox" name="weapons" value="{{ w.item.pk }}"{% if w.checked %} checked{% endif %}>
-                    <strong>{{ w.item.name }}</strong>
-                    <span class="pequeno atenuado">{% translate "Golpe" %} {{ w.item.weapon.to_hit }}{% if w.damage %} · {{ w.damage }}{% endif %}</span>
-                </label>
-                {% empty %}<p class="atenuado">{% translate "El catálogo no tiene armas." %}</p>{% endfor %}
-            </div>
-        </fieldset>
-        <fieldset class="pila-s" style="border:0;padding:0;margin:0">
-            <legend class="etiqueta">{% translate "Armadura" %}</legend>
-            {{ form.armor.errors }}
-            <div class="rejilla-s" style="grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr))">
-                <label class="eleccion"><input type="radio" name="armor" value=""{% if no_armor %} checked{% endif %}><strong>{% translate "Sin armadura" %}</strong><span class="pequeno atenuado">AP 0</span></label>
-                {% for a in armor_choices %}
-                <label class="eleccion"><input type="radio" name="armor" value="{{ a.item.pk }}"{% if a.checked %} checked{% endif %}>
-                    <strong>{{ a.item.name }}</strong>
-                    <span class="pequeno atenuado">{{ a.item.armor.armor_type.type }} · AP {{ a.item.armor.ap|add:a.item.armor.armor_type.ap }} · {% translate "AP mágico" %} {{ a.item.armor.magic_ap|add:a.item.armor.armor_type.magic_ap }}</span>
-                </label>
-                {% endfor %}
-            </div>
-        </fieldset>
-        <p class="ayuda">{% translate "Cada arma y armadura que elijas será una copia propia del personaje, ya equipada." %}</p>
-        {% if npc %}
-        <fieldset class="pila-s libre" style="margin:0">
-            <legend class="etiqueta">{% translate "Libre: un arma única" %}</legend>
-            <p class="ayuda">{% translate "Hecha para este PNJ. Déjale el nombre vacío si no quieres ninguna. Queda guardada para tus próximos PNJ; los jugadores no la ven en el catálogo." %}</p>
-            <div class="rejilla-campos">
-                {% include "partials/field.html" with field=form.weapon_name %}
-                {% include "partials/field.html" with field=form.weapon_damage %}
-                {% include "partials/field.html" with field=form.weapon_extra %}
-                {% include "partials/field.html" with field=form.weapon_stat_bonus %}
-                {% include "partials/field.html" with field=form.weapon_hit_bonus %}
-                {% include "partials/field.html" with field=form.weapon_hit_stat %}
-                {% include "partials/field.html" with field=form.weapon_range %}
-                {% include "partials/field.html" with field=form.weapon_pierce %}
-                {% include "partials/field.html" with field=form.weapon_shred %}
-            </div>
-            {% include "partials/field.html" with field=form.weapon_description %}
-            {% include "partials/field.html" with field=form.weapon_image %}
-        </fieldset>
-        <fieldset class="pila-s libre" style="margin:0">
-            <legend class="etiqueta">{% translate "Libre: una armadura propia" %}</legend>
-            <p class="ayuda">{% translate "Con el tipo y los AP que quieras. Si la escribes, la lleva puesta en lugar de la armadura elegida arriba." %}</p>
-            <div class="rejilla-campos">
-                {% include "partials/field.html" with field=form.armor_name %}
-                {% include "partials/field.html" with field=form.armor_type %}
-                {% include "partials/field.html" with field=form.armor_ap %}
-                {% include "partials/field.html" with field=form.armor_magic_ap %}
-            </div>
-            {% include "partials/field.html" with field=form.armor_image %}
-        </fieldset>
-        {% endif %}
-
-        {% elif step == 5 %}
-        <div class="pila-s">
-            <h2 class="rotulo"><span aria-hidden="true">✦</span> {% translate "Habilidad única" %}</h2>
-            <p class="ayuda">{% if is_master %}{% translate "La habilidad que solo tiene este personaje en la campaña. Como la escribes tú, queda aprobada." %}{% else %}{% translate "La habilidad que solo tiene tu personaje en la campaña. El máster la aprobará, la cambiará o la rechazará. Puedes dejarla en blanco y proponerla más tarde desde la ficha." %}{% endif %}</p>
-            {% include "partials/field.html" with field=form.name %}
-            {% include "partials/field.html" with field=form.description %}
-        </div>
-
-        {% else %}
-        <div class="fila" style="align-items:flex-start">
-            <span class="avatar grande" style="background:{{ draft.name|default:'?'|avatar_color }}">{% if portrait_url %}<img src="{{ portrait_url }}" alt="" referrerpolicy="no-referrer" style="{{ portrait_url|encuadre }}">{% else %}{{ draft.name|initial }}{% endif %}</span>
-            <div class="pila-s" style="flex:1 1 260px">
-                <h2>{{ draft.name|default:_("Sin nombre") }}</h2>
-                <span>{% if race_custom %}{{ race_custom }}{% else %}{{ race.name|default:"—" }}{% if subrace %} ({{ subrace.name }}){% endif %}{% endif %} · {% if class_custom %}{{ class_custom }}{% else %}{{ char_class.name|default:"—" }}{% endif %} {{ level }}{% if player %} · {{ player.username }}{% endif %}</span>
-                <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:8px">
-                    {% for s in stats %}<div class="caracteristica"><small>{{ s.abbr }}</small><b>{{ s.value }}</b><span>{{ s.mod|signed }}</span></div>{% endfor %}
+            {{ form.subrace.errors }}
+            {% for r in races %}{% if r.subraces %}
+            <fieldset class="grupo-elecciones campo linaje-grupo" data-de-raza="{{ r.race.pk }}">
+                <legend class="etiqueta">{% blocktranslate with race=r.race.name %}Linaje de {{ race }}{% endblocktranslate %}</legend>
+                <div class="rejilla-elecciones">
+                    {% for s in r.subraces %}
+                    <label class="eleccion"><input type="radio" name="subrace" value="{{ s.subrace.pk }}"{% if s.checked %} checked{% endif %}>
+                        <strong>{{ s.subrace.name }}</strong>
+                        <span class="pequeno atenuado">{{ s.subrace.description|plain|truncatechars:150 }}</span>
+                    </label>
+                    {% endfor %}
                 </div>
-                <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px">
-                    <div class="dato"><small>{% translate "Vida" %}</small><b>{{ hp|default:"—" }}</b></div>
-                    <div class="dato"><small>{% translate "Clase de armadura" %}</small><b>{{ ac }}</b></div>
-                    <div class="dato"><small>AP</small><b>{{ max_ap }}</b></div>
+            </fieldset>
+            {% endif %}{% endfor %}
+            {% if npc %}
+            <details class="desplegable-extra"{% if form.race_name.value or form.race_name.errors %} open{% endif %}>
+                <summary>{% include "partials/icono.html" with nombre="mas" tam=18 %} {% translate "O una raza nueva" %}</summary>
+                <p class="ayuda">{% translate "Si la escribes, el PNJ será de esta raza y no de la elegida arriba. Queda guardada para tus próximos PNJ; los jugadores no la ven." %}</p>
+                <div class="fila-s" style="align-items:flex-start">
+                    <div style="flex:1 1 220px">{% include "partials/field.html" with field=form.race_name %}</div>
+                    <div style="flex:0 1 160px">{% include "partials/field.html" with field=form.race_speed %}</div>
                 </div>
-                <span class="pequeno">{% translate "Equipo" %}: {% for w in weapons %}{{ w.name }}, {% endfor %}{% if bespoke_weapon %}{{ bespoke_weapon.name }} ({% translate "arma única" %}), {% endif %}{% if bespoke_armor %}{{ bespoke_armor.name }} ({{ bespoke_armor.type }}, AP {{ bespoke_armor.ap }}){% else %}{{ armor.name|default:_("sin armadura") }}{% endif %}</span>
-                {% if draft.background %}<p class="pequeno" style="white-space:pre-line">{{ draft.background|truncatechars:400 }}</p>{% endif %}
-                {% if draft.skill_name %}<p class="pequeno"><b>{% translate "Habilidad única" %}: {{ draft.skill_name }}</b>{% if not is_master %} ({% translate "pendiente del máster" %}){% endif %}<br>{{ draft.skill_description|truncatechars:300 }}</p>{% endif %}
-            </div>
-        </div>
-        {% if problems %}
-        <div class="aviso"><span class="rotulo">{% translate "Falta por completar" %}</span>
-            <ul class="lista-limpia" style="gap:4px">{% for n, message in problems %}<li><a href="?paso={{ n }}">{{ message }}</a></li>{% endfor %}</ul>
-        </div>
-        {% elif npc %}
-        <p class="ayuda">{% translate "Al crearlo, el PNJ aparece en «PNJ de la campaña» y en las plantillas. Los jugadores no ven su ficha." %}</p>
-        {% elif not is_master %}
-        <p class="ayuda">{% translate "Al enviarlo, el personaje queda pendiente hasta que el máster lo apruebe." %}</p>
-        {% endif %}
-        {% endif %}
+            </details>
+            {% endif %}
 
-        {# «Siguiente» goes first in the HTML so that Enter moves forward; row-reverse puts it on the right. #}
-        <div class="fila-s" style="flex-direction:row-reverse;justify-content:space-between;border-top:1px solid var(--line);padding-top:14px">
-            <span class="fila-s" style="flex-direction:row-reverse">
-                {% if step < last_step %}<button class="btn btn-principal" name="ir" value="siguiente">{% translate "Siguiente" %} →</button>
-                {% else %}<button class="btn btn-principal" name="ir" value="enviar"{% if problems %} disabled{% endif %}>{% if npc %}{% translate "Crear PNJ" %}{% elif is_master %}{% translate "Crear personaje" %}{% else %}{% translate "Enviar al máster" %}{% endif %}</button>{% endif %}
-                <button class="btn btn-texto" name="ir" value="empezar">{% translate "Empezar de nuevo" %}</button>
-            </span>
-            {% if step > 0 %}<button class="btn" name="ir" value="atras">← {% translate "Atrás" %}</button>{% endif %}
-        </div>
-    </form>
+            {% elif step == 1 %}
+            {{ form.char_class.errors }}
+            {% for title, group in class_groups %}
+            <fieldset class="grupo-elecciones campo">
+                <legend class="sr-only">{% if title %}{% translate title %}{% else %}{% translate "Clase" %}{% endif %}</legend>
+                {% if title %}<h3 aria-hidden="true">{% translate title %} <span class="pastilla">{{ group|length }}</span></h3>{% endif %}
+                <div class="rejilla-elecciones{% if npc %} anchas{% endif %}">
+                    {% for c in group %}
+                    <label class="eleccion" data-dado="{{ c.die|default:'' }}"><input type="radio" name="char_class" value="{{ c.c.pk }}"{% if c.checked %} checked{% endif %}>
+                        <span class="eleccion-cabeza"><span class="eleccion-icono" style="background:{{ c.c|avatar_color }}" aria-hidden="true">{{ c.c.name|initial }}</span>
+                            <span class="pila-s" style="gap:0"><strong>{{ c.c.name }}{% if c.c.aegis_only %} <span class="pastilla p-teal">Aegis</span>{% endif %}</strong>
+                                {% if c.tier %}<span class="pequeno atenuado">{% blocktranslate count n=c.tier.n %}{{ n }} PNJ de la campaña{% plural %}{{ n }} PNJ de la campaña{% endblocktranslate %}</span>
+                                {% else %}<span class="pequeno atenuado">{% if c.c.primary_ability %}{{ c.c.primary_ability }}{% endif %}{% if c.die %} · d{{ c.die }}{% endif %}{% if c.c.magic == "combate" %} · {% translate "magia de combate" %}{% endif %}</span>{% endif %}</span></span>
+                        {% if c.tier %}<span class="datos-rango">
+                            <span>{% translate "Nivel" %} {{ c.tier.level }}</span><span>{% translate "Vida" %} {{ c.tier.hp }}</span>
+                            <span>{% translate "CA" %} {{ c.tier.ac }}</span><span>AP {{ c.tier.ap }}</span></span>{% endif %}
+                        {% if c.c.magic == "combate" and not c.tier %}<span class="pequeno atenuado">{% translate "Añadidos en vez de conjuros." %}</span>{% endif %}
+                        {% if c.gifts %}<span class="eleccion-detalle"><b>{% translate "A nivel 1" %}:</b> {{ c.gifts|join:" · " }}</span>
+                        {% elif c.tier %}<span class="eleccion-detalle">{% blocktranslate with level=c.tier.typical.level hp=c.tier.typical.hp ac=c.tier.typical.ac %}El típico: nivel {{ level }}, {{ hp }} de vida y CA {{ ac }}. Lo tendrás ya puesto en «Nombre, retrato y trasfondo».{% endblocktranslate %}</span>{% endif %}
+                    </label>
+                    {% endfor %}
+                </div>
+            </fieldset>
+            {% endfor %}
+            {% if npc %}
+            <details class="desplegable-extra"{% if form.class_name.value or form.class_name.errors %} open{% endif %}>
+                <summary>{% include "partials/icono.html" with nombre="mas" tam=18 %} {% translate "O una clase nueva (un rango nuevo)" %}</summary>
+                <p class="ayuda">{% translate "Si la escribes, el PNJ será de esta clase. Su magia decide los puntos de magia por nivel." %}</p>
+                <div class="fila-s" style="align-items:flex-start">
+                    <div style="flex:1 1 220px">{% include "partials/field.html" with field=form.class_name %}</div>
+                    <div style="flex:0 1 220px">{% include "partials/field.html" with field=form.class_magic %}</div>
+                </div>
+            </details>
+            {% endif %}
+
+            {% elif step == 2 %}
+            <div class="pila" data-reparto-caja data-metodo="{{ method }}" data-total="{{ points_total }}" data-estandar="{{ standard|join:',' }}"
+                 data-min="{{ score_min }}" data-max="{{ score_max }}" data-coste="{% translate 'Cuesta %s' %}" data-fuera="{% translate 'Fuera del reparto (8 a 15)' %}">
+                <fieldset class="campo campo-opciones">
+                    <legend class="etiqueta">{% translate "Método" %}</legend>
+                    <div class="opciones"><div>
+                        <label><input type="radio" name="method" value="puntos"{% if method == "puntos" %} checked{% endif %}>{% translate "Reparto de puntos" %}</label>
+                        <label><input type="radio" name="method" value="estandar"{% if method == "estandar" %} checked{% endif %}>{% translate "Valores estándar" %}</label>
+                        {% if npc %}<label><input type="radio" name="method" value="libre"{% if method == "libre" %} checked{% endif %}>{% translate "Libre" %}</label>{% endif %}
+                    </div></div>
+                </fieldset>
+                <div class="metodo-solo solo-puntos puntos-barra{% if points_left < 0 %} pasado{% endif %}">
+                    <span>{% blocktranslate with total=points_total %}Puntos sin gastar: <b data-puntos>{{ points_left }}</b> de {{ total }}{% endblocktranslate %}</span>
+                    <span class="barra"><span style="width:{% widthratio points_spent points_total 100 %}%"></span></span>
+                    <span class="ayuda">{% translate "Cada característica va de 8 a 15. Coste" %}: {% for score, cost in point_costs %}{{ score }} → {{ cost }}{% if not forloop.last %} · {% endif %}{% endfor %}.</span>
+                </div>
+                <div class="metodo-solo solo-estandar pila-s">
+                    <span class="valores-estandar"><span class="etiqueta" style="border:0;background:none;padding:0;min-width:0;color:inherit">{% translate "Reparte" %}:</span>{% for v in standard %}<span data-valor-estandar="{{ v }}">{{ v }}</span>{% endfor %}</span>
+                    <span class="fila-s"><button type="button" class="btn btn-pequeno" data-poner-estandar data-orden="{{ standard_order }}">{% if char_class %}{% blocktranslate with c=char_class.name %}Repártelos por mí, como un {{ c }}{% endblocktranslate %}{% else %}{% translate "Repártelos por mí" %}{% endif %}</button>
+                        <span class="ayuda">{% translate "Un valor en cada característica." %}</span></span>
+                </div>
+                {% if npc %}
+                <div class="metodo-solo solo-libre pila-s">
+                    <span class="ayuda">{% translate "Cualquier valor de 1 a 30, sin límite de puntos. Solo para PNJ." %}</span>
+                    {% if tier %}<span class="fila-s"><button type="button" class="btn btn-pequeno" data-poner-valores="{{ tier_scores_json }}">{% blocktranslate with c=char_class.name %}Como un {{ c }} típico de la campaña{% endblocktranslate %}</button>
+                        <span class="ayuda">{% blocktranslate count n=tier.n %}El valor del medio de {{ n }} PNJ.{% plural %}El valor del medio de sus {{ n }} PNJ.{% endblocktranslate %}</span></span>{% endif %}
+                </div>
+                {% endif %}
+                <div class="reparto">
+                    {% for s in stats %}
+                    <div class="stat-bloque">
+                        <label for="id_{{ s.key }}"><small>{{ s.abbr }}</small><span>{% translate s.label %}</span></label>
+                        <input id="id_{{ s.key }}" type="number" name="{{ s.key }}" value="{{ s.value }}" min="{{ score_min }}" max="{{ score_max }}" inputmode="numeric">
+                        <span class="stat-mod{% if s.mod >= 2 %} alto{% elif s.mod < 0 %} bajo{% endif %}" data-mod>{{ s.mod|signed }}</span>
+                        <span class="stat-coste metodo-solo solo-puntos" data-coste></span>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% for field in form %}{{ field.errors }}{% endfor %}
+
+            {% elif step == 3 %}
+            <div class="paso-dos">
+                <div class="pila">
+                    <div class="pila-s">
+                        <label class="rotulo" for="{{ form.name.id_for_label }}">{{ form.name.label }}</label>
+                        <input type="text" name="{{ form.name.html_name }}" id="{{ form.name.id_for_label }}" class="entrada-titulo" maxlength="100" autocomplete="off"
+                               value="{{ form.name.value|default_if_none:'' }}" placeholder="{% if npc %}{% translate 'Nombre del PNJ' %}{% else %}{% translate 'Su nombre' %}{% endif %}">
+                        {{ form.name.errors }}
+                    </div>
+                    {% if npc %}
+                    <fieldset class="campo grupo-elecciones">
+                        <legend class="etiqueta">{% translate "¿Quién es?" %}</legend>
+                        <div class="rejilla-elecciones">
+                            {% for radio in form.unique_person %}
+                            <label class="eleccion compacta">{{ radio.tag }}
+                                <span class="eleccion-cabeza"><span class="eleccion-icono claro" aria-hidden="true">{% if radio.data.value == "1" %}{% include "partials/icono.html" with nombre="pnj" %}{% else %}{% include "partials/icono.html" with nombre="combate" %}{% endif %}</span>
+                                    <span class="pila-s" style="gap:0"><strong>{% translate radio.choice_label %}</strong>
+                                        <span class="pequeno atenuado">{% if radio.data.value == "1" %}{% translate "Como Ausar el Vil: puede morir y guarda sus heridas de un combate a otro." %}{% else %}{% translate "Como un bandido: entra a tope en cada combate, tantas veces como pidas." %}{% endif %}</span></span></span>
+                            </label>
+                            {% endfor %}
+                        </div>
+                        {{ form.unique_person.errors }}
+                    </fieldset>
+                    <fieldset class="campo">
+                        <legend class="etiqueta">{% translate "Nivel y números" %}</legend>
+                        {% if tier %}<p class="ayuda">{% blocktranslate with c=char_class.name level=tier.level hp=tier.hp ac=tier.ac ap=tier.ap %}Un {{ c }} en esta campaña: nivel {{ level }}, vida {{ hp }}, CA {{ ac }}, AP {{ ap }}.{% endblocktranslate %}</p>{% endif %}
+                        <div class="rejilla-campos">
+                            {% include "partials/field.html" with field=form.level %}
+                            {% include "partials/field.html" with field=form.hp %}
+                            {% include "partials/field.html" with field=form.ac %}
+                        </div>
+                    </fieldset>
+                    {% endif %}
+                    {% include "partials/field.html" with field=form.background %}
+                    {% if form.player %}{% include "partials/field.html" with field=form.player %}{% endif %}
+                </div>
+                <div class="pila">{% include "partials/field.html" with field=form.portrait %}</div>
+            </div>
+
+            {% elif step == 4 %}
+            <fieldset class="grupo-elecciones campo">
+                <legend class="etiqueta">{% translate "Armas" %} <span class="atenuado pequeno">· {% translate "las que quieras" %}</span></legend>
+                {{ form.weapons.errors }}
+                {% if weapon_choices|length > 9 %}<div class="buscador-lista campo"><label class="sr-only" for="buscar-armas">{% translate "Buscar un arma" %}</label>
+                    <input id="buscar-armas" class="entrada" type="search" autocomplete="off" data-no-cuenta data-filtrar-en="#armas" data-sin-resultados="armas-nada" placeholder="{% translate 'Buscar un arma…' %}"></div>{% endif %}
+                <div id="armas" class="pila-s">
+                    {% if npc and bespoke_weapons %}
+                    <div class="pila-s" data-grupo-filtro><span class="etiqueta pequeno">{% translate "Del catálogo" %}</span>
+                        <div class="rejilla-elecciones caja-elecciones">{% for w in catalog_weapons %}{% include "partials/creator_weapon.html" %}{% endfor %}</div></div>
+                    <details class="desplegable-extra" data-grupo-filtro{% if bespoke_weapon_chosen %} open{% endif %}>
+                        <summary>{% include "partials/icono.html" with nombre="mas" tam=18 %} {% blocktranslate count n=bespoke_weapons|length %}Hecha para otro PNJ ({{ n }}){% plural %}Hechas para tus PNJ ({{ n }}){% endblocktranslate %}</summary>
+                        <div class="rejilla-elecciones caja-elecciones">{% for w in bespoke_weapons %}{% include "partials/creator_weapon.html" %}{% endfor %}</div>
+                    </details>
+                    {% else %}
+                    <div class="rejilla-elecciones caja-elecciones">{% for w in weapon_choices %}{% include "partials/creator_weapon.html" %}
+                        {% empty %}<p class="atenuado">{% translate "El catálogo no tiene armas." %}</p>{% endfor %}</div>
+                    {% endif %}
+                </div>
+                <p id="armas-nada" class="pequeno atenuado" hidden>{% translate "Ningún arma con ese nombre." %}</p>
+            </fieldset>
+            <fieldset class="grupo-elecciones campo">
+                <legend class="etiqueta">{% translate "Armadura" %} <span class="atenuado pequeno">· {% translate "una" %}</span></legend>
+                {{ form.armor.errors }}
+                {% if armor_choices|length > 9 %}<div class="buscador-lista campo"><label class="sr-only" for="buscar-armaduras">{% translate "Buscar una armadura" %}</label>
+                    <input id="buscar-armaduras" class="entrada" type="search" autocomplete="off" data-no-cuenta data-filtrar-en="#armaduras" data-sin-resultados="armaduras-nada" placeholder="{% translate 'Buscar una armadura, o «pesada», «ligera»…' %}"></div>{% endif %}
+                <div class="rejilla-elecciones">
+                    <label class="eleccion compacta"><input type="radio" name="armor" value=""{% if no_armor %} checked{% endif %}>
+                        <span class="eleccion-cabeza"><span class="eleccion-icono claro" aria-hidden="true">—</span><span class="pila-s" style="gap:0"><strong>{% translate "Sin armadura" %}</strong><span class="pequeno atenuado">AP 0</span></span></span></label>
+                </div>
+                <div id="armaduras" class="rejilla-elecciones caja-elecciones">
+                    {% for a in armor_choices %}
+                    <label class="eleccion compacta" data-buscar="{{ a.item.name }} {{ a.item.armor.armor_type.type }}"><input type="radio" name="armor" value="{{ a.item.pk }}"{% if a.checked %} checked{% endif %}>
+                        <span class="eleccion-cabeza"><span class="eleccion-icono claro" aria-hidden="true">{% if a.item.image %}<img src="{{ a.item.image }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% else %}{{ a.item.name|initial }}{% endif %}</span>
+                            <span class="pila-s" style="gap:0"><strong>{{ a.item.name }}</strong>
+                                <span class="pequeno atenuado">{{ a.item.armor.armor_type.type }} · AP {{ a.item.armor.ap|add:a.item.armor.armor_type.ap }} · {% translate "AP mágico" %} {{ a.item.armor.magic_ap|add:a.item.armor.armor_type.magic_ap }}</span></span></span>
+                    </label>
+                    {% endfor %}
+                </div>
+                <p id="armaduras-nada" class="pequeno atenuado" hidden>{% translate "Ninguna armadura con ese nombre." %}</p>
+            </fieldset>
+            <p class="ayuda">{% translate "Cada arma y armadura que elijas será una copia propia del personaje, ya equipada." %}</p>
+            {% if npc %}
+            <details class="desplegable-extra"{% if form.weapon_name.value or form.weapon_name.errors or form.weapon_damage.errors %} open{% endif %}>
+                <summary>{% include "partials/icono.html" with nombre="mas" tam=18 %} {% translate "Un arma única, hecha para este PNJ" %}</summary>
+                <p class="ayuda">{% translate "Déjale el nombre vacío si no quieres ninguna. Queda guardada para tus próximos PNJ; los jugadores no la ven en el catálogo." %}</p>
+                <div class="rejilla-campos">
+                    {% include "partials/field.html" with field=form.weapon_name %}
+                    {% include "partials/field.html" with field=form.weapon_damage %}
+                    {% include "partials/field.html" with field=form.weapon_extra %}
+                    {% include "partials/field.html" with field=form.weapon_stat_bonus %}
+                    {% include "partials/field.html" with field=form.weapon_hit_bonus %}
+                    {% include "partials/field.html" with field=form.weapon_hit_stat %}
+                    {% include "partials/field.html" with field=form.weapon_range %}
+                    {% include "partials/field.html" with field=form.weapon_pierce %}
+                    {% include "partials/field.html" with field=form.weapon_shred %}
+                </div>
+                {% include "partials/field.html" with field=form.weapon_description %}
+                {% include "partials/field.html" with field=form.weapon_image %}
+            </details>
+            <details class="desplegable-extra"{% if form.armor_name.value or form.armor_name.errors %} open{% endif %}>
+                <summary>{% include "partials/icono.html" with nombre="mas" tam=18 %} {% translate "Una armadura propia" %}</summary>
+                <p class="ayuda">{% translate "Con el tipo y los AP que quieras. Si la escribes, la lleva puesta en lugar de la armadura elegida arriba." %}</p>
+                <div class="rejilla-campos">
+                    {% include "partials/field.html" with field=form.armor_name %}
+                    {% include "partials/field.html" with field=form.armor_type %}
+                    {% include "partials/field.html" with field=form.armor_ap %}
+                    {% include "partials/field.html" with field=form.armor_magic_ap %}
+                </div>
+                {% include "partials/field.html" with field=form.armor_image %}
+            </details>
+            {% endif %}
+
+            {% elif step == 5 %}
+            <div class="pila-s">
+                <p class="ayuda">{% if is_master %}{% translate "La habilidad que solo tiene este personaje en la campaña. Como la escribes tú, queda aprobada." %}{% else %}{% translate "La habilidad que solo tiene tu personaje en la campaña. El máster la aprobará, la cambiará o la rechazará. Puedes dejarla en blanco y proponerla más tarde desde la ficha." %}{% endif %}</p>
+                <p class="ayuda">{% translate "Mejor si es un gimmick: algo que cambie cómo se juega el combate (una regla del juego que rompe), con números concretos y que se pueda llevar a mano en la mesa. Solo hacen falta el nombre y qué hace; lo demás, si lo tienes." %}</p>
+                <div class="pila-s campos-gimmick" data-campos-gimmick>
+                    {% include "partials/gimmick_bank_picker.html" with prefix="creador" %}
+                    {% include "partials/field.html" with field=form.name %}
+                    {% include "partials/field.html" with field=form.rule %}
+                    {% include "partials/field.html" with field=form.description %}
+                    {% include "partials/field.html" with field=form.steps %}
+                    {% include "partials/field.html" with field=form.notes %}
+                    {% include "partials/field.html" with field=form.table %}
+                    {% include "partials/field.html" with field=form.counter %}
+                </div>
+                {% gimmick_bank_json %}
+            </div>
+
+            {% else %}
+            {% if problems %}
+            <div class="aviso"><span class="rotulo">{% translate "Falta por completar" %}</span>
+                <ul class="lista-limpia" style="gap:4px">{% for n, message in problems %}<li><button type="submit" class="btn btn-texto" style="padding:0;color:var(--link);text-decoration:underline" name="ir" value="paso-{{ n }}" formnovalidate>{{ message }}</button></li>{% endfor %}</ul>
+            </div>
+            {% endif %}
+            <div class="resumen-partes">
+                <button type="submit" class="parte{% if race or race_custom %} lista{% else %} vacia{% endif %}" name="ir" value="paso-0" formnovalidate>
+                    <span class="parte-cabeza">{% include "partials/icono.html" with nombre="raza" %}{% translate "Raza" %}</span>
+                    <span>{% if race_custom %}{{ race_custom }}{% else %}{{ race.name|default:"—" }}{% if subrace %} ({{ subrace.name }}){% endif %}{% endif %}</span></button>
+                <button type="submit" class="parte{% if char_class or class_custom %} lista{% else %} vacia{% endif %}" name="ir" value="paso-1" formnovalidate>
+                    <span class="parte-cabeza">{% include "partials/icono.html" with nombre="clase" %}{% translate "Clase" %}</span>
+                    <span>{% if class_custom %}{{ class_custom }}{% else %}{{ char_class.name|default:"—" }}{% endif %} · {% translate "nivel" %} {{ level }}</span></button>
+                <button type="submit" class="parte lista" name="ir" value="paso-4" formnovalidate>
+                    <span class="parte-cabeza">{% include "partials/icono.html" with nombre="equipo" %}{% translate "Equipo" %}</span>
+                    <span class="pequeno" style="color:var(--text)">{% for w in weapons %}{{ w.name }}, {% endfor %}{% if bespoke_weapon %}{{ bespoke_weapon.name }} ({% translate "arma única" %}), {% endif %}{% if bespoke_armor %}{{ bespoke_armor.name }} ({{ bespoke_armor.type }}, AP {{ bespoke_armor.ap }}){% else %}{{ armor.name|default:_("sin armadura") }}{% endif %}</span></button>
+            </div>
+            {% if draft.background %}<div class="pila-s"><span class="etiqueta">{% translate "Trasfondo" %}</span><p class="pequeno" style="white-space:pre-line">{{ draft.background|truncatechars:600 }}</p></div>{% endif %}
+            {% if draft.skill_name %}{% if not is_master %}<p class="pequeno atenuado">{% translate "Habilidad única pendiente del máster" %}</p>{% endif %}{% include "partials/unique_skill_card.html" with name=draft.skill_name text=draft.skill_description hint=False owner="" %}{% endif %}
+            {% if not problems %}
+            {% if npc %}<p class="ayuda">{% translate "Al crearlo, el PNJ aparece en «PNJ de la campaña» y en las plantillas. Los jugadores no ven su ficha." %}</p>
+            {% elif not is_master %}<p class="ayuda">{% translate "Al enviarlo, el personaje queda pendiente hasta que el máster lo apruebe." %}</p>{% endif %}
+            {% endif %}
+            {% endif %}
+
+            {# «Siguiente» goes first in the HTML so that Enter moves forward; row-reverse puts it on the right. #}
+            <div class="editor-pie paso-pie">
+                <span>
+                    {% if step < last_step %}<button class="btn btn-principal" name="ir" value="siguiente" data-guardar>{% translate "Siguiente" %} →</button>
+                    {% else %}<button class="btn btn-principal" name="ir" value="enviar"{% if problems %} disabled{% endif %} data-guardar>{% if npc %}{% translate "Crear PNJ" %}{% elif is_master %}{% translate "Crear personaje" %}{% else %}{% translate "Enviar al máster" %}{% endif %}</button>{% endif %}
+                    <button class="btn btn-texto" name="ir" value="empezar" data-confirmar="{% translate '¿Empezar de nuevo? Se borra todo lo elegido.' %}">{% translate "Empezar de nuevo" %}</button>
+                </span>
+                <span>
+                    <span class="estado-cambios" data-estado-cambios data-sin-guardar="{% translate 'Se guarda al pasar de paso' %}"></span>
+                    {% if step > 0 %}<button class="btn" name="ir" value="atras">← {% translate "Atrás" %}</button>{% endif %}
+                </span>
+            </div>
+        </form>
+
+        {# The character as it will be: follows what is chosen in this step (editores.js); the server, everything else. #}
+        <aside class="vista-viva" data-vista-personaje data-dado="{{ hit_die|default:'' }}"{% if npc %} data-vida-pnj{% endif %} aria-label="{% translate 'Cómo va quedando' %}">
+            <span class="rotulo">{% if npc %}{% translate "Tu PNJ" %}{% else %}{% translate "Tu personaje" %}{% endif %}</span>
+            <div class="carta-viva">
+                <div class="carta-viva-retrato" style="background:{{ draft.name|default:'?'|avatar_color }}">{% if portrait_url %}<img src="{{ portrait_url }}" alt="" referrerpolicy="no-referrer" style="{{ portrait_url|encuadre }}">{% else %}<span data-vivo="inicial">{{ draft.name|initial }}</span>{% endif %}</div>
+                <div class="carta-viva-cuerpo">
+                    <span class="carta-viva-nombre{% if not draft.name %} vacio{% endif %}" data-vivo="nombre" data-vacio="{% translate 'Sin nombre' %}">{{ draft.name|default:_("Sin nombre") }}</span>
+                    <span class="carta-viva-sub"><span data-vivo="raza">{% if race_custom %}{{ race_custom }}{% else %}{{ race.name|default:"—" }}{% endif %}</span><span data-vivo="linaje">{% if subrace and not race_custom %} ({{ subrace.name }}){% endif %}</span>
+                        · <span data-vivo="clase">{% if class_custom %}{{ class_custom }}{% else %}{{ char_class.name|default:"—" }}{% endif %}</span>
+                        · {% translate "nivel" %} <span data-vivo="nivel">{{ level }}</span>{% if player %} · {{ player.username }}{% endif %}</span>
+                    <div class="mini-stats">{% for s in stats %}<div data-stat="{{ s.key }}"><small>{{ s.abbr }}</small><b>{{ s.value }}</b><span>{{ s.mod|signed }}</span></div>{% endfor %}</div>
+                    <div class="mini-datos">
+                        <div><small>{% translate "Vida" %}</small><b data-vivo="vida">{{ hp|default:"—" }}</b></div>
+                        <div><small>{% translate "CA" %}</small><b data-vivo="ca">{{ ac }}</b></div>
+                        <div><small>AP</small><b data-vivo="ap">{{ max_ap }}</b></div>
+                    </div>
+                    {% if weapons or armor or bespoke_weapon or bespoke_armor %}<span class="pequeno atenuado">{% for w in weapons %}{{ w.name }}{% if not forloop.last or armor or bespoke_weapon or bespoke_armor %}, {% endif %}{% endfor %}{% if bespoke_weapon %}{{ bespoke_weapon.name }}{% if armor or bespoke_armor %}, {% endif %}{% endif %}{% if bespoke_armor %}{{ bespoke_armor.name }}{% elif armor %}{{ armor.name }}{% endif %}</span>{% endif %}
+                </div>
+            </div>
+        </aside>
+    </div>
 </section>
 {% endblock %}

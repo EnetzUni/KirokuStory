@@ -1,0 +1,1 @@
+{% if sheet %}{% include "partials/sheet_hidden.html" %}{% else %}{% csrf_token %}<input type="hidden" name="personaje" value="{{ holder.pk|default:'' }}"><input type="hidden" name="donde" value="{{ where }}"><input type="hidden" name="next" value="{{ strip_next|default:request.get_full_path }}">{% endif %}

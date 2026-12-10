@@ -5,8 +5,10 @@ import os
 from django import template
 from django.contrib.staticfiles import finders
 from django.templatetags.static import static
+from django.utils.html import json_script
 
 from .. import wiki as wiki_module
+from ..dynamics import bank_for_form, bank_kinds, skill_fields, skill_parts
 
 register = template.Library()
 
@@ -36,6 +38,38 @@ def wiki(context, text, css_class=""):
 def wiki_inline(context, text):
     resolver = context.get("wiki")
     return resolver.inline(text) if resolver else wiki_module.plain(text)
+
+
+@register.simple_tag(takes_context=True)
+def mensaje(context, text):
+    """A message of a scene, with its marks (**bold**, *italic*, _underlined_, -struck-), its big «#» and small «-#»
+    lines and its [[links]] (wiki.message)."""
+    resolver = context.get("wiki")
+    return resolver.message(text) if resolver else wiki_module.message(text)
+
+
+@register.filter
+def dinamica(text):
+    """A unique skill's text by its parts: the rule it breaks, its steps, how to beat it (dynamics.skill_parts)."""
+    return skill_parts(text)
+
+
+@register.filter
+def campos_gimmick(text):
+    """A skill's text back into the form's parts: rule, description, steps, notes, table, counter."""
+    return skill_fields(text)
+
+
+@register.simple_tag
+def gimmick_bank():
+    """The «Banco de gimmicks» by kind: [(kind, [entries])]."""
+    return bank_kinds()
+
+
+@register.simple_tag
+def gimmick_bank_json():
+    """The bank's data for the forms' picker (mesa.js), once on a page."""
+    return json_script(bank_for_form(), "banco-gimmicks-datos")
 
 
 @register.filter
@@ -108,3 +142,16 @@ def fx_capas(key):
     """The GIF layers of a state or flash of the library (fx.py): [{"src", "blend"}], bottom first."""
     from .. import fx
     return fx.layers(key or "")
+
+
+@register.filter
+def kg(value):
+    """A weight in kilos as people write it: 0,5 · 5 · 1,25 (no trailing zeros), in the reader's language."""
+    if value in (None, ""):
+        return ""
+    from decimal import Decimal, InvalidOperation
+    from django.utils.formats import number_format
+    try:
+        return number_format(Decimal(str(value)).normalize())
+    except InvalidOperation:
+        return value

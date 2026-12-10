@@ -24,6 +24,31 @@ CATEGORIES = [
 ]
 CATEGORY_INFO = {key: (label, intro) for key, label, intro in CATEGORIES}
 
+# A start for an empty page of each kind: the questions its text usually answers, one paragraph each, for the group's
+# text and for the master's secret. The editor offers them while the text is empty (editores.js).
+OUTLINES = {
+    "pnj": ([gettext_noop("Aspecto:"), gettext_noop("Carácter:"), gettext_noop("Qué quiere:"),
+             gettext_noop("Dónde se le encuentra:")],
+            [gettext_noop("Lo que oculta:"), gettext_noop("Sus planes:")]),
+    "lugar": ([gettext_noop("Cómo es:"), gettext_noop("Quién vive aquí:"), gettext_noop("Qué se cuenta de él:")],
+              [gettext_noop("Lo que esconde:")]),
+    "faccion": ([gettext_noop("Quiénes son:"), gettext_noop("Qué buscan:"), gettext_noop("Quién los manda:"),
+                 gettext_noop("Con quién chocan:")],
+                [gettext_noop("Sus verdaderos fines:")]),
+    "objeto": ([gettext_noop("Cómo es:"), gettext_noop("Qué hace:"), gettext_noop("De dónde viene:")],
+               [gettext_noop("Su verdadero poder:")]),
+    "historia": ([gettext_noop("Cuándo:"), gettext_noop("Qué pasó:"), gettext_noop("Quiénes estuvieron:"),
+                  gettext_noop("Qué dejó:")],
+                 [gettext_noop("Lo que nadie sabe:")]),
+}
+
+
+def outlines():
+    """The starts of each kind of page, translated: {category: {"body": text, "secret": text}}."""
+    return {key: {"body": "\n\n".join(gettext(line) + " " for line in body).rstrip(),
+                  "secret": "\n\n".join(gettext(line) + " " for line in secret).rstrip()}
+            for key, (body, secret) in OUTLINES.items()}
+
 
 def link_index(campaign, page=None):
     """Everything [[Name]] can open, for the link finder of the page editor: the pages (but the one
@@ -244,6 +269,7 @@ class PageFormMixin:
             category_radios=[{"radio": radio, "intro": CATEGORY_INFO[radio.data["value"]][1]} for radio in form["category"]],
             link_index=link_index(self.campaign, page),
             deletion=deletion_summary(page) if page is not None else None,
+            outlines=outlines(),
         )
         return context
 

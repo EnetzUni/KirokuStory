@@ -1,0 +1,17 @@
+{% comment %}How a counter looks (counters.widget `w`), by its kind. With `pick`, its pips and steps are buttons that set the
+value they stand for (the value of each button: pick + the number); pressing the last full pip empties it. The words
+for screen readers are in counter_widget.html (w.text): the drawing itself is hidden from them, except its buttons.{% endcomment %}{% load i18n l10n %}{% localize off %}
+{% if w.kind == "numero" %}
+<span class="cnt-numero" aria-hidden="true"><b>{{ w.value }}</b>{% if w.min == 0 %}<small>/ {{ w.max }}</small>{% else %}<small>{{ w.min }} … {{ w.max }}</small>{% endif %}</span>
+{% elif w.kind == "puntos" %}
+<span class="cnt-puntos">{% for p in w.pips %}{% if pick %}<button type="submit" class="cnt-punto{% if p.on %} on{% endif %}" name="accion" value="{{ pick }}{% if p.n == w.value %}{{ p.n|add:-1 }}{% else %}{{ p.n }}{% endif %}" title="{% if p.n == w.value %}{% blocktranslate with n=p.n|add:-1 %}Bajar a {{ n }}{% endblocktranslate %}{% else %}{% blocktranslate with n=p.n %}Poner en {{ n }}{% endblocktranslate %}{% endif %}" aria-label="{% if p.n == w.value %}{% blocktranslate with name=w.counter.name n=p.n|add:-1 %}{{ name }}: bajar a {{ n }}{% endblocktranslate %}{% else %}{% blocktranslate with name=w.counter.name n=p.n %}{{ name }}: poner en {{ n }}{% endblocktranslate %}{% endif %}"></button>{% else %}<i class="cnt-punto{% if p.on %} on{% endif %}" aria-hidden="true"></i>{% endif %}{% endfor %}</span>
+{% elif w.kind == "barra" or w.kind == "deslizador" %}
+<span class="cnt-barra{% if w.kind == 'deslizador' %} con-tirador{% endif %}" aria-hidden="true"><span style="width:{{ w.pct }}%"></span>{% if w.kind == "deslizador" %}<i style="left:{{ w.pct }}%"></i>{% endif %}</span>
+{% elif w.kind == "circular" %}
+<span class="cnt-circulo" style="--pct:{{ w.pct }}" aria-hidden="true"><b>{{ w.value }}</b></span>
+{% elif w.kind == "reloj" %}
+<svg class="cnt-reloj" viewBox="-1.1 -1.1 2.2 2.2" aria-hidden="true" focusable="false">{% for s in w.segments %}<path d="{{ s.d }}"{% if s.on %} class="on"{% endif %}></path>{% endfor %}</svg>
+{% elif w.kind == "escala" %}
+<ol class="cnt-escala">{% for s in w.steps %}<li class="{% if s.on %}on{% elif s.past %}pasado{% endif %}">{% if pick %}<button type="submit" name="accion" value="{{ pick }}{{ s.n }}"{% if s.on %} aria-current="step"{% endif %} aria-label="{% blocktranslate with name=w.counter.name step=s.name %}{{ name }}: {{ step }}{% endblocktranslate %}">{{ s.name }}</button>{% else %}<span{% if s.on %} aria-current="step"{% endif %}>{{ s.name }}</span>{% endif %}</li>{% endfor %}</ol>
+{% endif %}
+{% endlocalize %}

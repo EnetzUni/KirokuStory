@@ -1,0 +1,70 @@
+{% load i18n mesa almacen %}{% comment %}
+«Más información» of a fight card (views_turns.combat_info): its weapons, attacks and abilities, as far as the reader knows
+them (game rule 24). Players: of a hidden one, nothing; of an unknown one, how it looks; of a known one and of the party,
+everything. The master sees everything and says here what the players know. Shown in a box over the fight (turns.html,
+#info-combate), or on a page of its own without JavaScript.
+{% endcomment %}<div id="info-combate-cuerpo" class="info-combate-cuerpo">
+    <header class="info-cabeza">
+        <span class="avatar info-avatar{% if level == 'oculto' %} silueta-avatar{% endif %}" style="background:{% if character %}{{ character|avatar_color }}{% else %}#4A4640{% endif %}" aria-hidden="true">{% if portrait %}<img src="{{ portrait }}" referrerpolicy="no-referrer" style="{{ portrait|encuadre }}" alt="">{% elif level == 'oculto' %}?{% else %}{{ name|initial }}{% endif %}</span>
+        <div class="pila-s" style="gap:2px;min-width:0">
+            <h2 id="info-combate-titulo" class="info-nombre">{{ name }}</h2>
+            {% if level == "conocido" and character %}<span class="pequeno atenuado">{{ race.name }} · {{ char_class.name }} {{ level_number }}</span>{% endif %}
+        </div>
+    </header>
+
+    {% if is_master and character %}
+    {# What the players know of it: hidden (nothing), unknown (how it looks) or known (everything). #}
+    <form method="post" action="{% url 'turns_info' campaign.pk c.pk %}" class="info-conocimiento" data-ajax data-auto data-target="#info-combate-cuerpo">{% csrf_token %}
+        <fieldset class="fila-s" style="border:0;padding:0;margin:0">
+            <legend class="rotulo">{% translate "Lo que saben los jugadores" %}</legend>
+            {% for key, label in knowledge_choices %}
+            <label class="chip" title="{% translate label %}"><input type="radio" name="conocimiento" value="{{ key }}"{% if key == knowledge %} checked{% endif %}>{% if key == "oculto" %}{% translate "Oculto" %}{% elif key == "desconocido" %}{% translate "Desconocido" %}{% else %}{% translate "Conocido" %}{% endif %}</label>
+            {% endfor %}
+            <button class="btn btn-pequeno sin-js">{% translate "Guardar" %}</button>
+        </fieldset>
+        <span class="pequeno atenuado">{% if knowledge == "oculto" %}{% translate "No saben cómo es ni lo que hace: ven su silueta y «???»." %}{% elif knowledge == "desconocido" %}{% translate "Saben cómo es, pero no sus armas, ataques ni habilidades." %}{% else %}{% translate "Saben cómo es y todo lo que hace." %}{% endif %}</span>
+    </form>
+    {% endif %}
+
+    {% if level == "sin-ficha" %}
+    <p class="atenuado">{% translate "Un enemigo sin ficha: no hay armas ni habilidades que contar." %}</p>
+    {% elif level == "oculto" %}
+    <p class="info-aviso">{% translate "No sabéis nada de él: ni cómo es ni lo que puede hacer." %}</p>
+    {% elif level == "desconocido" %}
+    <p class="info-aviso">{% translate "Sabéis cómo es, pero no qué armas lleva ni qué puede hacer. Todavía." %}</p>
+    {% else %}
+    <section class="pila-s" aria-labelledby="info-armas">
+        <h3 id="info-armas" class="rotulo">{% translate "Armas y ataques" %}</h3>
+        {% for w in weapons %}
+        <div class="info-arma">
+            <div class="fila-s" style="justify-content:space-between"><b>{{ w.name }}</b>{% if w.to_hit is not None %}<span class="pastilla" title="{% translate 'Golpe' %}">{% translate "Golpe" %} {{ w.to_hit|signed }}</span>{% endif %}</div>
+            {% if w.traits %}<span class="fila-s" style="gap:4px">{% for t in w.traits %}<span class="pastilla p-acento">{{ t }}</span>{% endfor %}</span>{% endif %}
+            <ul class="lista-limpia info-ataques">
+                {% for a in w.attacks %}<li><span>{{ a.name }}</span> <b>{{ a.damage }}</b> <span class="pequeno atenuado">{{ a.meta }}</span></li>{% endfor %}
+            </ul>
+        </div>
+        {% empty %}<p class="atenuado">{% translate "No lleva armas equipadas." %}</p>{% endfor %}
+    </section>
+    {% if unique_skill or gimmicks %}
+    <section class="pila-s" aria-label="{% translate 'Habilidad única y gimmicks' %}">
+        {% if unique_skill %}{% include "partials/unique_skill_card.html" with name=unique_skill.ability.name text=unique_skill.ability.description hint=enemy_dynamic owner="" %}{% endif %}
+        {% for row in gimmicks %}{% include "partials/unique_skill_card.html" with name=row.ability.name text=row.ability.description hint=enemy_dynamic owner="" %}{% endfor %}
+    </section>
+    {% endif %}
+    <section class="pila-s" aria-labelledby="info-habilidades">
+        <h3 id="info-habilidades" class="rotulo">{% translate "Habilidades" %}</h3>
+        {% for row in abilities %}
+        <details class="info-habilidad">
+            <summary><b>{{ row.ability.name }}</b>{% if row.has_uses %} <span class="pastilla">{{ row.uses_left }}/{{ row.max_uses }}</span>{% endif %}{% if row.has_cooldown %} <span class="pastilla" title="{% translate 'Enfriamiento' %}">{% if row.cooldown_left %}{% blocktranslate count n=row.cooldown_left %}lista en {{ n }} ronda{% plural %}lista en {{ n }} rondas{% endblocktranslate %}{% else %}{% blocktranslate count n=row.cooldown_rounds %}cada {{ n }} ronda{% plural %}cada {{ n }} rondas{% endblocktranslate %}{% endif %}</span>{% endif %}</summary>
+            <p class="pequeno" style="margin:4px 0 0;white-space:pre-line">{{ row.ability.description|default:_("Sin descripción.") }}</p>
+        </details>
+        {% empty %}<p class="atenuado">{% translate "No tiene habilidades propias." %}</p>{% endfor %}
+    </section>
+    {% if spells %}
+    <section class="pila-s" aria-labelledby="info-conjuros">
+        <h3 id="info-conjuros" class="rotulo">{% translate "Conjuros" %}</h3>
+        <p class="pequeno" style="margin:0">{{ spells|join:", " }}</p>
+    </section>
+    {% endif %}
+    {% endif %}
+</div>

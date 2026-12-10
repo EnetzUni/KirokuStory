@@ -1,0 +1,275 @@
+/* Kiroku Story · the cards of a fight (turns.html, partials/combat_card.html), over what mesa.css gives them.
+   The aim is a card that feels like one in the hand, as in the card games whose tables are a pleasure to touch: the picture
+   on top; hit points and AP as two gems at its foot and, unfolded, as two big dials with − and + at their sides; the states
+   as little icons; and everything that changes answers at once and shows it (cards.js): a number flies off the picture, the
+   card shakes when it is hit and glows when it heals, the bar keeps a yellow trail of what was lost for a moment, a stamp
+   falls when it is out. With the pointer over it, a folded card lifts a little and tilts towards it, with a sheen of light. */
+
+/* The two icons drawn with CSS (no HTML on each card): a heart for hit points, a shield for AP. */
+:root{
+  --i-corazon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 21.3s-7.6-4.7-10.1-9.4C.3 8.6 2.2 4 6.4 4c2.3 0 3.8 1.3 4.7 2.7L12 8l.9-1.3C13.8 5.3 15.3 4 17.6 4c4.2 0 6.1 4.6 4.5 7.9C19.6 16.6 12 21.3 12 21.3z'/%3E%3C/svg%3E");
+  --i-escudo:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1.8 3.6 5v6.2c0 5.3 3.5 9.9 8.4 11.3 4.9-1.4 8.4-6 8.4-11.3V5L12 1.8z'/%3E%3C/svg%3E");
+  --c-vida:#B3261E; --c-vida-mas:#4F7A28; --c-ap:#2F5F96; --c-ap-mas:#5A8BC4; --c-rastro:#F2C14E;
+}
+/* Each state's colour is its kind's (mesa.css .tono-*); one of no kind, an earthy grey. */
+.tono-otro,.icono-estado.mas{--tono:#7A7150}
+.tono-electrificado{--tono:#3F6FD1}
+.tono-confundido{--tono:#A88A12}
+
+/* ---------- The folded card: it lifts and tilts under the pointer ---------- */
+#turnos .carta{transition:transform .18s cubic-bezier(.2,.8,.3,1.25),box-shadow .18s}
+@media (hover:hover){
+  #turnos .carta:not([open]):hover{z-index:3;transform:perspective(700px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg)) scale(1.035)}
+  #turnos .carta:not([open]):not(.actual):hover{box-shadow:0 12px 24px rgba(40,54,24,.32)}
+  #turnos .carta:not([open]):hover .carta-brillo{opacity:1}
+}
+/* Pressed: it sinks a little, as a card under a finger. */
+#turnos .carta:not([open])>summary:active{transform:scale(.97)}
+#turnos .carta-retrato{transition:transform .08s;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
+/* Held down on a touch screen (its whole picture comes, cards.js): it sinks slowly, so the finger feels it coming. */
+#turnos .carta:not([open])>summary.apretando{transform:scale(.95);transition:transform .5s ease-in}
+.carta-retrato img{-webkit-user-drag:none;user-select:none}
+/* The sheen: a soft light where the pointer is (cards.js gives --gx and --gy). */
+.carta-brillo{position:absolute;inset:0;z-index:1;pointer-events:none;opacity:0;transition:opacity .25s;mix-blend-mode:soft-light;
+  background:radial-gradient(circle at var(--gx,50%) var(--gy,25%),rgba(255,255,255,.75),rgba(255,255,255,0) 58%)}
+.carta[open] .carta-brillo{display:none}
+
+/* ---------- The foot of the tile: its states, its name, its gems ---------- */
+.carta-ficha-pie{gap:3px;padding-top:26px}
+.carta-iconos{display:flex;flex-wrap:wrap;gap:3px;margin-bottom:1px}
+.icono-estado{position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;width:25px;height:25px;
+  border-radius:50%;font-style:normal;font-size:15px;line-height:1;color:#FFFFFF;font-weight:700;
+  background:radial-gradient(circle at 35% 30%,color-mix(in srgb,var(--tono) 55%,#FFFFFF),var(--tono) 70%);
+  border:1.5px solid rgba(255,255,255,.95);box-shadow:0 1px 4px rgba(0,0,0,.6)}
+.icono-estado b{position:absolute;right:-5px;bottom:-5px;min-width:14px;height:14px;padding:0 3px;border-radius:7px;background:#FFFFFF;color:#2A2A22;
+  font-size:9px;line-height:14px;text-align:center;font-family:system-ui,"Segoe UI",sans-serif;box-shadow:0 1px 2px rgba(0,0,0,.4)}
+.icono-estado.mas{background:rgba(0,0,0,.6);font-size:10px}
+.carta-gemas{display:flex;align-items:center;gap:4px;min-width:0}
+.carta-gemas .barra{flex:1 1 auto;min-width:8px;height:5px;background:rgba(255,255,255,.3)}
+.carta-gemas .barra>span{transition:width .45s ease-out}
+.gema{flex:none;display:inline-flex;align-items:center;gap:3px;height:20px;padding:0 6px 0 4px;border-radius:10px;
+  font-size:12px;font-weight:700;line-height:1;color:#FFFFFF;font-variant-numeric:lining-nums tabular-nums;
+  background:rgba(12,12,8,.62);border:1px solid rgba(255,255,255,.6);box-shadow:0 1px 3px rgba(0,0,0,.4)}
+.gema::before{content:"";flex:none;width:11px;height:11px;background:currentColor;-webkit-mask:var(--i) center/contain no-repeat;mask:var(--i) center/contain no-repeat}
+.gema-vida{--i:var(--i-corazon)}
+.gema-vida::before{background:#FF6F66}
+.gema-ap{--i:var(--i-escudo)}
+.gema-ap::before{background:#9CC3F2}
+/* Low on hit points: the heart beats red. */
+.gema-vida.baja{background:#9E1B1B;border-color:#FFD0CA;animation:latido 1.1s ease-in-out infinite}
+.gema-vida.baja::before{background:#FFFFFF}
+@keyframes latido{0%,100%{transform:scale(1)}12%{transform:scale(1.14)}24%{transform:scale(1)}36%{transform:scale(1.08)}}
+.carta.muerta .gema-vida.baja,.carta.vencida .gema-vida.baja{animation:none}
+@container (max-width:104px){.gema{height:18px;padding:0 4px 0 3px;font-size:11px}.gema::before{width:9px;height:9px}.icono-estado{width:21px;height:21px;font-size:12px}}
+
+/* ---------- «Ver la imagen entera»: on the tile with the pointer over it; on the open card, always ----------
+   On the left: the right side has the order and the master's «Pifia» and «Crítico»; under the ribbon of the turn,
+   when there is one. */
+.carta-ver{position:absolute;z-index:3;top:6px;left:6px;width:30px;height:30px;padding:0;border-radius:50%;cursor:zoom-in;
+  display:flex;align-items:center;justify-content:center;font-size:15px;line-height:1;color:#FFFFFF;
+  border:1px solid rgba(255,255,255,.85);background:rgba(20,24,12,.6);box-shadow:0 1px 3px rgba(0,0,0,.45);opacity:0;transition:opacity .15s,transform .15s}
+.carta-retrato:has(.carta-turno) .carta-ver{top:34px}
+.carta-ver:hover,.carta-ver:focus-visible{opacity:1;transform:scale(1.1);outline:none;box-shadow:0 0 0 3px rgba(255,255,255,.6)}
+@media (hover:hover){.carta:not([open]) .carta-retrato:hover .carta-ver{opacity:1}}
+@media (hover:none){.carta:not([open]) .carta-ver{display:none}}
+.carta[open] .carta-ver{opacity:1;top:auto;bottom:8px;left:8px;width:36px;height:36px;font-size:17px}
+
+/* ---------- The open card ---------- */
+.carta{container:carta/inline-size}
+.carta[open]>.carta-retrato{height:124px}
+@container carta (min-width:420px){.carta[open]>.carta-retrato{height:156px}}
+.carta[open]>.carta-retrato .carta-inicial{font-size:48px}
+#turnos .carta-cuerpo{gap:9px;padding:10px 10px 12px}
+.carta-titulo{gap:10px}
+/* Its initiative, a round token beside its name. */
+#turnos .carta .iniciativa{flex:none;width:42px;height:42px;padding:0;border-radius:50%;border:2px solid var(--copper);background:var(--surface);
+  font-size:17px;font-weight:700;text-align:center;color:var(--text);box-shadow:inset 0 -2px 0 rgba(188,108,37,.25);-moz-appearance:textfield;appearance:textfield}
+#turnos .carta input.iniciativa::-webkit-inner-spin-button,#turnos .carta input.iniciativa::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+#turnos .carta input.iniciativa::placeholder{font-size:12px;color:var(--muted)}
+#turnos .carta input.iniciativa:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 3px rgba(96,108,56,.3)}
+
+/* ---------- The dials: hit points and AP ---------- */
+.diales{display:grid;grid-template-columns:repeat(auto-fit,minmax(116px,1fr));gap:8px}
+.dial{--dial:var(--c-vida);--dial-mas:var(--c-vida-mas);--i:var(--i-corazon);position:relative;display:flex;flex-direction:column;gap:5px;min-width:0;
+  padding:6px 6px 8px;border-radius:12px;background:var(--surface2);border:1px solid var(--line)}
+.dial-ap{--dial:var(--c-ap);--dial-mas:var(--c-ap-mas);--i:var(--i-escudo)}
+.dial-nombre{display:flex;align-items:center;justify-content:center;gap:5px;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.dial-nombre::before{content:"";width:12px;height:12px;background:var(--dial);-webkit-mask:var(--i) center/contain no-repeat;mask:var(--i) center/contain no-repeat}
+.dial-mandos{display:flex;align-items:center;justify-content:space-between;gap:4px}
+.dial-cifra{flex:1 1 auto;min-width:0;text-align:center;font-size:25px;line-height:1.05;white-space:nowrap;font-variant-numeric:lining-nums tabular-nums}
+.dial-cifra small{font-size:13px;font-weight:400;color:var(--muted)}
+.dial-cifra.bota{animation:bota .22s ease-out}
+@keyframes bota{0%{transform:scale(1)}40%{transform:scale(1.18)}100%{transform:scale(1)}}
+.dial-btn{flex:none;width:38px;height:38px;padding:0;border:0;border-radius:50%;cursor:pointer;font:inherit;font-size:24px;font-weight:700;line-height:1;
+  display:inline-flex;align-items:center;justify-content:center;color:#FFFFFF;background:var(--dial);
+  box-shadow:0 3px 0 color-mix(in srgb,var(--dial) 55%,#000),0 4px 6px rgba(0,0,0,.18);transition:transform .06s,box-shadow .06s,filter .15s;
+  touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+/* A narrow card (half of its side): the dials one under the other, each across: its name, − number +, its bar. */
+@container carta (max-width:330px){
+  .diales{grid-template-columns:minmax(0,1fr);gap:6px}
+  .dial{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:4px 8px;padding:6px 8px 8px}
+  .dial-nombre{justify-content:flex-start;min-width:52px}
+  .dial-barra{grid-column:1/-1}
+}
+.dial-btn.mas{background:var(--dial-mas);box-shadow:0 3px 0 color-mix(in srgb,var(--dial-mas) 55%,#000),0 4px 6px rgba(0,0,0,.18)}
+.dial-btn:hover{filter:brightness(1.1)}
+.dial-btn:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.dial-btn:active,.dial-btn.pulsado{transform:translateY(3px);box-shadow:0 0 0 transparent,0 1px 2px rgba(0,0,0,.2)}
+/* Its bar: what it has, and for a moment a yellow trail of what it just lost (cards.js moves them). */
+.dial-barra{position:relative;height:10px;border-radius:5px;background:var(--track);overflow:hidden}
+.dial-rastro,.dial-relleno{position:absolute;left:0;top:0;bottom:0;border-radius:inherit}
+.dial-rastro{background:var(--c-rastro);transition:width .55s ease-in .5s}
+.dial-relleno{background:var(--dial);transition:width .25s ease-out}
+.dial.baja .dial-relleno{animation:barra-baja 1.1s ease-in-out infinite}
+@keyframes barra-baja{50%{filter:brightness(1.35)}}
+.dial.baja .dial-cifra>span{color:var(--c-vida)}
+/* What the presses add up to, before they are sent: over the number, «−3» or «+2». */
+.dial-suma{position:absolute;top:-9px;left:50%;transform:translateX(-50%);z-index:2;min-width:30px;padding:1px 8px;border-radius:11px;pointer-events:none;
+  font-size:13px;font-weight:700;line-height:20px;text-align:center;color:#FFFFFF;background:var(--dial);box-shadow:0 2px 6px rgba(0,0,0,.3);
+  font-variant-numeric:lining-nums tabular-nums;animation:suma-entra .18s ease-out}
+.dial-suma.sube{background:var(--dial-mas)}
+@keyframes suma-entra{from{transform:translate(-50%,4px) scale(.7);opacity:0}}
+.dial.no .dial-cifra{animation:no-puede .3s}
+@keyframes no-puede{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+.dial.pendiente{border-color:var(--dial)}
+
+/* ---------- Damage: how much, then «Daño» (Enter) or «Curar» (Shift + Enter) ---------- */
+.carta-dano .carta-fila{gap:6px}
+.carta-dano .entrada-num{flex:1 1 60px;max-width:96px;font-size:18px;text-align:center}
+.carta-dano .btn-peligro,.carta-dano .btn-bien{flex:1 1 auto}
+.carta-dano .btn span[aria-hidden]{font-size:15px}
+.carta-dano .carta-armadura>summary{min-height:28px;padding:0 4px;font-size:13px}
+.carta-dano .carta-armadura:not([open]){margin-top:-4px}
+
+/* ---------- States: a tag with its icon, its rounds and its × ---------- */
+.carta-estados{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
+.carta-estados .estados{display:flex;flex-wrap:wrap;gap:5px}
+#turnos .estado-tag{padding-left:3px;min-height:30px;transition:transform .12s,box-shadow .12s}
+.estado-abrir{display:inline-flex;align-items:center;gap:5px;min-height:28px;padding:0 2px 0 0;border:0;background:none;font:inherit;color:inherit;cursor:pointer;text-align:left}
+.estado-abrir:focus-visible{outline:2px solid var(--text);outline-offset:2px;border-radius:12px}
+.estado-tag:hover{box-shadow:0 2px 6px rgba(40,54,24,.18)}
+.estado-signo{flex:none;width:24px;height:24px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:14px;line-height:1;font-weight:700;
+  color:#FFFFFF;background:radial-gradient(circle at 35% 30%,color-mix(in srgb,var(--tono) 50%,#FFFFFF),var(--tono) 72%)}
+.estado-nuevo{display:none}
+.js .estado-nuevo{display:inline-flex;align-items:center;gap:4px;min-height:30px;padding:0 12px;border-radius:15px;border:1.5px dashed var(--line);
+  background:transparent;color:var(--muted);font:inherit;font-size:13px;font-weight:700;cursor:pointer;transition:background .12s,border-color .12s,color .12s}
+.estado-nuevo:hover,.estado-nuevo:focus-visible,.estado-nuevo[aria-expanded=true]{border-color:var(--accent);border-style:solid;color:var(--text);background:var(--surface2);outline:none}
+.estado-tag.nuevo,.icono-estado.nuevo{animation:chip-entra .4s cubic-bezier(.3,1.6,.5,1)}
+@keyframes chip-entra{from{transform:scale(.3);opacity:0}}
+
+/* ---------- Counters on the card, with − and + ---------- */
+/* Each one a small panel like the dials: its name and its value on top, then − its drawing + across the card. */
+#turnos .carta-contadores{gap:6px}
+#turnos .carta-contadores .cnt{flex-direction:column;align-items:stretch;gap:5px;padding:6px 8px 8px 10px;border-radius:12px;background:var(--surface2);border-left-width:5px}
+#turnos .carta-contadores .cnt-cab{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none}
+#turnos .carta-contadores .cnt-nombre{overflow-wrap:normal;min-width:0}
+#turnos .carta-contadores .cnt-mandos{flex:none;width:100%;justify-content:space-between;gap:8px}
+#turnos .carta-contadores .cnt-mandos>.cnt-puntos{justify-content:center;flex:1 1 auto}
+#turnos .carta-contadores .cnt-mandos>.cnt-barra{flex:1 1 auto;min-width:40px;height:11px}
+#turnos .carta-contadores .cnt-circulo,#turnos .carta-contadores .cnt-reloj{width:32px;height:32px;margin:0 auto}
+#turnos .carta-contadores .cnt-escala{display:flex;flex:1 1 auto}
+#turnos .carta-contadores .cnt-btn{width:34px;min-width:34px;height:34px;min-height:34px;padding:0;border-radius:50%;font-size:19px;font-weight:700;
+  color:#FFFFFF;background:var(--contador);border:0;box-shadow:0 3px 0 color-mix(in srgb,var(--contador) 55%,#000)}
+#turnos .carta-contadores .cnt-btn:active{transform:translateY(3px);box-shadow:none}
+#turnos .carta-contadores .cnt-btn:disabled{opacity:.35;box-shadow:none}
+#turnos .carta-contadores .cnt-deslizar{width:100%}
+
+/* ---------- What it knows and the master's tools ---------- */
+.carta-saber{display:flex;flex-direction:column;gap:6px}
+.carta-saber .carta-info{align-self:flex-start}
+#turnos .carta-maestro{gap:6px;padding-top:8px}
+.carta-le-toca{font-weight:700}
+
+/* ---------- The box over a card: what a state does, its rounds; or the states to put on it ---------- */
+.carta-pop{position:absolute;z-index:1500;width:min(340px,calc(100vw - 16px));max-height:min(70vh,520px);display:flex;flex-direction:column;
+  background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 40px rgba(30,36,16,.35);
+  animation:pop-entra .16s ease-out}
+.carta-pop[hidden]{display:none}
+@keyframes pop-entra{from{opacity:0;transform:translateY(-6px) scale(.98)}}
+.carta-pop-cabeza{display:flex;align-items:center;gap:10px;padding:10px 10px 8px 14px;border-bottom:1px solid var(--line)}
+.carta-pop-cabeza .estado-signo{width:30px;height:30px;font-size:16px}
+.carta-pop-titulo{flex:1;min-width:0;font-size:17px;line-height:1.2}
+.carta-pop-titulo small{display:block;font-size:12px;font-weight:400;color:var(--muted)}
+.carta-pop-cerrar{flex:none;width:36px;height:36px;border:0;border-radius:50%;background:transparent;font-size:18px;cursor:pointer;color:var(--text)}
+.carta-pop-cerrar:hover,.carta-pop-cerrar:focus-visible{background:var(--surface2);outline:none}
+.carta-pop-cuerpo{overflow:auto;padding:10px 14px 14px;display:flex;flex-direction:column;gap:10px}
+.carta-pop-texto{margin:0;font-size:14px;line-height:1.45;white-space:pre-line;max-height:170px;overflow:auto}
+.carta-pop-fila{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.carta-pop-fila>span{font-size:13px;font-weight:700;color:var(--muted)}
+/* A small dial: − number + (rounds, intensity). */
+.paso{display:inline-flex;align-items:center;gap:6px}
+.paso button{width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:var(--surface2);font:inherit;font-size:20px;font-weight:700;line-height:1;cursor:pointer;color:var(--text);
+  box-shadow:0 2px 0 var(--line);touch-action:manipulation}
+.paso button:hover{background:var(--accent-soft)}
+.paso button:active{transform:translateY(2px);box-shadow:none}
+.paso button:disabled{opacity:.4;cursor:default}
+.paso output{min-width:34px;text-align:center;font-size:20px;font-weight:700;font-variant-numeric:lining-nums tabular-nums}
+.carta-pop-quitar{align-self:flex-start;color:var(--danger-text)}
+/* The states to put on: a grid of buttons with their icons. */
+.paleta-estados{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:6px}
+.paleta-estado{display:flex;align-items:center;gap:7px;min-height:40px;padding:4px 8px 4px 5px;border-radius:20px;cursor:pointer;text-align:left;
+  font:inherit;font-size:14px;line-height:1.15;color:var(--text);border:1px solid color-mix(in srgb,var(--tono) 45%,var(--line));
+  background:color-mix(in srgb,var(--tono) 8%,var(--surface));transition:transform .1s,background .12s,box-shadow .12s}
+.paleta-estado:hover,.paleta-estado:focus-visible{background:color-mix(in srgb,var(--tono) 18%,var(--surface));box-shadow:0 2px 8px rgba(40,54,24,.18);outline:none;transform:translateY(-1px)}
+.paleta-estado:active{transform:scale(.96)}
+.paleta-estado .estado-signo{width:28px;height:28px;font-size:15px}
+.paleta-estado.ya{border-style:dashed}
+.paleta-estado.ya::after{content:"✓";margin-left:auto;color:var(--accent);font-weight:700}
+.paleta-buscar{width:100%;min-height:38px}
+/* A phone: the box comes up from the bottom of the screen, over a dimmed page. */
+.carta-pop-velo{position:fixed;inset:0;z-index:1499;background:rgba(20,24,10,.35);animation:velo-entra .2s}
+.carta-pop-velo[hidden]{display:none}
+@keyframes velo-entra{from{opacity:0}}
+@media (max-width:600px){
+  .carta-pop{position:fixed;left:0!important;right:0;top:auto!important;bottom:0;width:auto;max-height:78vh;border-radius:18px 18px 0 0;
+    padding-bottom:env(safe-area-inset-bottom);animation:hoja-sube .22s ease-out}
+  .carta-pop::before{content:"";align-self:center;width:42px;height:5px;margin-top:8px;border-radius:3px;background:var(--line)}
+  .paleta-estados{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@keyframes hoja-sube{from{transform:translateY(100%)}}
+
+/* ---------- What changed, shown (cards.js) ---------- */
+/* A number that flies off the picture: red when it is hit, green when it heals, blue for AP. */
+.golpe{position:absolute;left:50%;top:46%;z-index:5;pointer-events:none;transform:translate(-50%,-50%);
+  font-size:30px;font-size:clamp(22px,26cqi,46px);font-weight:700;line-height:1;white-space:nowrap;color:#FFFFFF;
+  -webkit-text-stroke:5px #6A0C0C;paint-order:stroke fill;text-shadow:0 3px 8px rgba(0,0,0,.55);font-variant-numeric:lining-nums;
+  animation:golpe-vuela 1.35s cubic-bezier(.2,.7,.3,1) forwards}
+.golpe::before{content:"";position:absolute;left:50%;top:50%;z-index:-1;width:2.3em;height:2.3em;transform:translate(-50%,-50%) rotate(12deg);
+  background:#D42A1F;clip-path:polygon(50% 0,61% 30%,95% 18%,72% 45%,100% 62%,66% 66%,74% 100%,50% 76%,26% 100%,34% 66%,0 62%,28% 45%,5% 18%,39% 30%);
+  animation:mancha 1.35s ease-out forwards}
+.golpe.cura{color:#F2FFE6;-webkit-text-stroke-color:#1F4A12}
+.golpe.cura::before{background:radial-gradient(circle,rgba(150,220,110,.85),rgba(150,220,110,0) 65%);clip-path:none;border-radius:50%}
+.golpe.ap{top:62%;left:32%;font-size:clamp(17px,18cqi,32px);color:#E6F0FF;-webkit-text-stroke-color:#17345A}
+.golpe.ap::before{background:#3E77B8;clip-path:none;width:1.9em;height:2.1em;-webkit-mask:var(--i-escudo) center/contain no-repeat;mask:var(--i-escudo) center/contain no-repeat;transform:translate(-50%,-50%)}
+.golpe.ap.cura::before{background:#6FA1DA}
+/* A hit its AP stopped whole: the shield, with a 0, in the middle. */
+.golpe.parado{left:50%;top:46%;font-size:clamp(22px,24cqi,40px)}
+@keyframes golpe-vuela{0%{opacity:0;transform:translate(-50%,-50%) scale(.3)}12%{opacity:1;transform:translate(-50%,-50%) scale(1.35)}
+  26%{transform:translate(-50%,-50%) scale(1)}70%{opacity:1;transform:translate(-50%,-95%) scale(1)}100%{opacity:0;transform:translate(-50%,-140%) scale(.9)}}
+@keyframes mancha{0%{opacity:0}10%{opacity:.95}60%{opacity:.85}100%{opacity:0}}
+/* Hit: the card shakes and its picture flashes red. Healed: a green glow. */
+.carta.sacudida{animation:sacudida .42s cubic-bezier(.36,.07,.19,.97)}
+@keyframes sacudida{10%,90%{transform:translateX(-1px)}20%,80%{transform:translateX(3px) rotate(.6deg)}30%,50%,70%{transform:translateX(-5px) rotate(-.8deg)}40%,60%{transform:translateX(5px) rotate(.8deg)}}
+.golpe-flash{position:absolute;inset:0;z-index:4;pointer-events:none;background:radial-gradient(circle at 50% 45%,rgba(255,60,40,.55),rgba(160,0,0,.25) 70%);
+  mix-blend-mode:hard-light;animation:flash-rojo .45s ease-out forwards}
+.golpe-flash.cura{background:radial-gradient(circle at 50% 45%,rgba(190,255,150,.6),rgba(80,160,40,.15) 70%);mix-blend-mode:screen;animation-duration:.8s}
+@keyframes flash-rojo{from{opacity:1}to{opacity:0}}
+.carta.curada{box-shadow:0 0 0 2px rgba(120,190,80,.9),0 0 22px 6px rgba(140,210,90,.65)!important;transition:box-shadow .6s}
+/* Its stamp fits the tile: smaller on a narrow one, in two lines if it must. */
+.carta:not([open]) .carta-sello{font-size:clamp(9px,9cqi,13px);white-space:normal;text-align:center;line-height:1.1;max-width:88cqi;padding:2px 6px}
+/* Out of the fight: its stamp falls on the picture. */
+.carta-sello.cae{animation:sello-cae .5s cubic-bezier(.3,1.5,.5,1)}
+@keyframes sello-cae{0%{opacity:0;transform:translate(-50%,-50%) rotate(-30deg) scale(2.6)}60%{opacity:1}100%{opacity:1;transform:translate(-50%,-50%) rotate(-12deg) scale(1)}}
+/* A card that unfolds: its body comes in from under the picture. */
+.carta.abriendo[open] .carta-cuerpo{animation:cuerpo-entra .26s ease-out}
+@keyframes cuerpo-entra{from{opacity:0;transform:translateY(-8px)}}
+
+@media (prefers-reduced-motion:reduce){
+  #turnos .carta,#turnos .carta-retrato,.carta-brillo,.gema-vida.baja,.dial.baja .dial-relleno,.dial-cifra.bota,.carta.sacudida,.carta.abriendo[open] .carta-cuerpo,
+  .estado-tag.nuevo,.icono-estado.nuevo,.carta-sello.cae,.carta-pop,.dial.no .dial-cifra{animation:none!important;transition:none!important}
+  #turnos .carta:not([open]):hover{transform:none}
+  .golpe{animation:golpe-quieto 1.3s linear forwards}
+  .golpe::before{animation:none;opacity:.85}
+  @keyframes golpe-quieto{0%,75%{opacity:1}100%{opacity:0}}
+  .dial-rastro,.dial-relleno,.carta-gemas .barra>span{transition:none}
+}

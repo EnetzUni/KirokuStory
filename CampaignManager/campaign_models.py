@@ -65,6 +65,7 @@ class Session(models.Model):
     loot = models.CharField(max_length=300, blank=True)
     master_notes = models.TextField(blank=True, help_text="Only masters see them")
     published = models.BooleanField(default=False)
+    video = models.URLField(max_length=300, blank=True, help_text="Where the session's recording is (YouTube…)")
 
     objects = SessionQuerySet.as_manager()
 
@@ -103,6 +104,10 @@ class TimelineEvent(models.Model):
     location = models.ForeignKey("MapLocation", on_delete=models.SET_NULL, null=True, blank=True, related_name="events")
     hidden = models.BooleanField(default=False)
     secret = models.TextField(blank=True, help_text="Only masters see it, even when the event is visible")
+    # Something important: it stands out on the line and has a screen of its own (its «Crónica»), with the whole story
+    # and its pictures (TimelineEventImage).
+    important = models.BooleanField(default=False, help_text="It stands out and has its own screen, its chronicle")
+    chronicle = models.TextField(blank=True, help_text="The whole story, on its own screen. [[Name]] links a page or a sheet")
 
     objects = TimelineEventQuerySet.as_manager()
 
@@ -118,6 +123,118 @@ class TimelineEvent(models.Model):
             raise ValidationError({"session": "The session belongs to another campaign."})
         if self.location_id and self.campaign_id and self.location.map.campaign_id != self.campaign_id:
             raise ValidationError({"location": "The location belongs to another campaign."})
+
+    @property
+    def cover(self):
+        """The first of its pictures, on top of its chronicle and on its card. Load `images` with prefetch_related."""
+        return next(iter(self.images.all()), None)
+
+
+class TimelineEventImage(models.Model):
+    """A picture of an important event's chronicle, in the image store, with what it shows."""
+    MAX = 12
+
+    event = models.ForeignKey(TimelineEvent, on_delete=models.CASCADE, related_name="images")
+    url = ImagenURLField(help_text="The picture, in the image store or another site")
+    caption = models.CharField(max_length=200, blank=True)
+    order = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["event", "order", "id"]
+
+    def __str__(self):
+        return f"{self.event_id}: {self.url}"
+
+
+# ---------------------------------------------------------------------------
+# Counters (counters.py): the master's own tracks for the sheets of a campaign
+# ---------------------------------------------------------------------------
+
+class Counter(models.Model):
+    """A track the master adds to a campaign: on each sheet it goes on (Cordura, Oxígeno for one dive…), or one for the
+    whole party (a threat clock). It belongs to the campaign, so a character brought from another campaign gets it at
+    its start and keeps its own numbers there. Switched off, it is kept with its values, out of sight."""
+
+    class Kind(models.TextChoices):
+        NUMERO = "numero", "Número (7 / 10)"
+        PUNTOS = "puntos", "Puntos"
+        BARRA = "barra", "Barra"
+        DESLIZADOR = "deslizador", "Deslizador"
+        CIRCULAR = "circular", "Círculo"
+        RELOJ = "reloj", "Reloj por partes"
+        ESCALA = "escala", "Escala con nombres"
+
+    class Scope(models.TextChoices):
+        GRUPO = "grupo", "Cada personaje del grupo"
+        TODOS = "todos", "Todas las fichas de la campaña"
+        ELEGIDOS = "elegidos", "Solo las fichas que elija"
+        COMPARTIDO = "compartido", "Uno para todo el grupo"
+
+    SYSTEM_HUNGER = "hambre"  # the optional hunger rule's own counter (Campaign.track_hunger), with its own box
+
+    campaign = models.ForeignKey(Campaign, on_delete=models.CASCADE, related_name="counters")
+    name = models.CharField(max_length=60)
+    icon = models.CharField(max_length=8, blank=True, help_text="An emoji before its name")
+    kind = models.CharField(max_length=12, choices=Kind.choices, default=Kind.BARRA)
+    scope = models.CharField(max_length=12, choices=Scope.choices, default=Scope.GRUPO)
+    minimum = models.IntegerField(default=0, validators=[MinValueValidator(-9999), MaxValueValidator(9999)])
+    maximum = models.IntegerField(default=10, validators=[MinValueValidator(-9999), MaxValueValidator(9999)])
+    start = models.IntegerField(default=0, help_text="Where it starts on each sheet")
+    color = models.CharField(max_length=7, default="#6B46C1", validators=[validate_color])
+    description = models.TextField(blank=True, help_text="What it measures and how it goes up and down")
+    levels = models.TextField(blank=True, help_text="Thresholds, one per line: «≤3: texto», «≥8: texto», «5: texto», «3-5: texto»")
+    active = models.BooleanField(default=True, help_text="Off: out of sight, with its values kept")
+    players_see = models.BooleanField(default=True)
+    players_edit = models.BooleanField(default=False, help_text="Players change it on their own characters")
+    in_combat = models.BooleanField(default=True, help_text="Also on the fight's cards")
+    chosen = models.ManyToManyField(Character, blank=True, related_name="chosen_counters",
+                                    help_text="Scope «elegidos»: the sheets it goes on")
+    system = models.CharField(max_length=20, blank=True, help_text="Empty: the master's; «hambre»: the hunger rule's")
+    order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["campaign", "order", "id"]
+        constraints = [models.UniqueConstraint(fields=["campaign", "system"], condition=~models.Q(system=""),
+                                               name="one_system_counter_per_campaign")]
+
+    def __str__(self):
+        return self.name
+
+    def clean(self):
+        from .counters import MAX_PIPS, MAX_SEGMENTS, MAX_STEPS
+        errors = {}
+        if self.minimum >= self.maximum:
+            errors["maximum"] = "El máximo tiene que ser mayor que el mínimo."
+        elif not self.minimum <= self.start <= self.maximum:
+            errors["start"] = f"Tiene que empezar entre {self.minimum} y {self.maximum}."
+        span = self.maximum - self.minimum
+        if self.kind == self.Kind.PUNTOS and span > MAX_PIPS:
+            errors["maximum"] = f"Con puntos, como mucho {MAX_PIPS} entre el mínimo y el máximo."
+        if self.kind == self.Kind.RELOJ and not 2 <= span <= MAX_SEGMENTS:
+            errors["maximum"] = f"Un reloj tiene de 2 a {MAX_SEGMENTS} partes (del mínimo al máximo)."
+        if self.kind == self.Kind.ESCALA and span + 1 > MAX_STEPS:
+            errors["maximum"] = f"Una escala tiene como mucho {MAX_STEPS} pasos."
+        if errors:
+            raise ValidationError(errors)
+
+
+class CounterValue(models.Model):
+    """Where a counter is on one sheet (`character`), or the party's one (no character) for a shared counter. Without
+    a row, it is at its start. `marked`: the hunger rule's «ha comido hoy»."""
+    counter = models.ForeignKey(Counter, on_delete=models.CASCADE, related_name="values")
+    character = models.ForeignKey(Character, on_delete=models.CASCADE, null=True, blank=True, related_name="counter_values")
+    value = models.IntegerField(default=0)
+    marked = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["counter", "character"], name="one_value_per_counter_and_sheet"),
+            models.UniqueConstraint(fields=["counter"], condition=models.Q(character__isnull=True),
+                                    name="one_shared_value_per_counter"),
+        ]
+
+    def __str__(self):
+        return f"{self.counter} · {self.character or 'grupo'}: {self.value}"
 
 
 # ---------------------------------------------------------------------------
@@ -480,6 +597,22 @@ class Post(models.Model):
 
     def __str__(self):
         return f"{self.scene}: {self.text[:40]}"
+
+
+class PostImage(models.Model):
+    """A picture attached to a message of a scene: uploaded with it to the image store (app «almacen»), shown under its
+    text, and pressed, whole."""
+    MAX = 6  # at most these many in one message
+
+    post = models.ForeignKey(Post, on_delete=models.CASCADE, related_name="images")
+    url = ImagenURLField(help_text="The picture, in the image store")
+    order = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["post", "order", "id"]
+
+    def __str__(self):
+        return f"{self.post_id}: {self.url}"
 
 
 # ---------------------------------------------------------------------------

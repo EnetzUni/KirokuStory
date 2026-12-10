@@ -1,0 +1,1452 @@
+{
+ "source": "Banco de gimmicks de jefe de Kiroku Story: ideas originales para adaptar, inspiradas en mecánicas habituales de jefes de juegos de rol de mesa y videojuegos (posición, fases, esbirros, puntos débiles, engaño, recursos, copia, objetivos y palabra).",
+ "notes": "Each gimmick: the rule of the game it breaks, a summary, its steps, how to run it by hand at the table (table) and how the party beats it (counter). dynamics.compose turns it into a skill's text.",
+ "gimmicks": [
+  {
+   "key": "suelo-que-cae",
+   "name": "El suelo se hunde",
+   "kind": "Posición y terreno",
+   "rule": "el campo de batalla es siempre el mismo",
+   "summary": "Cada ronda el escenario pierde un trozo: quien esté en él, cae.",
+   "steps": [
+    "Al empezar cada ronda, el máster marca 2 casillas (o una zona de 3 m) que se hundirán al final de la ronda.",
+    "Quien siga ahí al final de la ronda cae a un nivel inferior: 2d10 contundente, y queda fuera hasta que gaste una activación en subir.",
+    "El jefe sabe qué trozos aguantan: nunca se queda en una casilla marcada."
+   ],
+   "notes": "",
+   "table": "fichas boca abajo en las casillas marcadas; al final de la ronda se giran y esas casillas dejan de existir (se tapan en el mapa).",
+   "counter": "moverse con el aviso: las casillas se anuncian una ronda antes. Empujar al jefe a una casilla marcada (Empuje, Gancho) lo deja abajo una ronda."
+  },
+  {
+   "key": "marea",
+   "name": "La marea sube",
+   "kind": "Posición y terreno",
+   "rule": "el terreno no se mueve",
+   "summary": "El agua sube cada ronda y el combate se va quedando sin suelo.",
+   "steps": [
+    "Nivel de agua 0 al empezar; sube 1 al final de cada ronda.",
+    "Nivel 1: terreno difícil en las zonas bajas. Nivel 2: desventaja en ataques cuerpo a cuerpo desde el agua. Nivel 3: hay que nadar (Atletismo CD 13 o no se avanza).",
+    "El jefe es anfibio: el agua no le estorba, y sumergido tiene +2 a la CA."
+   ],
+   "notes": "",
+   "table": "un d6 junto al mapa marca el nivel del agua; se gira al final de cada ronda.",
+   "counter": "subir a lo alto: escaleras, mesas, la espalda de algo grande. Cerrar o romper la compuerta (2 activaciones) baja el agua 1 nivel."
+  },
+  {
+   "key": "zonas-de-poder",
+   "name": "Círculos de poder",
+   "kind": "Posición y terreno",
+   "rule": "da igual dónde estés para pelear",
+   "summary": "Hay 3 círculos en el suelo: quien está dentro pega más fuerte, y el jefe lo sabe.",
+   "steps": [
+    "Quien empieza su activación en un círculo suma +1d8 al daño de cada golpe.",
+    "Si el jefe está en un círculo, además ignora 2 AP de cada golpe que recibe.",
+    "Cada vez que alguien usa un círculo, este se apaga hasta el final de la siguiente ronda."
+   ],
+   "notes": "",
+   "table": "3 monedas en el mapa: cara, encendido; cruz, apagado.",
+   "counter": "ocupar los círculos antes que él, y apagarlos a propósito cuando va hacia uno."
+  },
+  {
+   "key": "pilares",
+   "name": "Pilares que sostienen el techo",
+   "kind": "Posición y terreno",
+   "rule": "romper el escenario es solo decorado",
+   "summary": "El techo se aguanta en 4 pilares: el jefe los usa de cobertura y el grupo puede derribarlos.",
+   "steps": [
+    "Cada pilar: CA 14, 40 PV. Quien está detrás de un pilar tiene cobertura media (+2 CA) frente a lo que viene del otro lado.",
+    "Al caer un pilar, el techo cede en 3 m a su alrededor: 3d10 contundente (DES CD 15, mitad) a todos los de esa zona, jefe incluido.",
+    "Si caen 3 pilares, la sala se viene abajo al final de la ronda siguiente: hay que salir."
+   ],
+   "notes": "",
+   "table": "un d20 por pilar con sus PV en decenas (4 = 40).",
+   "counter": "atraer al jefe junto a un pilar dañado y tirárselo encima."
+  },
+  {
+   "key": "plataformas",
+   "name": "Plataformas a la deriva",
+   "kind": "Posición y terreno",
+   "rule": "el suelo une a todos",
+   "summary": "La pelea es sobre plataformas que se mueven; saltar de una a otra cuesta.",
+   "steps": [
+    "Hay 4 plataformas; al final de cada ronda cada una se mueve 3 m (1d4: 1 norte, 2 este, 3 sur, 4 oeste).",
+    "Saltar a una plataforma a 3 m o menos es gratis; más lejos, Atletismo CD 14 o caes (1d6 y pierdes la activación).",
+    "El jefe salta sin tirar y busca dejar a cada PJ solo en una plataforma."
+   ],
+   "notes": "",
+   "table": "las plataformas son cartas o posavasos que se mueven sobre la mesa.",
+   "counter": "ir en parejas y anclar una plataforma (una cuerda, Telaraña) para que no se mueva."
+  },
+  {
+   "key": "viento-cambiante",
+   "name": "Viento cambiante",
+   "kind": "Posición y terreno",
+   "rule": "los ataques a distancia van rectos",
+   "summary": "Un vendaval cambia de dirección cada ronda: desvía flechas y empuja a la gente.",
+   "steps": [
+    "Al empezar la ronda se tira la dirección del viento (1d8).",
+    "Disparar contra el viento: desventaja. A favor: +2 al golpe y +6 m de alcance.",
+    "Al final de cada fase, los Medianos o más pequeños son empujados 1,5 m a favor del viento (FUE CD 12 lo evita)."
+   ],
+   "notes": "",
+   "table": "una flecha de papel en el centro del mapa, girada según el d8.",
+   "counter": "colocarse a favor del viento y usarlo para empujar al jefe hacia el borde."
+  },
+  {
+   "key": "oscuridad",
+   "name": "Se apagan las luces",
+   "kind": "Posición y terreno",
+   "rule": "ves a quien atacas",
+   "summary": "El jefe vive en la oscuridad, y la sala está de su parte.",
+   "steps": [
+    "Cada 2 rondas se apagan las antorchas: zona muy oscurecida salvo a 3 m de una luz.",
+    "El jefe ve a oscuras y ataca con ventaja a quien está a oscuras; quien lleva una luz queda marcado (sus enemigos siempre le ven).",
+    "Encender una antorcha cuesta 1 acción."
+   ],
+   "notes": "",
+   "table": "fichas de antorcha encendida o apagada en el mapa.",
+   "counter": "Luz, Llamas, el fuego de un cañón; o todos juntos en torno a una sola luz, sin que nadie quede fuera."
+  },
+  {
+   "key": "cadenas",
+   "name": "Encadenado al centro",
+   "kind": "Posición y terreno",
+   "rule": "el jefe va adonde quiere",
+   "summary": "El jefe está atado al centro de la sala, y su cadena la barre entera.",
+   "steps": [
+    "No puede alejarse más de 9 m del centro.",
+    "1 vez por ronda hace un barrido: todos a 9 m reciben 2d10 contundente y quedan derribados (DES CD 15 lo evita).",
+    "Si alguien rompe la cadena (CA 18, 60 PV, solo armas), el barrido se acaba, pero el jefe ya puede perseguir."
+   ],
+   "notes": "",
+   "table": "un cordel de 9 m a escala atado al centro del mapa.",
+   "counter": "pelear pegado a él, dentro del barrido, o lejos con armas a distancia. Romper la cadena solo si conviene."
+  },
+  {
+   "key": "ascenso",
+   "name": "La torre que se eleva",
+   "kind": "Posición y terreno",
+   "rule": "el combate pasa en un sitio",
+   "summary": "El combate sube de piso cada vez que el jefe pierde un tercio de su vida.",
+   "steps": [
+    "Cada tercio de PV perdido, el jefe sube al piso de arriba en su siguiente activación.",
+    "Quien no esté a 6 m de la escalera tarda una activación entera en subir.",
+    "Cada piso es más estrecho: en el último solo caben 3 PJs a su lado."
+   ],
+   "notes": "",
+   "table": "tres hojas de mapa apiladas; se pasa a la siguiente con cada tercio de vida.",
+   "counter": "esperar a los lentos en la escalera, y que al último piso suban los mejores cuerpo a cuerpo."
+  },
+  {
+   "key": "lava",
+   "name": "Grietas de fuego",
+   "kind": "Posición y terreno",
+   "rule": "el suelo seguro sigue seguro",
+   "summary": "Cada golpe que falla contra el suelo abre una grieta de fuego que no se cierra.",
+   "steps": [
+    "Cuando falla un golpe cuerpo a cuerpo, la casilla del objetivo se agrieta.",
+    "Entrar o empezar la activación en una grieta: 2d6 de fuego.",
+    "Si dos grietas quedan a una casilla, se unen y arde también la de en medio."
+   ],
+   "notes": "",
+   "table": "fichas rojas en el mapa; nunca se retiran.",
+   "counter": "hacerle fallar lejos del grupo: el tanque se lo lleva a un rincón y el resto queda en suelo limpio."
+  },
+  {
+   "key": "cuenta-atras",
+   "name": "Cuenta atrás",
+   "kind": "Tiempo y turnos",
+   "rule": "el combate dura lo que tenga que durar",
+   "summary": "Al jefe le basta con aguantar: si la cuenta llega a 0, ha ganado.",
+   "steps": [
+    "Al empezar, la cuenta está en 6; baja 1 al final de cada ronda.",
+    "A 0, el jefe completa lo que estaba haciendo (el ritual, la huida, la explosión) y el combate acaba con su victoria.",
+    "Cada objetivo cumplido (una vela apagada, un sello roto) sube la cuenta 1."
+   ],
+   "notes": "",
+   "table": "un d6 grande con la cuenta, a la vista de todos.",
+   "counter": "no es una pelea de PV: repartir al grupo entre frenarle y cumplir objetivos."
+  },
+  {
+   "key": "doble-fase",
+   "name": "Doble fase",
+   "kind": "Tiempo y turnos",
+   "rule": "cada bando actúa una vez por ronda",
+   "summary": "El jefe actúa al principio y al final de la ronda.",
+   "steps": [
+    "Juega su fase normal y, al final de la ronda, una segunda fase con la mitad de sus golpes.",
+    "Cada vez que pierde un cuarto de sus PV, se salta la siguiente segunda fase (está aturdido)."
+   ],
+   "notes": "",
+   "table": "dos marcadores con su nombre en el orden de combate.",
+   "counter": "daño concentrado al empezar la ronda para cruzar un cuarto de vida antes de su segunda fase."
+  },
+  {
+   "key": "tras-cada-pj",
+   "name": "Siempre responde",
+   "kind": "Tiempo y turnos",
+   "rule": "el enemigo espera a su fase",
+   "summary": "No tiene fase: actúa un poco después de cada PJ.",
+   "steps": [
+    "Después de cada activación de un PJ, el jefe hace 1 acción (un golpe, moverse o una habilidad).",
+    "Si un PJ le hace 20 o más de daño en una activación, esa respuesta se pierde."
+   ],
+   "notes": "",
+   "table": "una ficha suya que se coloca detrás de cada PJ en el orden.",
+   "counter": "golpes grandes que le quiten respuestas; el más débil, al final del orden."
+  },
+  {
+   "key": "tiempo-detenido",
+   "name": "Tiempo congelado",
+   "kind": "Tiempo y turnos",
+   "rule": "todos tienen su turno",
+   "summary": "1 vez por combate, el jefe detiene el tiempo para todos menos para él.",
+   "steps": [
+    "Al empezar una ronda anuncia el tiempo detenido: los PJs pierden su fase entera.",
+    "En esa ronda no puede hacer daño directo: solo moverse, poner trampas y preparar golpes, que caen todos a la vez al empezar la siguiente ronda.",
+    "Lo preparado se apunta en secreto y se resuelve de golpe."
+   ],
+   "notes": "",
+   "table": "se da la vuelta al orden de combate; el máster apunta lo preparado.",
+   "counter": "ver la señal (el reloj que se detiene) y dejar reacciones listas: una curación o un Escudo puesto antes cuenta."
+  },
+  {
+   "key": "orden-invertido",
+   "name": "Orden al revés",
+   "kind": "Tiempo y turnos",
+   "rule": "la iniciativa decide quién va antes",
+   "summary": "Cuando entra en ira, la iniciativa se invierte.",
+   "steps": [
+    "Al bajar a la mitad de PV, el orden de combate se lee de abajo arriba hasta el final.",
+    "Los PJs que iban los últimos van primero; el jefe pasa a la otra punta."
+   ],
+   "notes": "",
+   "table": "dar la vuelta a las fichas del orden de combate.",
+   "counter": "guardar recursos de los lentos para cuando pasen a ser los primeros."
+  },
+  {
+   "key": "turno-robado",
+   "name": "Robo de turno",
+   "kind": "Tiempo y turnos",
+   "rule": "tu turno es tuyo",
+   "summary": "El jefe le quita el turno a quien lo hace peor.",
+   "steps": [
+    "Cuando un PJ falla dos ataques en la misma activación, el jefe toma el resto de esa activación: mueve a ese PJ o le hace un golpe gratis.",
+    "Solo 1 vez por ronda."
+   ],
+   "notes": "",
+   "table": "una ficha de «turno robado» sobre el PJ afectado.",
+   "counter": "ataques seguros (ventaja, Bendición) y no arriesgar un segundo ataque malo."
+  },
+  {
+   "key": "eco",
+   "name": "Eco del golpe",
+   "kind": "Tiempo y turnos",
+   "rule": "un golpe pasa una vez",
+   "summary": "Cada golpe del jefe se repite una ronda después, en el mismo sitio.",
+   "steps": [
+    "Lo que el jefe hace en una ronda se repite al empezar la siguiente, en la misma casilla, contra quien esté allí.",
+    "El eco usa la misma tirada."
+   ],
+   "notes": "",
+   "table": "fichas fantasma donde golpeó; al empezar la ronda se resuelven y se retiran.",
+   "counter": "salir de las casillas golpeadas, y atraer a sus esbirros a ellas."
+  },
+  {
+   "key": "reloj-de-horas",
+   "name": "Reloj de horas",
+   "kind": "Tiempo y turnos",
+   "rule": "el jefe es igual de peligroso toda la ronda",
+   "summary": "Lleva un reloj de 4 horas: cada ronda hace una cosa distinta, siempre en el mismo orden.",
+   "steps": [
+    "Ronda 1, hora del acero: 2 golpes más. Ronda 2, hora del muro: +4 CA. Ronda 3, hora del grito: todos FUE CD 15 o derribados. Ronda 4, hora de la sangre: se cura 30. Y vuelta a empezar.",
+    "Si un PJ le rompe el reloj (Desarme, o 30 de daño en una activación), se queda en la hora que tenía."
+   ],
+   "notes": "",
+   "table": "un reloj dibujado con una aguja (un clip) que avanza cada ronda.",
+   "counter": "prepararse para la hora siguiente, y romper el reloj en una buena hora (la del muro, cuando el grupo pega poco)."
+  },
+  {
+   "key": "golpe-diferido",
+   "name": "Daño diferido",
+   "kind": "Tiempo y turnos",
+   "rule": "el daño llega al golpear",
+   "summary": "Lo que se le hace no le hace daño hasta una ronda después.",
+   "steps": [
+    "Todo el daño que recibe en una ronda va a un montón, que le entra al final de la ronda siguiente.",
+    "Mientras tanto se le ve entero y pelea a tope."
+   ],
+   "notes": "",
+   "table": "dos montones de fichas: «esta ronda» y «la próxima».",
+   "counter": "saber que funciona y seguir pegando aunque no se note; y matarle antes de que acabe lo que prepara."
+  },
+  {
+   "key": "furia-creciente",
+   "name": "Furia creciente",
+   "kind": "Tiempo y turnos",
+   "rule": "el jefe es igual de duro al principio que al final",
+   "summary": "Cuanto más dura el combate, más fuerte se pone.",
+   "steps": [
+    "Al final de cada ronda gana 1 ficha de furia: +1 al golpe y +2 al daño por ficha.",
+    "Con 6 fichas, cada golpe que impacte deja Sangrado.",
+    "Un aturdimiento le quita 2 fichas."
+   ],
+   "notes": "",
+   "table": "fichas de furia junto a su ficha.",
+   "counter": "rapidez: abrir con todo, y aturdirle cuando acumula."
+  },
+  {
+   "key": "cascara",
+   "name": "Cáscara y núcleo",
+   "kind": "Fases y transformación",
+   "rule": "la vida del jefe es una sola barra",
+   "summary": "Una armadura enorme lo cubre; al romperla sale algo peor y más frágil.",
+   "steps": [
+    "Fase 1, la cáscara: la mitad de sus PV, +3 CA y un golpe menos.",
+    "Al romperla sale el núcleo: −3 CA, 2 golpes más y velocidad doble.",
+    "El daño que sobra al romper la cáscara se pierde."
+   ],
+   "notes": "",
+   "table": "dos barras de vida en papel; la segunda se descubre al romper la primera.",
+   "counter": "guardar las ráfagas (Castigo, conjuros) para el núcleo, y no gastar de más rompiendo la cáscara."
+  },
+  {
+   "key": "se-levanta",
+   "name": "Se levanta",
+   "kind": "Fases y transformación",
+   "rule": "a 0 PV se acaba",
+   "summary": "Al llegar a 0 PV cae… y se levanta con otra forma.",
+   "steps": [
+    "La primera vez que llega a 0 PV, cae; al final de la siguiente ronda se levanta con la mitad de sus PV y una habilidad nueva.",
+    "Mientras está caído se le puede rematar: 3 golpes cuerpo a cuerpo que impacten impiden que se levante."
+   ],
+   "notes": "",
+   "table": "se tumba su figura; un d4 al lado cuenta los golpes de remate.",
+   "counter": "no celebrar: rematar a tiempo."
+  },
+  {
+   "key": "ensangrentado",
+   "name": "Ensangrentado",
+   "kind": "Fases y transformación",
+   "rule": "un jefe herido pelea peor",
+   "summary": "Al bajar a la mitad de vida cambia de estilo de combate.",
+   "steps": [
+    "A la mitad de PV elige: Desesperado (2 golpes más, −2 CA) o Cauteloso (+4 CA; se aparta y deja atacar a sus esbirros).",
+    "Si el grupo va bien, Desesperado; si va mal, Cauteloso."
+   ],
+   "notes": "",
+   "table": "una carta boca abajo con su elección, que se gira al llegar a la mitad.",
+   "counter": "contra Desesperado, defenderse; contra Cauteloso, ir a por los esbirros que le cubren."
+  },
+  {
+   "key": "tres-formas",
+   "name": "Tres formas",
+   "kind": "Fases y transformación",
+   "rule": "un enemigo pelea siempre igual",
+   "summary": "Cambia de forma cada ronda: bestia, sombra o coloso.",
+   "steps": [
+    "Bestia: velocidad doble, 2 golpes más, −2 CA. Sombra: solo le dañan los ataques con ventaja y la magia. Coloso: +5 AP y no se le puede mover.",
+    "No repite forma dos rondas seguidas; la anuncia al empezar la ronda."
+   ],
+   "notes": "",
+   "table": "tres cartas de forma; la de esta ronda va sobre su ficha.",
+   "counter": "ajustar el plan cada ronda: en Sombra buscar ventaja, en Coloso usar Penetrante."
+  },
+  {
+   "key": "se-parte",
+   "name": "Se parte en dos",
+   "kind": "Fases y transformación",
+   "rule": "un enemigo es uno",
+   "summary": "Al recibir un golpe de 25 o más se divide en dos copias.",
+   "steps": [
+    "Cada copia tiene la mitad de los PV que le quedaban y un golpe menos.",
+    "Si dos copias acaban la ronda juntas, se funden y recuperan 20 PV.",
+    "Una copia con menos de 20 PV ya no se divide."
+   ],
+   "notes": "",
+   "table": "fichas iguales numeradas, cada una con su vida.",
+   "counter": "golpes medianos en vez de grandes; rematar las copias pequeñas y mantenerlas separadas."
+  },
+  {
+   "key": "crece",
+   "name": "Cada vez más grande",
+   "kind": "Fases y transformación",
+   "rule": "el tamaño de un enemigo no cambia",
+   "summary": "Con cada tercio de vida perdido crece una categoría de tamaño.",
+   "steps": [
+    "Grande: alcance 3 m. Enorme: alcance 4,5 m y sus golpes empujan 3 m. Gargantuesco: pisotón en un área de 3 m.",
+    "Cada categoría: +5 AP pero −2 CA (es más fácil de acertar)."
+   ],
+   "notes": "",
+   "table": "cambiar su figura por una más grande, o poner monedas bajo la base.",
+   "counter": "cuanto más grande, más fácil de acertar: es el momento de los ataques con tirada de golpe, no de las salvaciones."
+  },
+  {
+   "key": "toma-el-aire",
+   "name": "Toma el aire",
+   "kind": "Fases y transformación",
+   "rule": "el jefe pelea a ras de suelo",
+   "summary": "A la mitad de vida levanta el vuelo y castiga desde arriba.",
+   "steps": [
+    "Vuela a 9 m: los cuerpo a cuerpo no le alcanzan.",
+    "Cada ronda cae en picado sobre un PJ (golpe doble) y vuelve a subir.",
+    "Si recibe 30 de daño en una ronda, cae derribado hasta su siguiente fase."
+   ],
+   "notes": "",
+   "table": "un vaso bajo la figura mientras vuela.",
+   "counter": "acciones preparadas para el picado, y armas a distancia."
+  },
+  {
+   "key": "muda",
+   "name": "Muda de piel",
+   "kind": "Fases y transformación",
+   "rule": "el daño se queda donde lo pones",
+   "summary": "Cada vez que muda, deja atrás la piel herida.",
+   "steps": [
+    "1 vez por ronda, como reacción al ser herido, muda: el daño de ese golpe se lo queda la piel, que queda como obstáculo (CA 10, 20 PV).",
+    "Tiene 3 mudas; con cada una pierde 1 AP para siempre."
+   ],
+   "notes": "",
+   "table": "3 fichas de muda; se retira una con cada uso.",
+   "counter": "un golpe flojo para que gaste la muda, y luego el grande."
+  },
+  {
+   "key": "ultimo-acto",
+   "name": "Último acto",
+   "kind": "Fases y transformación",
+   "rule": "el escenario es neutral",
+   "summary": "En su última fase, la sala entera se pone de su parte.",
+   "steps": [
+    "Con menos de un cuarto de vida, al empezar cada ronda tira 1d3: 1, las paredes se cierran 1,5 m; 2, caen escombros en 1d4 casillas al azar (2d8); 3, se encienden runas que le curan 10 por cada PJ dentro."
+   ],
+   "notes": "",
+   "table": "una tabla de 3 efectos y un d6 (1-2, 3-4, 5-6) junto al mapa.",
+   "counter": "acabar rápido: guardar lo mejor para el último cuarto."
+  },
+  {
+   "key": "despierta",
+   "name": "Despierta poco a poco",
+   "kind": "Fases y transformación",
+   "rule": "el jefe empieza a tope",
+   "summary": "Empieza adormecido y despierta con cada cosa que hace el grupo.",
+   "steps": [
+    "Ronda 1: medio dormido (un solo golpe). Cada ronda gana un golpe más, hasta su máximo.",
+    "Cada ruido fuerte (explosión, trueno, grito de guerra) le da uno más."
+   ],
+   "notes": "",
+   "table": "un d6 con sus golpes por activación, que va subiendo.",
+   "counter": "silencio y daño rápido: las primeras rondas son la ventana."
+  },
+  {
+   "key": "dos-almas",
+   "name": "Dos almas",
+   "kind": "Fases y transformación",
+   "rule": "un jefe tiene una sola cabeza",
+   "summary": "Dentro lleva dos almas que se turnan: una ataca y la otra defiende.",
+   "steps": [
+    "Cada ronda manda un alma, alternándose. Alma de guerra: +1d8 al daño, −2 CA. Alma de guardia: +3 CA y una Parada como reacción.",
+    "Un PJ puede llamar a la otra alma (Persuasión o Intimidación CD 17, 1 acción) para cambiarla en el acto."
+   ],
+   "notes": "",
+   "table": "una moneda: cara, guerra; cruz, guardia.",
+   "counter": "forzar el alma que conviene en cada momento."
+  },
+  {
+   "key": "guardaespaldas",
+   "name": "Guardaespaldas",
+   "kind": "Esbirros y escoltas",
+   "rule": "a quien apuntas es quien recibe el golpe",
+   "summary": "Sus escoltas se ponen en medio de los golpes.",
+   "steps": [
+    "Cuando un ataque va al jefe, un escolta a 3 m o menos puede interponerse y recibirlo (1 vez por escolta y ronda).",
+    "Mientras tenga escoltas en pie, los ataques a distancia contra él tienen desventaja."
+   ],
+   "notes": "",
+   "table": "un clip en cada escolta que ya ha usado su reacción esta ronda.",
+   "counter": "gastarles la reacción con golpes pequeños y luego el grande; o barrerlos en área."
+  },
+  {
+   "key": "oleadas",
+   "name": "Oleadas",
+   "kind": "Esbirros y escoltas",
+   "rule": "los enemigos son los que hay al empezar",
+   "summary": "Cada ronda llegan refuerzos por dos puertas.",
+   "steps": [
+    "Al final de cada ronda entran 1d4 esbirros por una de las puertas abiertas (al azar).",
+    "Cerrar una puerta: 2 activaciones de un PJ junto a ella, o romper su mecanismo."
+   ],
+   "notes": "",
+   "table": "un d4 y fichas de puerta abierta o cerrada.",
+   "counter": "dividirse: dos cierran puertas y el resto aguanta al jefe."
+  },
+  {
+   "key": "le-alimentan",
+   "name": "Le alimentan",
+   "kind": "Esbirros y escoltas",
+   "rule": "los esbirros son solo carne",
+   "summary": "Sus esbirros le pasan la vida al morir cerca de él.",
+   "steps": [
+    "Cada esbirro que muere a 9 m o menos le cura 15 PV.",
+    "Si un esbirro llega a tocarle en su fase, se sacrifica: le cura 30 y desaparece."
+   ],
+   "notes": "",
+   "table": "las fichas de esbirro que mueren cerca pasan a su montón de vida.",
+   "counter": "matar a los esbirros lejos de él, o dejarlos KO en vez de matarlos."
+  },
+  {
+   "key": "comandante",
+   "name": "Comandante",
+   "kind": "Esbirros y escoltas",
+   "rule": "los enemigos actúan por su cuenta",
+   "summary": "Mientras el comandante viva, sus tropas pelean mejor.",
+   "steps": [
+    "Las tropas a 18 m que le vean tienen +2 al golpe y repiten las salvaciones contra el miedo.",
+    "1 vez por ronda, Orden: una tropa hace un golpe gratis.",
+    "Si cae el comandante, sus tropas hacen SAB CD 13 o huyen."
+   ],
+   "notes": "",
+   "table": "una ficha alta de estandarte junto al comandante.",
+   "counter": "llegar a él a través de sus tropas, o cortarle la vista con humo, niebla o muros."
+  },
+  {
+   "key": "enjambre",
+   "name": "Enjambre",
+   "kind": "Esbirros y escoltas",
+   "rule": "un golpe hace daño a uno",
+   "summary": "No es uno: es un enjambre que se reparte.",
+   "steps": [
+    "Ocupa 4 casillas; los golpes a un solo objetivo le hacen la mitad, las áreas le hacen todo.",
+    "Con cada cuarto de PV perdido ocupa una casilla menos y hace un golpe menos."
+   ],
+   "notes": "",
+   "table": "4 fichas juntas; se retira una con cada cuarto de vida.",
+   "counter": "áreas y fuego; y no dejar que rodee a nadie."
+  },
+  {
+   "key": "jinete",
+   "name": "Jinete y montura",
+   "kind": "Esbirros y escoltas",
+   "rule": "un enemigo es un cuerpo",
+   "summary": "Jinete y montura pelean juntos, cada uno con su vida.",
+   "steps": [
+    "La montura se mueve y golpea; el jinete golpea desde arriba con ventaja contra los de a pie.",
+    "Si cae la montura, el jinete queda derribado y pierde su siguiente fase. Si cae el jinete, la montura enloquece y ataca al más cercano, amigo o enemigo."
+   ],
+   "notes": "",
+   "table": "dos fichas apiladas.",
+   "counter": "derribar primero la montura, o tirar al jinete (Derribo, Empuje, FUE contra su DES)."
+  },
+  {
+   "key": "vinculo-de-vida",
+   "name": "Vínculo de vida",
+   "kind": "Esbirros y escoltas",
+   "rule": "cada enemigo tiene su propia vida",
+   "summary": "Dos enemigos comparten la misma barra de vida.",
+   "steps": [
+    "Todo el daño que recibe cualquiera de los dos sale de la misma barra.",
+    "Si están a más de 18 m el uno del otro, el vínculo se tensa: cada uno recibe la mitad más de daño."
+   ],
+   "notes": "",
+   "table": "una sola barra de vida para los dos.",
+   "counter": "separarlos: el que está lejos recibe más."
+  },
+  {
+   "key": "rehenes",
+   "name": "Rehenes",
+   "kind": "Esbirros y escoltas",
+   "rule": "en una pelea solo cuenta ganarla",
+   "summary": "El jefe tiene rehenes y los usa.",
+   "steps": [
+    "Al empezar su fase amenaza a un rehén: si nadie llega a 1,5 m de él en la fase de los PJs, muere.",
+    "Un rehén liberado (1 acción a su lado) huye y deja de contar."
+   ],
+   "notes": "",
+   "table": "fichas de rehén; un clip en el amenazado.",
+   "counter": "salvar o pegar, el grupo decide. Cada rehén salvado le quita una herramienta al jefe."
+  },
+  {
+   "key": "totems",
+   "name": "Tótems",
+   "kind": "Esbirros y escoltas",
+   "rule": "el jefe se protege solo",
+   "summary": "Tres tótems le dan fuerza; mientras estén en pie, es casi inmune.",
+   "steps": [
+    "Por cada tótem en pie, todo el daño que recibe baja 5.",
+    "Cada tótem: CA 13, 30 PV. Al caer uno, el jefe grita y pierde su siguiente golpe."
+   ],
+   "notes": "",
+   "table": "tres fichas de tótem con su vida.",
+   "counter": "los tótems primero, o aguantarle en la entrada mientras otros los rompen."
+  },
+  {
+   "key": "su-bestia",
+   "name": "Su bestia",
+   "kind": "Esbirros y escoltas",
+   "rule": "el jefe pelea solo",
+   "summary": "Su bestia le cubre la espalda y le lame las heridas.",
+   "steps": [
+    "La bestia va siempre a su espalda: el jefe no puede ser flanqueado.",
+    "1 vez por ronda la bestia le cura 15.",
+    "Si cae la bestia, el jefe enloquece: +2 al daño, −2 CA, y va a por quien la mató."
+   ],
+   "notes": "",
+   "table": "la ficha de la bestia pegada a la del jefe.",
+   "counter": "elegir: matar primero la bestia (y aguantar la furia) o ignorarla y derribarle a él."
+  },
+  {
+   "key": "los-muertos-se-levantan",
+   "name": "Los muertos se levantan",
+   "kind": "Esbirros y escoltas",
+   "rule": "lo que cae, queda caído",
+   "summary": "Cada 2 rondas levanta a los caídos.",
+   "steps": [
+    "Al final de cada ronda par, los esbirros caídos a 18 m se levantan con la mitad de su vida.",
+    "Un cuerpo quemado, decapitado o cubierto de sal no se levanta (1 acción)."
+   ],
+   "notes": "",
+   "table": "las fichas caídas se ponen boca abajo; no se retiran.",
+   "counter": "limpiar los cuerpos, o llevarse el combate lejos de ellos."
+  },
+  {
+   "key": "punto-debil",
+   "name": "Punto débil",
+   "kind": "Partes y puntos débiles",
+   "rule": "golpear donde sea vale lo mismo",
+   "summary": "Tiene un punto débil que solo enseña a veces.",
+   "steps": [
+    "Cada vez que hace su golpe más fuerte, enseña el punto débil hasta el final de la siguiente activación de un PJ.",
+    "Un golpe al punto débil es crítico automático."
+   ],
+   "notes": "",
+   "table": "una ficha de diana sobre él mientras está abierto.",
+   "counter": "acciones preparadas para cuando lo enseña; quien recibe el golpe fuerte no es quien pega."
+  },
+  {
+   "key": "brazos",
+   "name": "Brazos que se arrancan",
+   "kind": "Partes y puntos débiles",
+   "rule": "un enemigo tiene una barra de vida",
+   "summary": "Cada brazo tiene su vida; arrancarlo le quita un ataque.",
+   "steps": [
+    "Cada brazo: su CA, 50 PV. Al caer, pierde un golpe por activación y lo que hacía ese brazo.",
+    "Mientras le quede algún brazo, el torso recibe la mitad del daño."
+   ],
+   "notes": "",
+   "table": "una ficha por brazo con su vida.",
+   "counter": "arrancar primero el brazo que más duele (el del arma o el del escudo)."
+  },
+  {
+   "key": "corazon-de-cristal",
+   "name": "Corazón de cristal",
+   "kind": "Partes y puntos débiles",
+   "rule": "matar al jefe es quitarle la vida",
+   "summary": "Su fuerza está en un cristal fuera de él.",
+   "steps": [
+    "Mientras el cristal esté entero, el jefe no baja de 1 PV.",
+    "El cristal (CA 16, 40 PV) está en la sala, protegido: a 6 m de él hay que hacer CON CD 14 al empezar la activación o perder 2d8 PV."
+   ],
+   "notes": "",
+   "table": "el cristal es un d20 con su vida.",
+   "counter": "dividirse: unos rompen el cristal y otros le entretienen."
+  },
+  {
+   "key": "capas",
+   "name": "Capas de armadura",
+   "kind": "Partes y puntos débiles",
+   "rule": "los AP se gastan igual",
+   "summary": "Tiene tres capas de armadura, y cada una cae con algo distinto.",
+   "steps": [
+    "Capa de escamas (cae con Triturante), capa de hielo (cae con fuego) y capa de piedra (cae con contundente).",
+    "Mientras le quede una capa, sus AP no bajan con nada más."
+   ],
+   "notes": "",
+   "table": "tres fichas de colores apiladas sobre él.",
+   "counter": "variar el tipo de daño y coordinarse."
+  },
+  {
+   "key": "el-ojo",
+   "name": "El ojo que todo lo ve",
+   "kind": "Partes y puntos débiles",
+   "rule": "esconderse sirve",
+   "summary": "Un ojo enorme en su pecho ve todo lo que hay en la sala.",
+   "steps": [
+    "Mientras el ojo esté abierto, nadie puede esconderse, ser invisible ni atacar por sorpresa.",
+    "El ojo (CA 20, 25 PV) se cierra 1 ronda si recibe daño; a 0, queda ciego el resto del combate."
+   ],
+   "notes": "",
+   "table": "una ficha de ojo abierto o cerrado sobre él.",
+   "counter": "apuntar al ojo cuando hace falta esconderse."
+  },
+  {
+   "key": "escudos-que-giran",
+   "name": "Escudos que giran",
+   "kind": "Partes y puntos débiles",
+   "rule": "se puede atacar desde cualquier lado",
+   "summary": "Le rodean escudos que giran; solo hay un hueco abierto, y se mueve.",
+   "steps": [
+    "Tiene 4 lados y 3 están cubiertos: los ataques por ahí no le hacen daño.",
+    "Al final de cada activación de un PJ, el hueco gira un lado en el sentido de las agujas del reloj."
+   ],
+   "notes": "",
+   "table": "una flecha junto al jefe señala el hueco.",
+   "counter": "rodearle en cadena para que siempre haya alguien frente al hueco."
+  },
+  {
+   "key": "se-abre",
+   "name": "Se abre para atacar",
+   "kind": "Partes y puntos débiles",
+   "rule": "un enemigo es igual de duro todo el rato",
+   "summary": "Cuando carga su ataque fuerte se abre; el resto del tiempo es casi impenetrable.",
+   "steps": [
+    "Cerrado: +5 CA y recibe la mitad del daño.",
+    "Al empezar su fase anuncia el Gran golpe: se abre (CA normal, daño doble contra él) hasta su siguiente fase, cuando lo suelta: 6d10 en una línea de 9 m (DES CD 16, mitad)."
+   ],
+   "notes": "",
+   "table": "una ficha abierto/cerrado.",
+   "counter": "todos pegan mientras está abierto y se apartan de la línea antes de que lo suelte."
+  },
+  {
+   "key": "dos-cabezas",
+   "name": "Dos cabezas",
+   "kind": "Partes y puntos débiles",
+   "rule": "un enemigo decide una cosa",
+   "summary": "Dos cabezas, dos ideas: cada una ataca a quien quiere.",
+   "steps": [
+    "Cada cabeza hace sus golpes a un objetivo distinto, y cada una tiene la mitad de la vida.",
+    "Si cae una, la otra enloquece: 2 golpes más, pero −3 CA."
+   ],
+   "notes": "",
+   "table": "dos fichas de cabeza, cada una con su vida.",
+   "counter": "igualar el daño entre las dos, o tirar una en el momento justo para acabar rápido con la otra."
+  },
+  {
+   "key": "raices",
+   "name": "Raíces bajo el suelo",
+   "kind": "Partes y puntos débiles",
+   "rule": "el jefe es lo que ves",
+   "summary": "El jefe es un árbol, y sus raíces están por toda la sala.",
+   "steps": [
+    "Asoman 4 raíces: cada una agarra (FUE CD 14) a quien pase a 1,5 m.",
+    "Cada raíz cortada (30 PV) le hace 40 de daño al tronco y le quita un agarre por ronda."
+   ],
+   "notes": "",
+   "table": "fichas de raíz en el mapa.",
+   "counter": "cortar raíces en vez de pegarle al tronco, que tiene muchos AP."
+  },
+  {
+   "key": "herida-abierta",
+   "name": "Herida abierta",
+   "kind": "Partes y puntos débiles",
+   "rule": "el daño que haces es el que pone el dado",
+   "summary": "Cada crítico le abre una herida que todo el grupo aprovecha.",
+   "steps": [
+    "Cada crítico le deja una herida: mientras siga abierta, los golpes de cualquiera hacen +1d6.",
+    "Puede cerrar una herida en lugar de dar un golpe."
+   ],
+   "notes": "",
+   "table": "fichas de herida sobre su ficha.",
+   "counter": "buscar críticos (ventaja) y pegar mucho mientras haya heridas abiertas."
+  },
+  {
+   "key": "dobles",
+   "name": "Dobles",
+   "kind": "Información y engaño",
+   "rule": "sabes dónde está el enemigo",
+   "summary": "Hay varias copias idénticas, y solo una es la de verdad.",
+   "steps": [
+    "Empieza con 3 copias (las falsas, 1 PV). Cada vez que cae una, las demás cambian de sitio.",
+    "Un golpe a una falsa la deshace; uno a la verdadera le hace daño."
+   ],
+   "notes": "",
+   "table": "fichas iguales; el máster apunta en secreto cuál es la verdadera.",
+   "counter": "áreas, golpes rápidos para descartar, o buscar la que no deja huella (Percepción CD 17, 1 acción)."
+  },
+  {
+   "key": "invisible",
+   "name": "No está donde lo ves",
+   "kind": "Información y engaño",
+   "rule": "puedes ver a quien atacas",
+   "summary": "El jefe es invisible; solo se le adivina por lo que deja.",
+   "steps": [
+    "El máster lo mueve en secreto en otro mapa. Atacar una casilla: si está ahí, se ataca con desventaja.",
+    "Cada vez que golpea, su casilla se revela hasta el final de la activación del siguiente PJ."
+   ],
+   "notes": "",
+   "table": "un segundo mapa detrás de la pantalla.",
+   "counter": "harina, polvo o agua en el suelo, Fuego feérico: lo que le marque."
+  },
+  {
+   "key": "espejos",
+   "name": "Sala de espejos",
+   "kind": "Información y engaño",
+   "rule": "a quien ves es quien es",
+   "summary": "Sus imágenes se reflejan; atacar al espejo equivocado te devuelve el golpe.",
+   "steps": [
+    "Hay 4 espejos y el jefe se refleja en todos. Atacar a un reflejo rompe el espejo y el atacante recibe la mitad del daño.",
+    "Espejo roto, reflejo fuera."
+   ],
+   "notes": "",
+   "table": "fichas de espejo en el mapa, cada una con una figura.",
+   "counter": "romper espejos con golpes flojos, o mirar las sombras: los reflejos no tienen."
+  },
+  {
+   "key": "lee-la-mente",
+   "name": "Te lee la mente",
+   "kind": "Información y engaño",
+   "rule": "el enemigo no sabe lo que vas a hacer",
+   "summary": "Sabe lo que vas a hacer antes de que lo hagas.",
+   "steps": [
+    "Al empezar la fase de los PJs, cada uno escribe su plan; el jefe saca uno al azar y se prepara: ese ataque tiene desventaja.",
+    "Quien cambie de plan sobre la marcha ataca normal, pero pierde 1,5 m de movimiento."
+   ],
+   "notes": "",
+   "table": "papelitos en un vaso, uno por jugador.",
+   "counter": "planes sencillos para despistar; las reacciones no se leen."
+  },
+  {
+   "key": "ilusion",
+   "name": "Ilusión del terreno",
+   "kind": "Información y engaño",
+   "rule": "lo que ves está ahí",
+   "summary": "Parte de la sala es mentira: suelos que no existen, paredes que no están.",
+   "steps": [
+    "El máster marca en secreto 3 casillas falsas: un suelo que no es suelo (caída, 2d6) o una pared que no es pared (se cruza).",
+    "Investigación CD 15 (1 acción) revela una casilla falsa a 9 m."
+   ],
+   "notes": "",
+   "table": "marcas en el mapa secreto del máster.",
+   "counter": "tantear antes de moverse; lanzar un objeto delante."
+  },
+  {
+   "key": "uno-de-vosotros",
+   "name": "Uno de vosotros",
+   "kind": "Información y engaño",
+   "rule": "tus aliados son tus aliados",
+   "summary": "El jefe se ha hecho pasar por un aliado o un PNJ del grupo.",
+   "steps": [
+    "Mientras no se le descubra, actúa como aliado; cuando le conviene, apuñala: crítico automático.",
+    "Una pregunta que solo el verdadero sabría (a juicio del máster) le delata."
+   ],
+   "notes": "",
+   "table": "una carta boca abajo con el nombre del suplantado.",
+   "counter": "contraseñas, preguntas y Perspicacia CD 18."
+  },
+  {
+   "key": "marca-secreta",
+   "name": "Marca secreta",
+   "kind": "Información y engaño",
+   "rule": "sabes a quién va a ir",
+   "summary": "Elige en secreto a su víctima; se sabe cuando ya es tarde.",
+   "steps": [
+    "Al empezar el combate, el máster apunta en secreto un PJ: contra él, todos los golpes del jefe tienen ventaja.",
+    "A la mitad de su vida revela la marca y elige otra."
+   ],
+   "notes": "",
+   "table": "un papel doblado bajo la pantalla.",
+   "counter": "fijarse en a quién apunta y cubrirle; Perspicacia CD 16 lo adivina."
+  },
+  {
+   "key": "lo-tenia-preparado",
+   "name": "Lo tenía preparado",
+   "kind": "Información y engaño",
+   "rule": "llegas a un sitio nuevo",
+   "summary": "El jefe ha tenido días para preparar la sala.",
+   "steps": [
+    "El máster coloca en secreto 5 trampas (2d10, derribo, red, gas, foso).",
+    "1 vez por ronda, el jefe puede activar una a distancia."
+   ],
+   "notes": "",
+   "table": "5 marcas en el mapa secreto.",
+   "counter": "investigar antes de entrar, desmontar trampas, o hacer que caiga él en ellas (empujes)."
+  },
+  {
+   "key": "voces",
+   "name": "Voces",
+   "kind": "Información y engaño",
+   "rule": "las órdenes del grupo son del grupo",
+   "summary": "Imita la voz de los PJs para engañarlos.",
+   "steps": [
+    "1 vez por ronda da una orden con la voz de un PJ: quien la oiga hace Perspicacia CD 15 o la sigue en su siguiente movimiento.",
+    "Funciona mejor con quien no ve al PJ imitado."
+   ],
+   "notes": "",
+   "table": "el máster lo dice en voz alta, imitando al jugador si se atreve.",
+   "counter": "palabras clave del grupo, o estar todos a la vista."
+  },
+  {
+   "key": "habla-al-pelear",
+   "name": "Habla al pelear",
+   "kind": "Información y engaño",
+   "rule": "un jefe solo pelea",
+   "summary": "Mientras pelea suelta pistas de su debilidad, y quien escuche puede aprovecharlas.",
+   "steps": [
+    "Cada ronda el máster dice una frase del jefe; una de cada tres es una pista real de su debilidad.",
+    "Quien adivine la debilidad y la use, le hace daño doble esa vez."
+   ],
+   "notes": "",
+   "table": "el máster lleva las frases preparadas.",
+   "counter": "escuchar y apuntar."
+  },
+  {
+   "key": "pacto-de-sangre",
+   "name": "Pacto de sangre",
+   "kind": "Fichas y recursos",
+   "rule": "lo que te dan es gratis",
+   "summary": "Ofrece poder al grupo… a cambio de algo.",
+   "steps": [
+    "1 vez por ronda ofrece a un PJ un regalo: +1d10 al daño de su siguiente golpe, o curarse 20.",
+    "Cada regalo aceptado es una deuda: cuando quiera, el jefe le quita al deudor una acción o 20 PV."
+   ],
+   "notes": "",
+   "table": "fichas de deuda en la hoja de cada PJ.",
+   "counter": "rechazarlo todo, o aceptar y matarle antes de que cobre."
+  },
+  {
+   "key": "bebe-recursos",
+   "name": "Se alimenta de tus recursos",
+   "kind": "Fichas y recursos",
+   "rule": "gastar recursos te ayuda",
+   "summary": "Cada recurso gastado cerca de él le da fuerza.",
+   "steps": [
+    "Cuando un PJ a 9 m gasta un espacio de conjuro o un uso de habilidad, el jefe gana 1 ficha (hasta 5).",
+    "1 ficha: +1d8 a un golpe. 3 fichas: un golpe más. 5 fichas: se cura 40."
+   ],
+   "notes": "",
+   "table": "fichas de poder en su montón.",
+   "counter": "pelear con armas y gastar recursos lejos de él."
+  },
+  {
+   "key": "bateria",
+   "name": "Batería",
+   "kind": "Fichas y recursos",
+   "rule": "el jefe hace lo mismo todo el combate",
+   "summary": "Tiene cargas para sus mejores golpes; sin cargas, es débil.",
+   "steps": [
+    "Empieza con 3 cargas; su gran golpe gasta 1.",
+    "Recupera 1 al final de cada ronda en la que no ha recibido daño de rayo, fuerza o trueno.",
+    "Sin cargas, sus golpes hacen la mitad."
+   ],
+   "notes": "",
+   "table": "3 fichas de carga.",
+   "counter": "daño del tipo que le corta la recarga y presión constante."
+  },
+  {
+   "key": "cuenta-los-golpes",
+   "name": "Cuenta los golpes",
+   "kind": "Fichas y recursos",
+   "rule": "lo que importa es cuánto daño haces",
+   "summary": "No tiene PV: cae al décimo golpe que le impacta.",
+   "steps": [
+    "Cada golpe que impacta cuenta 1, haga el daño que haga; un crítico cuenta 2.",
+    "Cada fallo le da un golpe extra en su siguiente fase."
+   ],
+   "notes": "",
+   "table": "un d10 como contador.",
+   "counter": "muchos golpes pequeños y seguros: dos armas, ráfagas, proyectiles."
+  },
+  {
+   "key": "umbral",
+   "name": "Umbral de daño",
+   "kind": "Fichas y recursos",
+   "rule": "cualquier daño cuenta",
+   "summary": "Los golpes flojos no le hacen nada.",
+   "steps": [
+    "Un golpe de menos de 12 de daño (tras los AP) no le hace nada.",
+    "Un golpe de 25 o más le aturde hasta el final de la siguiente activación de un PJ."
+   ],
+   "notes": "",
+   "table": "una ficha con el umbral escrito sobre él.",
+   "counter": "juntar el daño en golpes grandes: Castigo, ataques cargados, críticos."
+  },
+  {
+   "key": "escudo-que-vuelve",
+   "name": "Escudo que vuelve",
+   "kind": "Fichas y recursos",
+   "rule": "lo que rompes queda roto",
+   "summary": "Un escudo de energía que se recarga si nadie le presiona.",
+   "steps": [
+    "Tiene 40 PV temporales de escudo. Si al final de la ronda no ha recibido daño, vuelve a 40.",
+    "Mientras tenga escudo no puede ser aturdido ni derribado."
+   ],
+   "notes": "",
+   "table": "un d20 aparte con el escudo.",
+   "counter": "presión constante: alguien le pega cada ronda, aunque sea poco."
+  },
+  {
+   "key": "la-apuesta",
+   "name": "La apuesta",
+   "kind": "Fichas y recursos",
+   "rule": "los dados son solo dados",
+   "summary": "Es un jugador: cada ronda apuesta con el grupo.",
+   "steps": [
+    "Al empezar la ronda el grupo dice par o impar y el jefe tira 1d20.",
+    "Si gana el jefe, esa ronda tiene ventaja en todo; si gana el grupo, la tiene el grupo."
+   ],
+   "notes": "",
+   "table": "un d20 en el centro de la mesa.",
+   "counter": "hacer trampas: Suerte, Inspiración; o quitarle su moneda (Desarme)."
+  },
+  {
+   "key": "precio-de-sangre",
+   "name": "Precio de sangre",
+   "kind": "Fichas y recursos",
+   "rule": "curarse no cuesta nada",
+   "summary": "Cerca de él, curarse le duele a otro.",
+   "steps": [
+    "Toda curación a 9 m del jefe le quita la misma cantidad al aliado más cercano del curado.",
+    "Él se cura 20 cada vez que alguien del grupo cae a 0."
+   ],
+   "notes": "",
+   "table": "una nota en el centro: «curar cuesta».",
+   "counter": "curarse lejos, o con PV temporales, que no son curación."
+  },
+  {
+   "key": "contra-la-leyenda",
+   "name": "Contra la leyenda",
+   "kind": "Fichas y recursos",
+   "rule": "los recursos del grupo son del grupo",
+   "summary": "Cada vez que el grupo tira de suerte, el jefe se hace más leyenda.",
+   "steps": [
+    "Cada uso de Inspiración, Suerte o similar le da 1 ficha de leyenda.",
+    "1 ficha: repetir una tirada suya. 3 fichas: una acción legendaria extra."
+   ],
+   "notes": "",
+   "table": "fichas de leyenda junto a su ficha.",
+   "counter": "guardarse la Inspiración para rematar, no para sobrevivir."
+  },
+  {
+   "key": "hambre",
+   "name": "Hambre",
+   "kind": "Fichas y recursos",
+   "rule": "el jefe tiene fuerzas siempre",
+   "summary": "Pierde fuerza si no come, y come a los caídos.",
+   "steps": [
+    "Al final de cada ronda pierde 10 PV por el hambre.",
+    "Si un PJ cae a 0 a su lado, puede comérselo (1 acción): recupera 50 y el PJ hace su salvación de muerte con desventaja."
+   ],
+   "notes": "",
+   "table": "un contador de rondas.",
+   "counter": "defenderse, aguantar y no dejar caídos a su alcance."
+  },
+  {
+   "key": "el-imitador",
+   "name": "El imitador",
+   "kind": "Copia y adaptación",
+   "rule": "tus técnicas son solo tuyas",
+   "summary": "Copia lo último que le hacen y lo devuelve.",
+   "steps": [
+    "Cuando recibe una habilidad o un conjuro, puede guardarlo (1 vez por ronda) y usarlo en su siguiente fase contra quien se lo hizo.",
+    "Solo guarda uno: lo nuevo borra lo viejo."
+   ],
+   "notes": "",
+   "table": "una carta con lo guardado sobre su ficha.",
+   "counter": "enseñarle algo inútil justo antes de lo bueno."
+  },
+  {
+   "key": "se-adapta",
+   "name": "Se adapta",
+   "kind": "Copia y adaptación",
+   "rule": "lo que funciona sigue funcionando",
+   "summary": "Cada tipo de daño que le hace mucho deja de hacerle tanto.",
+   "steps": [
+    "El primer tipo de daño que le haga 30 o más en una ronda: resistencia a ese tipo hasta el final del combate.",
+    "Puede tener hasta 3 resistencias."
+   ],
+   "notes": "",
+   "table": "fichas de resistencia con el tipo escrito.",
+   "counter": "variar el daño y guardar el más fuerte para el final."
+  },
+  {
+   "key": "reflejo",
+   "name": "Reflejo",
+   "kind": "Copia y adaptación",
+   "rule": "atacar a un enemigo solo le hace daño a él",
+   "summary": "La magia le rebota.",
+   "steps": [
+    "1 vez por ronda, un conjuro que le apunte rebota contra quien lo lanzó.",
+    "Tras 3 rebotes el reflejo se agota y queda aturdido una activación."
+   ],
+   "notes": "",
+   "table": "un d4 como contador de rebotes.",
+   "counter": "gastarle el reflejo con trucos baratos."
+  },
+  {
+   "key": "sombras-del-grupo",
+   "name": "Sombras del grupo",
+   "kind": "Copia y adaptación",
+   "rule": "el enemigo es distinto a ti",
+   "summary": "Aparece una copia oscura de cada PJ.",
+   "steps": [
+    "Al empezar, aparece la sombra de cada PJ: sus armas y habilidades (sin recursos) y la mitad de sus PV.",
+    "Cada sombra solo hace daño a su original."
+   ],
+   "notes": "",
+   "table": "fichas oscuras con el nombre de cada PJ.",
+   "counter": "cambiarse de pareja: que cada uno pelee contra la sombra de otro."
+  },
+  {
+   "key": "ya-te-he-visto",
+   "name": "Ya te he visto",
+   "kind": "Copia y adaptación",
+   "rule": "lo que repites funciona igual",
+   "summary": "Cada vez que un PJ repite el mismo ataque, el jefe lo para mejor.",
+   "steps": [
+    "La segunda vez que un PJ usa el mismo ataque en el combate, −2 al golpe; la tercera, −5.",
+    "Lo nuevo le pilla por sorpresa: ventaja la primera vez."
+   ],
+   "notes": "",
+   "table": "una lista por PJ de lo que ya ha usado.",
+   "counter": "variar armas, maniobras, conjuros y posición."
+  },
+  {
+   "key": "postura",
+   "name": "Postura de contraataque",
+   "kind": "Copia y adaptación",
+   "rule": "atacar cuesta lo mismo siempre",
+   "summary": "A veces adopta una postura: quien le ataque recibe el golpe de vuelta.",
+   "steps": [
+    "Al empezar su fase puede entrar en postura (lo anuncia): cada ataque cuerpo a cuerpo que falle contra él le da un contraataque.",
+    "En postura no se mueve."
+   ],
+   "notes": "",
+   "table": "una ficha de postura sobre él.",
+   "counter": "no atacarle en postura, o hacerlo desde lejos."
+  },
+  {
+   "key": "piel-que-se-endurece",
+   "name": "Piel que se endurece",
+   "kind": "Copia y adaptación",
+   "rule": "un golpe hace lo mismo que el anterior",
+   "summary": "Cada golpe de la misma persona le hace menos.",
+   "steps": [
+    "En una ronda, cada golpe de un mismo PJ le hace 2 menos que el anterior (se acumula).",
+    "Al empezar la ronda vuelve a cero."
+   ],
+   "notes": "",
+   "table": "un dado por PJ con sus golpes de la ronda.",
+   "counter": "repartir: muchos PJs, un golpe cada uno."
+  },
+  {
+   "key": "arsenal",
+   "name": "Arsenal",
+   "kind": "Copia y adaptación",
+   "rule": "el enemigo pelea con lo que trae",
+   "summary": "Cambia de arma según quién le ataque.",
+   "steps": [
+    "Contra los de cuerpo a cuerpo, alabarda (alcance 3 m). Contra los de distancia, ballesta (ventaja contra quien le disparó). Contra magos, maza que rompe la concentración.",
+    "Cambiar de arma es gratis 1 vez por fase."
+   ],
+   "notes": "",
+   "table": "tres cartas de arma.",
+   "counter": "atacarle de las tres formas a la vez, para que ninguna arma sirva."
+  },
+  {
+   "key": "dolor-compartido",
+   "name": "Dolor compartido",
+   "kind": "Copia y adaptación",
+   "rule": "hacer daño es seguro",
+   "summary": "Parte del daño que le haces te vuelve.",
+   "steps": [
+    "Quien le golpea recibe una cuarta parte del daño (sin AP).",
+    "Con menos de la mitad de PV, la mitad."
+   ],
+   "notes": "",
+   "table": "una nota «−¼» sobre él.",
+   "counter": "pegar con los que más vida tienen y curar a la vez."
+  },
+  {
+   "key": "parada-perfecta",
+   "name": "Parada perfecta",
+   "kind": "Copia y adaptación",
+   "rule": "un buen ataque siempre entra",
+   "summary": "Si sacas el número exacto, te la para, y te castiga.",
+   "steps": [
+    "Al empezar la ronda, el máster apunta en secreto un número del 1 al 20.",
+    "Un ataque cuyo dado salga ese número no entra y le da un contraataque."
+   ],
+   "notes": "",
+   "table": "un papel doblado con el número.",
+   "counter": "pocos ataques, y con ventaja (dos dados, menos riesgo)."
+  },
+  {
+   "key": "el-ritual",
+   "name": "El ritual",
+   "kind": "Rituales y objetivos",
+   "rule": "el objetivo es matar al jefe",
+   "summary": "El jefe no pelea: termina un ritual. Si lo acaba, perdéis.",
+   "steps": [
+    "El ritual necesita 10 puntos. Cada ronda el jefe avanza 2; cada esbirro que reza a su lado, 1 más.",
+    "20 de daño en una activación, o romper un objeto del ritual (CA 15, 25 PV), quita 2 puntos."
+   ],
+   "notes": "",
+   "table": "un d10 o un contador de 10 a la vista.",
+   "counter": "ir a por el ritual y por los que rezan, no a por su vida."
+  },
+  {
+   "key": "portales",
+   "name": "Sellar los portales",
+   "kind": "Rituales y objetivos",
+   "rule": "la pelea se gana peleando",
+   "summary": "Tres portales escupen criaturas, y solo se cierran a mano.",
+   "steps": [
+    "Al final de cada ronda, cada portal abierto suelta 1 criatura.",
+    "Cerrar un portal: 2 acciones de un PJ a su lado (Arcanos o Religión CD 14 cada una)."
+   ],
+   "notes": "",
+   "table": "fichas de portal; se giran al cerrarse.",
+   "counter": "los que saben magia cierran; los guerreros aguantan."
+  },
+  {
+   "key": "proteger",
+   "name": "Proteger al indefenso",
+   "kind": "Rituales y objetivos",
+   "rule": "solo tu vida importa",
+   "summary": "Hay un PNJ que proteger, y el jefe va a por él.",
+   "steps": [
+    "El PNJ tiene 30 PV y se mueve 6 m en la fase de los PJs.",
+    "El jefe reparte sus golpes: la mitad al PNJ, la mitad al grupo. Si el PNJ cae, el objetivo se pierde."
+   ],
+   "notes": "",
+   "table": "la ficha del PNJ con su vida.",
+   "counter": "interponerse, curarle y sacarle de la sala."
+  },
+  {
+   "key": "palancas",
+   "name": "Las palancas",
+   "kind": "Rituales y objetivos",
+   "rule": "el escenario no se toca",
+   "summary": "Hay palancas que ponen la sala contra él.",
+   "steps": [
+    "3 palancas: cada una suelta una trampa (3d10) sobre su zona marcada.",
+    "El jefe lo sabe e intenta no pasar por ahí."
+   ],
+   "notes": "",
+   "table": "3 fichas de palanca y sus zonas.",
+   "counter": "empujarle o provocarle para que entre en las zonas."
+  },
+  {
+   "key": "el-orbe",
+   "name": "El orbe de poder",
+   "kind": "Rituales y objetivos",
+   "rule": "el poder es del jefe",
+   "summary": "Su poder viene de un orbe que se le puede robar.",
+   "steps": [
+    "Con el orbe: +2 al golpe y se cura 10 al empezar su fase.",
+    "Arrebatárselo (Atletismo contra su FUE, 1 acción) da el orbe a un PJ, que gana lo que tenía el jefe."
+   ],
+   "notes": "",
+   "table": "el orbe es una ficha que cambia de manos.",
+   "counter": "quitárselo y pasárselo entre el grupo para que no lo recupere."
+  },
+  {
+   "key": "velas",
+   "name": "Velas de alma",
+   "kind": "Rituales y objetivos",
+   "rule": "al jefe se le mata dándole",
+   "summary": "Mientras arda una vela, no muere.",
+   "steps": [
+    "Hay 5 velas en la sala; apagar una cuesta 1 acción.",
+    "Si llega a 0 PV con velas encendidas, se levanta con 30 PV y apaga una vela."
+   ],
+   "notes": "",
+   "table": "5 fichas de vela.",
+   "counter": "apagar velas mientras se le pega."
+  },
+  {
+   "key": "elegir",
+   "name": "Elegir",
+   "kind": "Rituales y objetivos",
+   "rule": "se puede tenerlo todo",
+   "summary": "Hay dos cosas que salvar, y no da tiempo a las dos.",
+   "steps": [
+    "Mientras el jefe huye, un rehén cae al vacío y un artefacto se rompe, cada uno en 3 rondas.",
+    "El grupo decide qué salva."
+   ],
+   "notes": "",
+   "table": "dos contadores de 3 rondas.",
+   "counter": "no hay contra: hay que elegir, y eso es lo que se recuerda."
+  },
+  {
+   "key": "siempre-se-escapa",
+   "name": "Siempre se escapa",
+   "kind": "Rituales y objetivos",
+   "rule": "el combate acaba cuando el enemigo cae",
+   "summary": "No busca ganar: busca escapar con algo.",
+   "steps": [
+    "Si llega a la salida (a 30 m) con el objeto, gana.",
+    "Cada vez que recibe 30 de daño, suelta algo: un objeto o una pista."
+   ],
+   "notes": "",
+   "table": "una fila de casillas hasta la salida.",
+   "counter": "cerrar la salida, frenarle (Telaraña, derribos) y quitarle el objeto."
+  },
+  {
+   "key": "el-arma-antigua",
+   "name": "El arma antigua",
+   "kind": "Rituales y objetivos",
+   "rule": "las armas son las de los PJs",
+   "summary": "En la sala hay un arma que puede acabar con él, pero hay que cargarla.",
+   "steps": [
+    "Un cañón, una balista o una lanza sagrada: se carga con 3 acciones.",
+    "Cargada, hace 8d10 al jefe o lo derriba. Él lo sabe y va a por quien la carga."
+   ],
+   "notes": "",
+   "table": "un contador de 3 junto al arma.",
+   "counter": "proteger al que carga y turnarse."
+  },
+  {
+   "key": "duelo-de-honor",
+   "name": "Duelo de honor",
+   "kind": "Rituales y objetivos",
+   "rule": "seis contra uno",
+   "summary": "Exige un duelo: si el grupo hace trampa, entra su ejército.",
+   "steps": [
+    "Solo uno pelea con él cada vez; si otro interviene, entran sus tropas.",
+    "El duelista puede retirarse y que otro le releve (1 acción; el relevo entra en su siguiente activación)."
+   ],
+   "notes": "",
+   "table": "un círculo de duelo en el mapa.",
+   "counter": "elegir bien al duelista, relevar al cansado y ayudar sin tocar (curar desde fuera)."
+  },
+  {
+   "key": "terror",
+   "name": "Terror",
+   "kind": "Mente y palabra",
+   "rule": "el valor es tuyo",
+   "summary": "Su presencia aterra, y cuanto más cerca, más.",
+   "steps": [
+    "Quien empiece su activación a 9 m de él hace SAB CD 15 o queda Asustado hasta el final de la siguiente.",
+    "Asustado no puede acercarse; quien supera el miedo tiene ventaja en su siguiente golpe."
+   ],
+   "notes": "",
+   "table": "fichas de miedo.",
+   "counter": "bendiciones, palabras de aliento, y que el más valiente vaya primero."
+  },
+  {
+   "key": "palabra-del-rey",
+   "name": "La palabra del rey",
+   "kind": "Mente y palabra",
+   "rule": "tu cuerpo hace lo que tú quieres",
+   "summary": "Da órdenes que el cuerpo obedece.",
+   "steps": [
+    "1 vez por ronda, una orden de una palabra a un PJ: «¡Quieto!», «¡Suelta!», «¡Al suelo!» (SAB CD 16 lo evita).",
+    "Quien la cumple tiene ventaja contra esa misma orden la próxima vez."
+   ],
+   "notes": "",
+   "table": "tarjetas con las palabras.",
+   "counter": "no oírle (Silencio, ruido), o que se gaste las órdenes en quien no importa."
+  },
+  {
+   "key": "la-oferta",
+   "name": "La oferta",
+   "kind": "Mente y palabra",
+   "rule": "el enemigo es el enemigo",
+   "summary": "En mitad del combate ofrece algo que nadie debería aceptar.",
+   "steps": [
+    "A la mitad de su vida ofrece algo a cada PJ: un secreto, poder, la vida de alguien.",
+    "Quien acepta se aparta 2 rondas del combate; quien lo rechaza tiene ventaja en su siguiente golpe."
+   ],
+   "notes": "",
+   "table": "notas privadas a cada jugador.",
+   "counter": "rechazar, o aceptar y traicionarle."
+  },
+  {
+   "key": "recuerdos",
+   "name": "Recuerdos",
+   "kind": "Mente y palabra",
+   "rule": "el combate es aquí y ahora",
+   "summary": "Sus golpes hacen revivir el peor recuerdo de cada uno.",
+   "steps": [
+    "Cada crítico suyo lleva a la víctima a su peor recuerdo: pierde su siguiente activación contándolo con el máster.",
+    "Si el jugador lo narra, al volver recupera 10 PV."
+   ],
+   "notes": "",
+   "table": "nada: se hace en voz alta.",
+   "counter": "el rol y el apoyo del grupo."
+  },
+  {
+   "key": "rendicion",
+   "name": "Rendición",
+   "kind": "Mente y palabra",
+   "rule": "el combate acaba con un muerto",
+   "summary": "Prefiere que se rindan, y es una opción de verdad.",
+   "steps": [
+    "Cada ronda ofrece la rendición; quien la acepta sale del combate sin morir.",
+    "Si todo el grupo acepta, se lleva lo que quería y se va."
+   ],
+   "notes": "",
+   "table": "nada.",
+   "counter": "negociar o pelear: decide el grupo."
+  },
+  {
+   "key": "odio",
+   "name": "Odio a uno",
+   "kind": "Mente y palabra",
+   "rule": "el jefe pelea con cabeza",
+   "summary": "Odia a un PJ en concreto y no piensa en otra cosa.",
+   "steps": [
+    "Si ve al PJ que odia, todos sus golpes van a él; contra los demás, desventaja.",
+    "Si ese PJ se esconde, destroza lo que tenga cerca hasta encontrarle."
+   ],
+   "notes": "",
+   "table": "una ficha de diana sobre el odiado.",
+   "counter": "usar al odiado de cebo mientras los demás pegan."
+  },
+  {
+   "key": "cansado-de-pelear",
+   "name": "Cansado de pelear",
+   "kind": "Mente y palabra",
+   "rule": "un jefe pelea hasta la muerte",
+   "summary": "No quiere estar aquí; si le dan una razón, para.",
+   "steps": [
+    "Empieza con 3 de voluntad; cada buen argumento (Persuasión CD 15 o rol) le quita 1.",
+    "Con 0, para el combate: se va, se rinde o cambia de bando."
+   ],
+   "notes": "",
+   "table": "un d4 con su voluntad.",
+   "counter": "hablar mientras se pelea."
+  },
+  {
+   "key": "la-culpa",
+   "name": "La culpa",
+   "kind": "Mente y palabra",
+   "rule": "atacar a un enemigo es fácil",
+   "summary": "El jefe fue alguien querido, y atacarle cuesta.",
+   "steps": [
+    "Quien le ataca hace SAB CD 13 o su golpe hace la mitad.",
+    "Quien le recuerde quién era (CD 16) le hace dudar: pierde su siguiente golpe."
+   ],
+   "notes": "",
+   "table": "nada.",
+   "counter": "recordarle quién era, o aceptar el precio."
+  },
+  {
+   "key": "burla",
+   "name": "Burla",
+   "kind": "Mente y palabra",
+   "rule": "el enemigo no te desconcentra",
+   "summary": "Se burla de cada fallo, y quien se pica pierde los nervios.",
+   "steps": [
+    "Cuando un PJ falla, el jefe se burla: SAB CD 14 o su siguiente ataque tiene que ir contra él.",
+    "Así aparta a los PJs de lo que importa."
+   ],
+   "notes": "",
+   "table": "nada.",
+   "counter": "ignorarle: si en una ronda nadie le hace caso, pierde las burlas."
+  },
+  {
+   "key": "danza-hipnotica",
+   "name": "Danza hipnótica",
+   "kind": "Mente y palabra",
+   "rule": "mirar no es peligroso",
+   "summary": "Quien le mira se queda quieto.",
+   "steps": [
+    "Al empezar su fase, quien le mire hace SAB CD 15 o queda paralizado hasta el final de su siguiente activación.",
+    "Quien cierra los ojos ataca con desventaja, pero no se paraliza."
+   ],
+   "notes": "",
+   "table": "una ficha de «ojos cerrados» por PJ.",
+   "counter": "pelear a ciegas, en humo, o de espaldas con un espejo."
+  }
+ ]
+}

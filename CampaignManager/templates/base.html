@@ -10,12 +10,19 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cardo:ital,wght@0,400;0,700;1,400&amp;display=swap">
     <link rel="stylesheet" href="{% asset 'css/mesa.css' %}">
+    <link rel="stylesheet" href="{% asset 'css/editores.css' %}">
     <link rel="stylesheet" href="{% asset 'almacen/imagenes.css' %}">
+    {% block estilos %}{% endblock %}
 </head>
-<body>
+<body{% if nav_backdrop %} class="con-fondo"{% endif %}>
 <a class="saltar" href="#principal">{% translate "Saltar al contenido" %}</a>
+{# The campaign's ambience (ambience.py): its backdrop, blurred behind the page, and the weather drawn over it. Both #}
+{# are decoration: behind the content, hidden from screen readers (the strip under the header says the weather). #}
+{% if nav_backdrop %}<div class="fondo-campana fuerza-{{ nav_backdrop_strength }}" style="--fondo:url('{{ nav_backdrop }}')" aria-hidden="true"></div>{% endif %}
+{# The weather: its tint, what falls or blows (a GIF), a second veil of fog, a storm's flashes, frost on the edges. #}
+{% if nav_strip.weather.draw %}<div class="clima clima-{{ nav_strip.weather.draw }}" aria-hidden="true"><i class="clima-tinte"></i><i class="clima-gif"></i><i class="clima-velo"></i><i class="clima-destello"></i><i class="clima-escarcha"></i></div>{% endif %}
 
-<header class="cabecera">
+<header class="cabecera{% if nav_as_player %} como-jugador{% endif %}">
     <div class="cabecera-inner">
         <a class="marca" href="{% url 'start' %}">
             <img src="{% asset 'img/logo-small.png' %}" alt="" width="36" height="36">
@@ -29,7 +36,7 @@
             <div class="desplegable-panel">
                 {% for item in nav_campaigns %}
                 <a href="{% url 'home' item.campaign.pk %}" {% if item.campaign == nav_campaign %}class="actual" aria-current="page"{% endif %}>
-                    {{ item.campaign.name }}<small>{{ item.status }} · {% if item.is_master %}{% translate "diriges" %}{% else %}{% translate "juegas" %}{% endif %}</small>
+                    {{ item.campaign.name }}<small>{{ item.status }} · {% if item.is_master %}{% translate "diriges" %}{% if item.as_player %} · {% translate "vista de jugador" %}{% endif %}{% else %}{% translate "juegas" %}{% endif %}</small>
                 </a>
                 {% endfor %}
                 <a href="{% url 'campaign_new' %}">+ {% translate "Nueva campaña" %}<small>{% translate "con el asistente, pestaña a pestaña" %}</small></a>
@@ -47,11 +54,15 @@
         <span style="margin-right:auto"></span>
         {% endif %}
 
+        {# The master's «Vista de jugador» (player_view.py): always at hand, here on a computer and on a phone. #}
+        {% if nav_directs %}{% include "partials/player_view_switch.html" %}{% endif %}
+
         {% if user.is_authenticated %}
         <details class="desplegable">
             <summary>{{ user.get_short_name|default:user.username }}</summary>
             <div class="desplegable-panel derecha">
                 {% if user.is_staff %}<a href="{% url 'admin:index' %}">{% translate "Administración" %}</a>{% endif %}
+                {% if nav_is_master %}<a href="{% url 'table_settings' nav_campaign.pk %}">{% translate "Ajustes de la mesa" %}<small>{% translate "Fondo, clima, peso, hambre y contadores" %}</small></a>{% endif %}
                 <a href="{% url 'index' %}">{% translate "Reglas" %}</a>
                 <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit">{% translate "Cerrar sesión" %}</button></form>
             </div>
@@ -61,7 +72,18 @@
         {% endif %}
     </div>
 </header>
+{# While the master looks as a player, a strip says so on every page, with the way back. #}
+{% if nav_as_player %}
+<div class="franja-jugador" role="status">
+    <div class="franja-jugador-inner">
+        {% include "partials/icono.html" with nombre="ojo" tam=20 %}
+        <p><b>{% translate "Vista de jugador" %}.</b> {% blocktranslate with name=nav_campaign.name %}Ves {{ name }} como la ven tus jugadores: sin la vida de los enemigos, sin lo oculto y sin tus herramientas.{% endblocktranslate %}</p>
+        {% include "partials/player_view_switch.html" with boton="btn btn-pequeno" %}
+    </div>
+</div>
+{% endif %}
 <div class="menu-velo" data-menu-velo hidden></div>
+{% include "partials/table_strip.html" %}
 {% if nav_states %}{% include "partials/my_states.html" with states=nav_states %}{% endif %}
 
 <main id="principal" class="contenido">
@@ -95,6 +117,7 @@
 
 <script src="{% static 'js/jquery-3.7.1.min.js' %}"></script>
 <script src="{% asset 'js/mesa.js' %}"></script>
+<script src="{% asset 'js/editores.js' %}"></script>
 <script src="{% asset 'almacen/imagenes.js' %}"></script>
 {% block scripts %}{% endblock %}
 </body>

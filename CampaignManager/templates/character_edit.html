@@ -1,52 +1,178 @@
 {% extends "base.html" %}
-{% load i18n mesa %}
+{% load i18n mesa almacen %}
 {% block title %}{% translate "Editar ficha" %} · {{ character.name }}{% endblock %}
 {% block content %}
-<section class="pila lectura" aria-labelledby="h-editar">
+{% comment %}The master's editor of a sheet: a header that follows what is written (name, race, class, level, life, AP,
+the marks of an NPC), an index of the parts beside them, and a foot that stays in sight to save (Ctrl + S).
+Anything can be changed, with or without the rules; only data that would break is refused.{% endcomment %}
+<section class="pila" aria-labelledby="h-editar">
     <nav class="migas" aria-label="{% translate 'Ruta' %}"><a href="{% url 'characters' campaign.pk %}">{% translate "Personajes" %}</a> <span aria-hidden="true">›</span>
         <a href="{% url 'sheet' campaign.pk character.pk %}">{{ character.name }}</a> <span aria-hidden="true">›</span> <span>{% translate "Editar ficha" %}</span></nav>
-    <h1 id="h-editar">{% blocktranslate with name=character.name %}Editar la ficha de {{ name }}{% endblocktranslate %}</h1>
-    <p class="ayuda">{% translate "Como máster puedes cambiar cualquier dato, siga o no las reglas: subir o bajar el nivel, la vida máxima y la actual, el AP máximo (con o sin armadura) y el actual, características de 1 a 99, una raza o clase nueva... Solo se comprueba que los datos encajen entre sí (un linaje de su raza, una subclase de su clase)." %}</p>
 
-    <form method="post" class="pila" novalidate>{% csrf_token %}
-        {% if form.non_field_errors %}<div class="aviso">{{ form.non_field_errors }}</div>{% endif %}
-        {% for title, names in groups %}
-        <fieldset class="tarjeta pila-s">
-            <legend class="rotulo">{% translate title %}</legend>
-            <div class="rejilla-campos">
-                {% for name in names %}{% with field=form|field_named:name %}{% if field %}{% include "partials/field.html" %}{% endif %}{% endwith %}{% endfor %}
+    <div class="editor-ficha">
+        <aside class="lateral-ficha">
+            <div class="tarjeta cabeza-ficha" data-cabeza-ficha data-ap-armadura="{{ worn_ap }}">
+                <span class="avatar cabeza-ficha-retrato" style="background:{{ character|avatar_color }}" data-vivo="retrato">{% if character.portrait %}<img src="{{ character.portrait }}" alt="" referrerpolicy="no-referrer" style="{{ character.portrait|encuadre }}">{% endif %}<span data-vivo="inicial"{% if character.portrait %} hidden{% endif %}>{{ character.name|initial }}</span></span>
+                <div class="cabeza-ficha-texto">
+                    <span class="pequeno atenuado">{% if character.is_npc %}{% translate "Editando el PNJ" %}{% else %}{% translate "Editando la ficha de un personaje" %}{% endif %}</span>
+                    <h1 id="h-editar" data-vivo="nombre" data-vacio="{% translate 'Sin nombre' %}">{{ character.name }}</h1>
+                    <span class="atenuado"><span data-vivo="raza">{{ character.race.name }}</span><span data-vivo="linaje">{% if character.subrace %} ({{ character.subrace.name }}){% endif %}</span> · <span data-vivo="clase">{{ character.char_class.name }}</span><span data-vivo="subclase">{% if character.subclass %} ({{ character.subclass.name }}){% endif %}</span> · {% translate "nivel" %} <span data-vivo="nivel">{{ character.level }}</span>{% if character.player %} · {{ character.player.username }}{% endif %}</span>
+                    <span class="fila-s marcas-ficha">
+                        {% if character.is_npc %}
+                        <span class="pastilla p-info" data-marca="unique_person"{% if not character.unique_person %} hidden{% endif %}>{% translate "Persona única" %}</span>
+                        <span class="pastilla p-teal" data-marca="in_party"{% if not character.in_party %} hidden{% endif %}>{% translate "En el grupo" %}</span>
+                        {% if character.acts_with %}<span class="pastilla p-pareja">{% blocktranslate with other=character.acts_with.name %}Con {{ other }}{% endblocktranslate %}</span>{% endif %}
+                        {% else %}
+                        <span class="pastilla p-ambar" data-marca="status" data-si="pendiente"{% if character.status != "pendiente" %} hidden{% endif %}>{% translate "Pendiente de aprobar" %}</span>
+                        {% endif %}
+                        <span class="pastilla p-morado" data-marca="hidden"{% if not character.hidden %} hidden{% endif %}>{% translate "Oculto" %}</span>
+                        <span class="pastilla p-coral" data-marca="dead"{% if not character.dead %} hidden{% endif %}>{% translate "Muerto" %}</span>
+                    </span>
+                    <div class="cabeza-ficha-barras">
+                        <span class="medidor"><span>{% translate "Vida" %}</span><span class="barra vida gruesa"><span data-barra="vida" style="width:{% pct character.temp_hp character.hp %}%"></span></span><b data-vivo="vida">{{ character.temp_hp }}/{{ character.hp }}</b></span>
+                        <span class="medidor"><span>AP</span><span class="barra ap gruesa"><span data-barra="ap" style="width:{% pct character.temp_ap character.max_ap %}%"></span></span><b data-vivo="ap">{{ character.temp_ap }}/{{ character.max_ap }}</b></span>
+                        <span class="medidor"><span>{% translate "CA" %}</span><b data-vivo="ca" style="min-width:0;text-align:left">{{ character.ac }}</b></span>
+                    </div>
+                </div>
+                <a class="btn btn-pequeno" href="{% url 'sheet' campaign.pk character.pk %}">{% translate "Ver la ficha" %}</a>
             </div>
-        </fieldset>
-        {% endfor %}
+            <nav class="indice-ficha" aria-label="{% translate 'Partes de la ficha' %}">
+                {% for id, label, icon in parts %}<a href="#parte-{{ id }}" data-parte="{{ id }}">{% include "partials/icono.html" with nombre=icon tam=18 %}<span>{% translate label %}</span></a>{% endfor %}
+            </nav>
+        </aside>
 
-        {% if worn_form %}
-        <fieldset class="tarjeta pila-s">
-            <legend class="rotulo">{% blocktranslate with armor=worn.item.name %}Armadura equipada: {{ armor }}{% endblocktranslate %}</legend>
-            <p class="ayuda">{% translate "Los AP que da en total. El máximo de AP de la ficha sale de aquí." %}</p>
-            <div class="rejilla-campos">{% for field in worn_form %}{% include "partials/field.html" %}{% endfor %}</div>
-        </fieldset>
-        {% endif %}
+        <form id="editor-ficha" method="post" class="pila" novalidate data-editor>{% csrf_token %}
+            {% if form.non_field_errors %}<div class="aviso">{{ form.non_field_errors }}</div>{% endif %}
 
-        <fieldset class="tarjeta pila-s">
-            <legend class="rotulo">{% translate "Darle un arma única" %}</legend>
-            <p class="ayuda">{% translate "Hecha a mano: la lleva equipada. Déjale el nombre vacío si no quieres ninguna. Los jugadores no la ven en el catálogo." %}</p>
-            <div class="rejilla-campos">{% for field in weapon_form %}{% if field.name != "weapon_description" and field.name != "weapon_image" %}{% include "partials/field.html" %}{% endif %}{% endfor %}</div>
-            {% include "partials/field.html" with field=weapon_form.weapon_description %}
-            {% include "partials/field.html" with field=weapon_form.weapon_image %}
-        </fieldset>
+            <section id="parte-identidad" class="tarjeta pila parte-ficha" aria-labelledby="h-identidad">
+                <div class="paso-cabeza"><span class="icono-grande">{% include "partials/icono.html" with nombre="identidad" %}</span>
+                    <div><h2 id="h-identidad">{% translate "Identidad" %}</h2><p>{% translate "Su nombre, su cara y su historia." %}</p></div></div>
+                {% include "partials/field.html" with field=form.name %}
+                <div class="paso-dos">
+                    <div class="pila-s">
+                        {% if "player" in form.fields %}<div class="rejilla-campos">{% include "partials/field.html" with field=form.player %}</div>{% endif %}
+                        {% include "partials/field.html" with field=form.background %}
+                    </div>
+                    <div>{% include "partials/field.html" with field=form.portrait %}</div>
+                </div>
+            </section>
 
-        <fieldset class="tarjeta pila-s">
-            <legend class="rotulo">{% translate "Darle una armadura propia" %}</legend>
-            <p class="ayuda">{% translate "Con el tipo y los AP que quieras. Se la pone en lugar de la que lleve." %}</p>
-            <div class="rejilla-campos">{% for field in armor_form %}{% if field.name != "armor_image" %}{% include "partials/field.html" %}{% endif %}{% endfor %}</div>
-            {% include "partials/field.html" with field=armor_form.armor_image %}
-        </fieldset>
+            <section id="parte-campana" class="tarjeta pila parte-ficha" aria-labelledby="h-campana">
+                <div class="paso-cabeza"><span class="icono-grande">{% include "partials/icono.html" with nombre="campana" %}</span>
+                    <div><h2 id="h-campana">{% translate "En la campaña" %}</h2><p>{% if character.is_npc %}{% translate "Si acompaña al grupo, si es alguien con nombre propio, si los jugadores lo ven." %}{% else %}{% translate "Si está aprobado, si los demás jugadores lo ven, si sigue vivo." %}{% endif %}</p></div></div>
+                {% if "in_party" in form.fields %}{% include "partials/field.html" with field=form.in_party %}{% endif %}
+                {% if "status" in form.fields %}{% include "partials/field.html" with field=form.status %}{% endif %}
+                <div class="interruptores-ficha">
+                    {% if "unique_person" in form.fields %}{% include "partials/field.html" with field=form.unique_person %}{% endif %}
+                    {% include "partials/field.html" with field=form.hidden %}
+                    {% include "partials/field.html" with field=form.dead %}
+                </div>
+                {% if "acts_with" in form.fields %}<div class="rejilla-campos" style="max-width:520px">{% include "partials/field.html" with field=form.acts_with %}</div>{% endif %}
+            </section>
 
-        <div class="fila-s">
-            <button type="submit" class="btn btn-principal">{% translate "Guardar" %}</button>
-            <a class="btn" href="{% url 'sheet' campaign.pk character.pk %}">{% translate "Cancelar" %}</a>
-            <a class="btn btn-texto" style="margin-left:auto;color:var(--danger-text)" href="{% url 'character_delete' campaign.pk character.pk %}">{% translate "Borrar la ficha" %}</a>
-        </div>
-    </form>
+            <section id="parte-raza" class="tarjeta pila parte-ficha" aria-labelledby="h-raza">
+                <div class="paso-cabeza"><span class="icono-grande">{% include "partials/icono.html" with nombre="raza" %}</span>
+                    <div><h2 id="h-raza">{% translate "Raza y clase" %}</h2><p>{% translate "Elige las que ya hay o escribe unas nuevas: se crean al guardar. Solo salen los linajes y subclases de la elegida." %}</p></div></div>
+                <div class="rejilla-campos dos-campos">
+                    {% include "partials/field.html" with field=form.race %}
+                    <div data-segun-caja="race">{% include "partials/field.html" with field=form.subrace %}</div>
+                </div>
+                <details class="desplegable-extra"{% if new_race_open %} open{% endif %}>
+                    <summary>{% include "partials/icono.html" with nombre="mas" tam=18 %} {% translate "O una raza nueva" %}</summary>
+                    <div class="rejilla-campos dos-campos">{% include "partials/field.html" with field=form.new_race %}{% include "partials/field.html" with field=form.new_race_speed %}</div>
+                </details>
+                <div class="rejilla-campos dos-campos">
+                    {% include "partials/field.html" with field=form.char_class %}
+                    <div data-segun-caja="char_class">{% include "partials/field.html" with field=form.subclass %}</div>
+                </div>
+                <details class="desplegable-extra"{% if new_class_open %} open{% endif %}>
+                    <summary>{% include "partials/icono.html" with nombre="mas" tam=18 %} {% translate "O una clase nueva" %}</summary>
+                    <div class="rejilla-campos dos-campos">{% include "partials/field.html" with field=form.new_class %}{% include "partials/field.html" with field=form.new_class_magic %}</div>
+                </details>
+            </section>
+
+            <section id="parte-numeros" class="tarjeta pila parte-ficha" aria-labelledby="h-numeros">
+                <div class="paso-cabeza"><span class="icono-grande">{% include "partials/icono.html" with nombre="numeros" %}</span>
+                    <div><h2 id="h-numeros">{% translate "Nivel, vida y defensas" %}</h2><p>{% translate "Cualquier número, siga o no las reglas. Mayúsculas + clic en − o + cambia de diez en diez." %}</p></div></div>
+                <div class="subparte">
+                    <h3 class="rotulo">{% translate "Nivel" %}</h3>
+                    <div class="rejilla-campos">{% include "partials/field.html" with field=form.level %}{% include "partials/field.html" with field=form.xp %}{% include "partials/field.html" with field=form.inspiration %}{% include "partials/field.html" with field=form.own_speed %}</div>
+                </div>
+                <div class="subparte">
+                    <h3 class="rotulo">{% translate "Vida" %} <button type="button" class="btn btn-pequeno" data-a-tope="temp_hp" data-de="hp">{% translate "Curar del todo" %}</button></h3>
+                    <div class="rejilla-campos">{% include "partials/field.html" with field=form.hp %}{% include "partials/field.html" with field=form.temp_hp %}</div>
+                </div>
+                <div class="subparte">
+                    <h3 class="rotulo">{% translate "Defensa" %} <button type="button" class="btn btn-pequeno" data-a-tope="temp_ap" data-de="ap-max">{% translate "AP a tope" %}</button></h3>
+                    <div class="rejilla-campos">{% include "partials/field.html" with field=form.ac %}{% include "partials/field.html" with field=form.temp_ap %}{% include "partials/field.html" with field=form.ap_bonus %}{% include "partials/field.html" with field=form.magic_ap_bonus %}</div>
+                </div>
+                <div class="subparte">
+                    <h3 class="rotulo">{% translate "Magia" %}</h3>
+                    <div class="rejilla-campos">{% include "partials/field.html" with field=form.magic_points %}{% include "partials/field.html" with field=form.magic_points_bonus %}</div>
+                </div>
+            </section>
+
+            <section id="parte-caracteristicas" class="tarjeta pila parte-ficha" aria-labelledby="h-caracteristicas">
+                <div class="paso-cabeza"><span class="icono-grande">{% include "partials/icono.html" with nombre="caracteristicas" %}</span>
+                    <div><h2 id="h-caracteristicas">{% translate "Características" %}</h2><p>{% blocktranslate with max=score_max %}De 1 a {{ max }}. Debajo de cada una, el modificador que da.{% endblocktranslate %}</p></div></div>
+                <div data-reparto-caja data-metodo="libre" data-min="1" data-max="{{ score_max }}">
+                    <div class="reparto">
+                        {% for s in stats %}
+                        <div class="stat-bloque">
+                            <label for="{{ s.field.id_for_label }}"><small>{{ s.abbr }}</small><span>{{ s.field.label }}</span></label>
+                            {{ s.field }}
+                            <span class="stat-mod{% if s.mod >= 2 %} alto{% elif s.mod < 0 %} bajo{% endif %}" data-mod>{{ s.mod|signed }}</span>
+                            {{ s.field.errors }}
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </section>
+
+            <section id="parte-equipo" class="tarjeta pila parte-ficha" aria-labelledby="h-equipo">
+                <div class="paso-cabeza"><span class="icono-grande">{% include "partials/icono.html" with nombre="equipo" %}</span>
+                    <div><h2 id="h-equipo">{% translate "Armadura y armas" %}</h2><p>{% translate "La armadura que lleva puesta, y algo hecho a mano solo para este personaje." %}</p></div></div>
+                {% if worn_form %}
+                <div class="subparte armadura-puesta">
+                    <h3 class="rotulo">{% blocktranslate with armor=worn.item.name %}Lleva puesta: {{ armor }}{% endblocktranslate %}</h3>
+                    <p class="ayuda">{% translate "Los AP que da en total. El máximo de AP de la ficha sale de aquí, más el AP máximo extra." %}</p>
+                    <div class="rejilla-campos">{% for field in worn_form %}{% include "partials/field.html" %}{% endfor %}</div>
+                </div>
+                {% else %}
+                <p class="atenuado">{% translate "No lleva armadura puesta: su AP máximo es el AP máximo extra. Dale una propia aquí abajo, o ponle una desde su inventario." %}</p>
+                {% endif %}
+                <details class="desplegable-extra"{% if weapon_open %} open{% endif %}>
+                    <summary>{% include "partials/icono.html" with nombre="mas" tam=18 %} {% translate "Darle un arma única" %}</summary>
+                    <div class="pila-s">
+                        <p class="ayuda">{% translate "Hecha a mano: la lleva equipada. Los jugadores no la ven en el catálogo." %}</p>
+                        <div class="rejilla-campos">{% for field in weapon_form %}{% if field.name != "weapon_description" and field.name != "weapon_image" %}{% include "partials/field.html" %}{% endif %}{% endfor %}</div>
+                        <div class="paso-dos">
+                            {% include "partials/field.html" with field=weapon_form.weapon_description %}
+                            {% include "partials/field.html" with field=weapon_form.weapon_image %}
+                        </div>
+                    </div>
+                </details>
+                <details class="desplegable-extra"{% if armor_open %} open{% endif %}>
+                    <summary>{% include "partials/icono.html" with nombre="mas" tam=18 %} {% translate "Darle una armadura propia" %}</summary>
+                    <div class="pila-s">
+                        <p class="ayuda">{% translate "Con el tipo y los AP que quieras. Se la pone en lugar de la que lleve." %}</p>
+                        <div class="rejilla-campos">{% for field in armor_form %}{% if field.name != "armor_image" %}{% include "partials/field.html" %}{% endif %}{% endfor %}</div>
+                        {% include "partials/field.html" with field=armor_form.armor_image %}
+                    </div>
+                </details>
+            </section>
+
+            <div class="editor-pie paso-pie">
+                <span>
+                    <button type="submit" class="btn btn-principal" data-guardar>{% translate "Guardar" %}</button>
+                    <a class="btn" href="{% url 'sheet' campaign.pk character.pk %}">{% translate "Cancelar" %}</a>
+                </span>
+                <span>
+                    <span class="estado-cambios" data-estado-cambios data-sin-guardar="{% translate 'Cambios sin guardar' %}"><span class="atajo" title="{% translate 'Guardar con el teclado' %}">Ctrl + S</span></span>
+                    <a class="btn btn-texto" style="color:var(--danger-text)" href="{% url 'character_delete' campaign.pk character.pk %}">{% translate "Borrar la ficha" %}</a>
+                </span>
+            </div>
+        </form>
+    </div>
 </section>
 {% endblock %}

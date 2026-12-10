@@ -1,0 +1,110 @@
+{% comment %}The screen of an important event (views_diary.EventChronicleView): its chronicle, its pictures (pressed, whole),
+who was there and where, and the important events before and after it. The master writes it here. Re-rendered by
+AJAX (#cronica).{% endcomment %}{% load i18n mesa almacen %}
+<article id="cronica" class="cronica-suceso pila{% if event.hidden %} oculto{% endif %}" aria-labelledby="h-cronica">
+    <nav class="fila-s cronica-migas" aria-label="{% translate 'Volver' %}">
+        <a class="btn btn-pequeno btn-texto" href="{% url 'diary_timeline' campaign.pk %}?evento={{ event.pk }}">← {% translate "Línea del tiempo" %}</a>
+        {% if event.session %}<span class="pequeno atenuado">{% translate "Sesión" %} {{ event.session.number }} · {{ event.session.title }}</span>{% endif %}
+    </nav>
+
+    <header class="cronica-portada{% if images %} con-imagen{% endif %}">
+        {% if images %}
+        {% with cover=images.0 %}
+        <button type="button" class="cronica-portada-imagen" data-ver-imagen="{{ cover.url }}" data-pie="{{ cover.caption|default:event.title }}" title="{% translate 'Ver la imagen entera' %}">
+            <img src="{{ cover.url }}" alt="{{ cover.caption|default:event.title }}" referrerpolicy="no-referrer"></button>
+        {% endwith %}
+        {% endif %}
+        <div class="cronica-portada-texto">
+            <div class="fila-s">
+                <span class="pastilla k-{{ event.kind }} k-pastilla">{{ event.get_kind_display }}</span>
+                {% if event.important %}<span class="pastilla tl-pastilla-importante">★ {% translate "Suceso importante" %}</span>{% endif %}
+                {% if event.hidden %}<span class="pastilla p-morado">{% translate "OCULTO" %}</span>{% endif %}
+                {% if event.world_day %}<span class="pequeno">{{ event.world_day }}</span>{% endif %}
+            </div>
+            <h2 id="h-cronica" class="cronica-titulo">{{ event.title }}</h2>
+            {% if event.description %}<p class="cronica-entradilla">{{ event.description }}</p>{% endif %}
+        </div>
+    </header>
+
+    <div class="cronica-cuerpo">
+        <div class="pila">
+            {% if event.chronicle %}
+            <div class="cronica-texto lectura-p">{% wiki event.chronicle %}</div>
+            {% else %}
+            <p class="atenuado">{% if is_master %}{% translate "Todavía sin crónica. Escríbela abajo: lo que pasó con todo detalle, para releerlo." %}{% else %}{% translate "El máster todavía no ha escrito su crónica." %}{% endif %}</p>
+            {% endif %}
+
+            {% if images %}
+            <section class="pila-s" aria-labelledby="h-imagenes">
+                <h3 id="h-imagenes" class="rotulo">{% translate "Imágenes" %} · {{ images|length }}</h3>
+                <ul class="cronica-galeria">
+                    {% for img in images %}
+                    <li>
+                        <button type="button" class="cronica-galeria-imagen" data-ver-imagen="{{ img.url }}" data-pie="{{ img.caption }}" title="{% translate 'Ver la imagen entera' %}">
+                            <img src="{{ img.url }}" alt="{{ img.caption|default:event.title }}" loading="lazy" referrerpolicy="no-referrer"></button>
+                        {% if img.caption %}<span class="pequeno">{{ img.caption }}</span>{% endif %}
+                        {% if is_master %}
+                        <form method="post" action="{% url 'diary_event_chronicle' campaign.pk event.pk %}" data-ajax data-target="#cronica" class="cronica-imagen-mandos">{% csrf_token %}
+                            <label class="sr-only" for="pie-{{ img.pk }}">{% translate "Pie de foto" %}</label>
+                            <input id="pie-{{ img.pk }}" class="entrada" name="pie-{{ img.pk }}" value="{{ img.caption }}" maxlength="200" placeholder="{% translate 'Qué se ve' %}">
+                            <div class="fila-s" style="gap:4px">
+                                <button type="submit" class="btn btn-pequeno" name="accion" value="pie:{{ img.pk }}">{% translate "Guardar pie" %}</button>
+                                <button type="submit" class="btn btn-pequeno btn-cuadrado" name="accion" value="subir:{{ img.pk }}"{% if forloop.first %} disabled{% endif %} aria-label="{% translate 'Antes' %}" title="{% translate 'Antes (la primera es la portada)' %}">←</button>
+                                <button type="submit" class="btn btn-pequeno btn-cuadrado" name="accion" value="bajar:{{ img.pk }}"{% if forloop.last %} disabled{% endif %} aria-label="{% translate 'Después' %}" title="{% translate 'Después' %}">→</button>
+                                <button type="submit" class="btn btn-pequeno btn-texto" name="accion" value="quitar:{{ img.pk }}" data-confirmar="{% translate '¿Quitar esta imagen de la crónica?' %}">{% translate "Quitar" %}</button>
+                            </div>
+                        </form>
+                        {% endif %}
+                    </li>
+                    {% endfor %}
+                </ul>
+            </section>
+            {% endif %}
+        </div>
+
+        <aside class="pila-s cronica-lado">
+            {% if people %}
+            <div class="tarjeta compacta">
+                <h3 class="rotulo">{% translate "Quién estaba" %}</h3>
+                <div class="fila-s">{% for c in people %}<a class="chip" href="{% url 'sheet' campaign.pk c.pk %}">{{ c.name }}</a>{% endfor %}</div>
+            </div>
+            {% endif %}
+            {% if show_place %}
+            <div class="tarjeta compacta">
+                <h3 class="rotulo">{% translate "Dónde" %}</h3>
+                <a class="chip" href="{% url 'map' campaign.pk %}?mapa={{ event.location.map_id }}&amp;lugar={{ event.location.pk }}">{{ event.location.name }} · {% translate "mapa" %}</a>
+            </div>
+            {% endif %}
+            {% if is_master and event.secret %}<div class="secreto"><span class="rotulo">{% translate "Secreto del máster · solo lo ves tú" %}</span><span style="white-space:pre-line">{{ event.secret }}</span></div>{% endif %}
+        </aside>
+    </div>
+
+    {% if before or after %}
+    <nav class="cronica-vecinos" aria-label="{% translate 'Otros sucesos importantes' %}">
+        {% if before %}<a class="cronica-vecino" href="{% url 'diary_event' campaign.pk before.pk %}"><small>← {% translate "Suceso importante anterior" %}</small><b>{{ before.title }}</b></a>{% else %}<span></span>{% endif %}
+        {% if after %}<a class="cronica-vecino siguiente" href="{% url 'diary_event' campaign.pk after.pk %}"><small>{% translate "Siguiente suceso importante" %} →</small><b>{{ after.title }}</b></a>{% endif %}
+    </nav>
+    {% endif %}
+
+    {% if is_master %}
+    <section class="tarjeta pila cronica-escribir" aria-labelledby="h-escribir">
+        <h3 id="h-escribir">✎ {% translate "Escribir la crónica" %}</h3>
+        <form method="post" action="{% url 'diary_event_chronicle' campaign.pk event.pk %}" data-ajax data-target="#cronica" class="pila-s">{% csrf_token %}
+            {% include "partials/field.html" with field=form.important %}
+            {% include "partials/field.html" with field=form.chronicle %}
+            <div><button type="submit" class="btn btn-principal" name="accion" value="guardar">{% translate "Guardar la crónica" %}</button></div>
+        </form>
+        {% if images|length < max_images %}
+        <form method="post" action="{% url 'diary_event_chronicle' campaign.pk event.pk %}" data-ajax data-target="#cronica" class="fila-s cronica-subir">{% csrf_token %}
+            <span class="etiqueta">{% translate "Añadir una imagen" %}</span>
+            {% translate "Elegir imagen" as pick_label %}
+            {% selector_imagen "imagen" "" id="cronica-imagen" vista=False quitar=False etiqueta=pick_label %}
+            <label class="sr-only" for="cronica-pie">{% translate "Pie de foto" %}</label>
+            <input id="cronica-pie" class="entrada" name="pie" maxlength="200" placeholder="{% translate 'Qué se ve (opcional)' %}" style="flex:1 1 200px;width:auto">
+            <button type="submit" class="btn" name="accion" value="imagen">{% translate "Añadir a la crónica" %}</button>
+            <span class="ayuda">{% blocktranslate with n=max_images %}Hasta {{ n }} imágenes; la primera es la portada.{% endblocktranslate %}</span>
+        </form>
+        {% endif %}
+    </section>
+    {% endif %}
+</article>

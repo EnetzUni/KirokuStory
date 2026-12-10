@@ -1,17 +1,20 @@
 """Personajes: the party, NPCs and templates, the character sheet and the creator."""
+import base64
 import hashlib
+import json
 import re
 import secrets
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.db.models import F, Q
-from django.http import Http404, JsonResponse
+from django.db.models import Count, F, Q
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils.safestring import mark_safe
+from django.utils.http import url_has_allowed_host_and_scheme, urlencode
 from django.utils.text import Truncator
 from django.views.decorators.http import require_POST
 from django.views.generic import TemplateView
@@ -19,9 +22,10 @@ from django.utils.translation import gettext_noop
 
 from almacen.fields import ImagenURLFormField
 
-from . import bespoke, rules
+from . import bespoke, counters, rules, silueta
 from .ajax import is_ajax, respond
 from .catalog_images import name_key
+from .dynamics import bank, bank_kinds, is_dynamic, is_named_enemy, skill_fields, skill_parts
 from .factions import by_faction, campaign_factions
 from .forms import (
     BespokeArmorFields, BespokeWeaponFields, CharacterMasterForm, ClassStepForm, EquipmentStepForm, EquippedArmorForm,
@@ -29,7 +33,7 @@ from .forms import (
 )
 from .models import (
     Ability, ActiveEffect, Armor, ArmorDamage, ArmorType, Character, CharacterAbility, CharacterClass, CharacterImage,
-    ClassAbility, ClassAddon,
+    ClassAbility, ClassAddon, Counter,
     Effect, Inventory,
     Item, Page, Race, RaceAbility, Spell, SubclassAbility, Subrace, SubraceAbility, UniqueSkill, User, Weapon,
     unique_ability_conflicts,
@@ -39,7 +43,10 @@ from .permissions import (
     CampaignMemberMixin, campaign_member, can_change_piece, can_edit_character, character_in_campaign,
     character_in_use_elsewhere, master_only, npc_templates_for,
 )
-from .services import active_encounter, add_condition, copy_into_fight, current_combatant
+from .services import (
+    active_encounter, add_condition, condition_text, copy_into_fight, current_combatant, knowledge_of, magic_drained,
+    set_knowledge,
+)
 
 GOLD = "Pieza de oro (po)"
 BACKGROUND_MAX = 10000
@@ -92,11 +99,20 @@ class CharacterListView(CampaignMemberMixin, TemplateView):
         for character in pcs:
             character.can_edit = can_edit_character(user, character, campaign)
             character.search = search_words(character)
+        # The dead of the party (Hayate) leave it for «Fallecidos», a list a button beside «El grupo» opens: their
+        # sheets stay, to remember them (and for the master to bring one back from its sheet editor).
+        fallen = [c for c in pcs if c.dead]
+        pcs = [c for c in pcs if not c.dead]
         context["party"] = [c for c in pcs if _matches(c.search, q)]
+        context["fallen"] = [c for c in fallen if _matches(c.search, q)]
+        context["fallen_count"] = len(fallen)
+        context["show_fallen"] = self.request.GET.get("fallecidos") == "1"  # without JavaScript, the button reloads
         if self.is_master and campaign.is_aegis:  # unique skills are an Aegis rule
             context["skill_requests"] = list(UniqueSkill.objects.filter(
                 status=UniqueSkill.Status.PENDIENTE, character__campaigns=campaign).select_related("character__player")
                 .distinct().order_by("updated_at"))
+            for pending in context["skill_requests"]:
+                pending.prefix = f"unica-{pending.pk}"  # the ids of its form's fields
             # XP for the party: an NPC with it only for a while starts unticked.
             context["xp_party"] = [c for c in pcs if c.status == Character.Status.APROBADO]
             for character in context["xp_party"]:
@@ -105,6 +121,7 @@ class CharacterListView(CampaignMemberMixin, TemplateView):
             context["no_character"] = [u for u in campaign.players.order_by("username") if u.pk not in with_character]
             npcs = list(in_campaign.filter(is_npc=True).select_related("template").order_by("name"))
             for npc in npcs:
+                npc.knowledge = knowledge_of(npc)
                 npc.search = search_words(npc, npc.template.name if npc.template_id else "",
                                           npc.faction.title if npc.faction_id in factions else "")
             context["npcs"] = [c for c in npcs if _matches(c.search, q)]
@@ -122,6 +139,53 @@ class CharacterListView(CampaignMemberMixin, TemplateView):
                 if _matches(search_words(t, t.faction.title if t.faction_id in factions else ""), q)]
             context["template_groups"] = by_faction(context["templates"], factions, lambda row: row["character"])
             context["encounter"] = active_encounter(campaign)
+        return context
+
+
+class DynamicsView(CampaignMemberMixin, TemplateView):
+    """«Habilidades únicas»: every approved unique skill of the campaign, and every other gimmick (an ability told as a
+    dynamic: a final phase, an alternative), as cards (partials/unique_skill_card.html), one entry per character.
+    The party's, for everyone. The bosses' and named enemies' are their dynamics, what makes each fight unlike any
+    other: the master sees them all, with a list at the top of the rule each one breaks and what each still lacks;
+    players see only those of the enemies they know (game rule 24). Unique skills are an Aegis rule."""
+    template_name = "dynamics.html"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        campaign, user, is_master = self.campaign, self.request.user, self.is_master
+        cards = {}  # character → [{name, text, unique, parts}], the unique skill first
+        if campaign.is_aegis:
+            for skill in (UniqueSkill.objects.filter(character__campaigns=campaign, status=UniqueSkill.Status.APROBADA)
+                          .select_related("ability").distinct()):
+                cards.setdefault(skill.character_id, []).insert(0, {
+                    "name": skill.ability.name, "text": skill.ability.description, "unique": True})
+            for row in (CharacterAbility.objects.filter(character__campaigns=campaign, ability__unique=False)
+                        .select_related("ability").distinct().order_by("ability__name")):
+                if is_dynamic(row.ability.description):
+                    cards.setdefault(row.character_id, []).append({
+                        "name": row.ability.name, "text": row.ability.description, "unique": False})
+        characters = (Character.objects.filter(pk__in=cards).select_related("faction", "player").order_by("name"))
+        party, enemies, others = [], [], []
+        for character in characters:
+            knowledge = knowledge_of(character)
+            mine = character.player_id == user.pk
+            mine_cards = cards[character.pk]
+            for card in mine_cards:
+                card["parts"] = skill_parts(card["text"])
+            # The search box (mesa.js) looks in its name, faction, and its skills' names and what they do.
+            search = name_key(" ".join([character.name, character.faction.title if character.faction_id else ""]
+                                       + [part for card in mine_cards for part in (card["name"], card["text"])]))
+            row = {"character": character, "knowledge": knowledge, "search": search, "cards": mine_cards}
+            if character.party_member:
+                if is_master or mine or (character.status == Character.Status.APROBADO and not character.hidden):
+                    party.append(row)
+                continue
+            if not is_master and knowledge != "conocido":
+                continue
+            (enemies if is_named_enemy(character) else others).append(row)
+        lacking = sum(1 for row in enemies for card in row["cards"]
+                      if not (card["parts"]["rule"] and card["parts"]["counter"] and card["parts"]["table"]))
+        context.update(party=party, enemies=enemies, others=others, lacking=lacking)
         return context
 
 
@@ -233,6 +297,11 @@ def character_settings(request, campaign, pk):
             if value:  # its silhouette, ready for when it shows up in a fight (silueta.py)
                 silhouette_of(character)
             said.append(f"{name} queda oculto a los jugadores." if value else f"Los jugadores ya ven a {name}.")
+    if "conocimiento" in post and character.is_npc:
+        # What the players know of it (game rule 24): set_knowledge saves it itself.
+        text = set_knowledge(character, post["conocimiento"])
+        if text:
+            said.append(text)
     if "unico" in post and character.is_npc:
         value = post.get("unico") == "1"
         if value != character.unique_person:
@@ -247,6 +316,61 @@ def character_settings(request, campaign, pk):
         character.save(update_fields=fields)
     return respond(request, redirect_to=reverse("characters", args=[campaign.pk]) + f"#personaje-{character.pk}",
                    msg=" ".join(said) or "Nada que cambiar.")
+
+
+MAX_FIGURE = 4 * 1024 * 1024  # a traced figure, as a PNG in base64: far more than a black and white 640 px one needs
+
+
+@campaign_member
+def silhouette_editor(request, campaign, pk):
+    """The master traces by hand the figure a hidden character's silhouette cuts out (silueta.py), when the automatic
+    one misses: over its portrait, a brush, an eraser and a lasso (silueta.js), starting from the figure it has now.
+    Saved, the silhouette is drawn from it; «Volver a la automática» forgets it. Back to the page it was opened from."""
+    master_only(request)
+    character = character_in_campaign(campaign, pk, request.user)
+    back = request.POST.get("next") or request.GET.get("next") or ""
+    if not url_has_allowed_host_and_scheme(back, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        back = reverse("characters", args=[campaign.pk]) + f"#personaje-{character.pk}"
+    if request.method == "POST":
+        name = character.name
+        try:
+            if request.POST.get("accion") == "automatica":
+                silueta.automatic(character)
+                messages.success(request, f"La silueta de {name} vuelve a ser la automática.")
+                return redirect(back)
+            data = request.POST.get("figura", "")
+            prefix = "data:image/png;base64,"
+            if not data.startswith(prefix) or len(data) > MAX_FIGURE:
+                raise ValueError("No llegó la figura trazada.")
+            silueta.trace(character, base64.b64decode(data[len(prefix):], validate=True))
+        except ValueError as error:  # a broken base64 is one too (binascii.Error)
+            messages.error(request, f"No se pudo guardar la silueta de {name}: {error}")
+            return redirect(reverse("character_silhouette", args=[campaign.pk, character.pk]) + "?" + urlencode({"next": back}))
+        messages.success(request, f"Silueta de {name} trazada a mano: así la ven los jugadores mientras esté oculto.")
+        return redirect(back)
+    return render(request, "silhouette_editor.html", {
+        "campaign": campaign, "is_master": True, "character": character, "back": back,
+        "picture": character.portrait.split("#", 1)[0] if character.portrait else "",
+        "can_draw": bool(character.portrait) and silueta.available(),
+        "traced": silueta.is_traced(character),
+        "silhouette": silueta.silhouette_of(character) if character.portrait else "",
+    })
+
+
+@campaign_member
+def silhouette_figure(request, campaign, pk):
+    """The figure its silhouette cuts out now (white on black, PNG), for the editor to start from: the one traced by
+    hand, or the automatic one («?automatica=1» asks for that one). «X-Figura» says which: «mano» or «automatica»."""
+    master_only(request)
+    character = character_in_campaign(campaign, pk, request.user)
+    try:
+        png, traced = silueta.figure_png(character, automatic=request.GET.get("automatica") == "1")
+    except Exception:  # no portrait, no OpenCV, a picture that will not load: the editor starts empty
+        raise Http404("Sin figura.")
+    response = HttpResponse(png, content_type="image/png")
+    response["Cache-Control"] = "no-store"
+    response["X-Figura"] = "mano" if traced else "automatica"
+    return response
 
 
 @campaign_member
@@ -386,6 +510,74 @@ def change_unique_skill(request, character, action, data):
     return f"Habilidad única de {character.name} cambiada: {name}."
 
 
+def change_gimmick(request, character, action, data):
+    """The master gives a character one more gimmick (an ability told as a dynamic: a final phase, an alternative),
+    changes one or takes it away. It is an ability of its own, not unique: rule 6 does not apply to it."""
+    if not request.is_master:
+        raise PermissionDenied("Solo el máster da gimmicks.")
+    if not request.campaign.is_aegis:
+        raise SheetError("Esta campaña juega con el SRD: los gimmicks van con las habilidades únicas de Aegis.")
+    if action in ("gimmick_editar", "gimmick_quitar"):
+        row = get_object_or_404(CharacterAbility.objects.select_related("ability"), character=character,
+                                ability_id=_positive(data.get("valor")), ability__unique=False)
+        ability = row.ability
+        if action == "gimmick_quitar":
+            # Its own ability goes with it; one others hold too only leaves this character.
+            if ability.characterability_set.exclude(pk=row.pk).exists():
+                row.delete()
+            else:
+                ability.delete()
+            return f"{character.name} ya no tiene el gimmick {ability.name}."
+    if action not in ("gimmick_anadir", "gimmick_editar"):
+        raise SheetError("Acción desconocida.")
+    name, description = _skill_text(data)
+    if not is_dynamic(description):
+        raise SheetError("Un gimmick tiene que romper una regla, decir cómo se lleva en mesa o cómo se le gana.")
+    if action == "gimmick_editar":
+        ability.name, ability.description = name, description
+        ability.save(update_fields=["name", "description"])
+        return f"Gimmick de {character.name} cambiado: {name}."
+    ability = Ability.objects.create(name=name, description=description)
+    CharacterAbility.objects.create(character=character, ability=ability)
+    return f"{character.name} tiene un gimmick más: {name}."
+
+
+class GimmickBankView(CampaignMemberMixin, TemplateView):
+    """«Banco de gimmicks»: a hundred boss gimmicks by kind (data/gimmicks.json), each as a card, to start a unique
+    skill or a boss's dynamic from. The master gives one to a character from here, as one more gimmick to adapt."""
+    template_name = "gimmick_bank.html"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        # Copies: bank() is cached, and its entries are shared by every page.
+        kinds = [(kind, [{**e, "search": name_key(" ".join([e["name"], e["kind"], e["text"]]))} for e in entries])
+                 for kind, entries in bank_kinds()]
+        context["kinds"] = kinds
+        context["total"] = sum(len(entries) for _, entries in kinds)
+        if self.is_master and self.campaign.is_aegis:
+            context["givable"] = list(Character.objects.filter(campaigns=self.campaign, is_npc=True, template__isnull=True)
+                                      .order_by("name").only("pk", "name"))
+        return context
+
+
+@require_POST
+@campaign_member
+def gimmick_give(request, campaign):
+    """The master gives a character a gimmick of the bank, as one more gimmick (to change on its sheet)."""
+    master_only(request)
+    if not campaign.is_aegis:
+        raise Http404("Los gimmicks van con las habilidades únicas de Aegis.")
+    entry = next((e for e in bank() if e["key"] == request.POST.get("gimmick")), None)
+    if entry is None:
+        raise Http404("Ese gimmick no está en el banco.")
+    character = get_object_or_404(Character, pk=_positive(request.POST.get("personaje")), campaigns=campaign)
+    ability = Ability.objects.create(name=entry["name"], description=entry["text"])
+    CharacterAbility.objects.create(character=character, ability=ability)
+    back = reverse("sheet", args=[campaign.pk, character.pk]) + "?tab=feats#gimmicks"
+    return respond(request, redirect_to=back, msg=f"{character.name} tiene un gimmick más: {entry['name']}. "
+                                                  "Adáptalo desde su ficha.")
+
+
 @require_POST
 @campaign_member
 def unique_skill_review(request, campaign, pk):
@@ -444,6 +636,7 @@ def sheet_context(request, campaign, character):
     tab = request.POST.get("tab") or request.GET.get("tab") or "res"
     if tab not in dict(SHEET_TABS):
         tab = "res"
+    weighing = campaign.track_weight  # the optional rule of weight and load (counters.load_of)
 
     inventory = list(character.inventory_set.select_related("item__template", "item__weapon", "item__armor__armor_type")
                      .order_by("item__name"))
@@ -469,6 +662,7 @@ def sheet_context(request, campaign, character):
         # The master changes the piece in the catalog: its template, whose numbers all its copies have (game rule 26).
         template = item.template if item.template_id else item
         rows.append({"row": row, "item": item, "kind": kind, "desc": desc,
+                     "weight": counters.item_weight(item) if weighing else None,
                      "equipment": equipment, "equipped": bool(equipment and equipment.equipped),
                      "edit_url": reverse("catalog_pieza_edit", args=[campaign.pk, template.pk])
                      if is_master and can_change_piece(user, campaign, template) else ""})
@@ -520,6 +714,9 @@ def sheet_context(request, campaign, character):
                                   for link in links]})
 
     abilities = list(character.characterability_set.select_related("ability").order_by("ability__name"))
+    for row in abilities:
+        row.gimmick = campaign.is_aegis and not row.ability.unique and is_dynamic(row.ability.description)
+        row.prefix = f"gimmick-{row.ability_id}"  # the ids of its form's fields
     # The unique skill: everyone sees it once approved; the proposal, only its player and the masters.
     # Unique skills are an Aegis rule: in an SRD campaign an approved one is just a unique ability.
     skill = unique_skill_of(character) if campaign.is_aegis else None
@@ -553,9 +750,13 @@ def sheet_context(request, campaign, character):
         # States to add: the effects that are not weapon or armor traits.
         "effect_catalog": Effect.objects.conditions() if can_edit else [],
         "abilities": abilities, "tracked": [a for a in abilities if a.tracked],
-        # «Habilidades propias» without the unique skill, which has its own card.
-        "own_abilities": [a for a in abilities if not (skill and a.ability_id == skill.ability_id)],
+        # «Habilidades propias» without the unique skill, which has its own card, nor its other gimmicks (abilities
+        # told as a dynamic: a final phase, an alternative), which have theirs in «Más gimmicks».
+        "own_abilities": [a for a in abilities if not (skill and a.ability_id == skill.ability_id) and not a.gimmick],
+        "extra_dynamics": [a for a in abilities if a.gimmick and not (skill and a.ability_id == skill.ability_id)],
         "unique_skill": skill,
+        # A boss's unique skill is its dynamic: the master is told what it lacks to make its fight unique.
+        "enemy_dynamic": is_master and is_named_enemy(character),
         "can_propose_skill": campaign.is_aegis and can_edit and (skill is None or skill.status != UniqueSkill.Status.APROBADA),
         "weapons": weapons, "spell_groups": sorted(spell_groups.items()), "max_slot": max_slot,
         "addon_groups": addons, "addon_dc": character.addon_save_dc if addons else None,
@@ -574,6 +775,10 @@ def sheet_context(request, campaign, character):
         # «En el mundo»: the pages of this sheet the reader can see (its own page, its faction, its place).
         "world_pages": list(Page.objects.visible_for(user, campaign).filter(sheets=character).order_by("category", "title")),
         "my_turn": bool(actor and actor.on_sheet and actor.character_id == character.pk), "encounter": encounter,
+        # The campaign's own counters on this sheet, its hunger and its load, when the master uses them (counters.py).
+        "sheet_counters": counters.sheet_counters(campaign, character, user, is_master),
+        "hunger": counters.hunger_box(campaign, character, user, is_master),
+        "load": counters.load_of(character) if weighing else None,
     }
     if sheet_view == User.SheetView.FICHA:
         context.update(paper_context(character, weapons, spell_groups, abilities, granted, skill, addons))
@@ -599,7 +804,7 @@ def paper_context(character, weapons, spell_groups, abilities, granted, skill, a
                            "label": a["attack"].name if a["attack"].name.startswith(w["item"].name) else f'{w["item"].name} · {a["attack"].name}'}
                           for w in weapons for a in w["attacks"]],
         "paper_weapons_without_attacks": [w for w in weapons if not w["attacks"]],
-        "paper_abilities": [row for row in abilities if not (skill and row.ability_id == skill.ability_id)],
+        "paper_abilities": [row for row in abilities if not (skill and row.ability_id == skill.ability_id) and not row.gimmick],
         "paper_granted": [i["ability"] for g in granted for i in g["items"] if i["reached"] and i["ability"].pk not in held],
         "paper_spells": spells,
         "spell_mod": spell_mod, "spell_dc": None if spell_mod is None else 8 + spell_mod,
@@ -900,6 +1105,8 @@ def _apply(request, character, action, arg):
         character.magic_points = rules.clamp(character.magic_points + after - before, 0, after)
         return (f"{name}: {character.class_magic_points} puntos de magia por {character.char_class.name} "
                 f"nivel {character.level}, ajuste {bonus:+d}. Máximo {before} → {after}.")
+    if action.startswith("gimmick_"):
+        return change_gimmick(request, character, action, post)
     if action.startswith("unica_") and not request.campaign.is_aegis:
         raise SheetError("Esta campaña juega con el SRD: las habilidades únicas son una regla de Aegis.")
     if action == "unica_proponer":
@@ -924,6 +1131,8 @@ def _apply(request, character, action, arg):
             raise SheetError(f"{name} ya conoce {spell.name}.")
         character.spells.add(spell)
         return f"{name} aprende {spell.name}."
+    if action in ("magia_gastar", "anadido", "lanzar") and magic_drained(character):
+        raise SheetError(f"{name} sufre Drenado mágico: no puede usar magia mientras dure.")
     if action in ("magia_gastar", "magia_recuperar"):
         if not character.has_magic:
             raise SheetError(f"{name} no usa puntos de magia.")
@@ -1028,8 +1237,8 @@ def _apply(request, character, action, arg):
     if action == "estado_anadir":
         effect = get_object_or_404(Effect.objects.conditions(), pk=post.get("efecto"))
         rounds = _positive(post.get("rondas")) or 1
-        add_condition(effect, rounds, character=character)  # one it already has lasts the longer of the two
-        return f"{name}: {effect.name} durante {rounds} {'ronda' if rounds == 1 else 'rondas'}."
+        row = add_condition(effect, rounds, character=character)  # one it already has lasts the longer of the two
+        return condition_text(name, effect, row, rounds)
     if action in ("estado_menos", "estado_mas", "estado_quitar"):
         row = get_object_or_404(ActiveEffect.objects.select_related("effect"), pk=post.get("valor"), character=character)
         if action == "estado_quitar" or (action == "estado_menos" and row.remaining_turns <= 1):
@@ -1066,6 +1275,8 @@ def sheet_action(request, campaign, pk):
         return _portrait(request, campaign, character)
     if action.startswith("galeria"):
         return _gallery(request, campaign, character, action, arg)
+    if action.startswith("contador_") or action in ("comer", "comer_otra", "pasa_dia"):
+        return _counter_on_sheet(request, campaign, character, request.POST.get("accion", ""))
     try:
         with transaction.atomic():
             character = Character.objects.select_for_update().get(pk=character.pk)
@@ -1073,6 +1284,52 @@ def sheet_action(request, campaign, pk):
             character.full_clean(exclude=["portrait"])
             character.save()
     except SheetError as error:
+        return _sheet_response(request, campaign, character, str(error), error=True)
+    return _sheet_response(request, campaign, character, msg)
+
+
+COUNTER_VERBS = {"contador_menos": "menos", "contador_mas": "mas", "contador_poner": "poner"}
+
+
+def _counter_on_sheet(request, campaign, character, raw):
+    """The campaign's counters on a sheet («contador_menos:<id>», «contador_mas:<id>», «contador_poner:<id>» with
+    `valor`, or «contador_poner:<id>:<n>» from a pip or a step) and its hunger («comer» a ration, «comer_otra» thing,
+    and the master's «pasa_dia» for the whole party)."""
+    from .views_table import counter_change
+    action, _, rest = raw.partition(":")
+    try:
+        with transaction.atomic():
+            if action in ("comer", "comer_otra"):
+                if not campaign.track_hunger or not counters.is_party_member(character):
+                    raise SheetError("En esta campaña no se cuenta el hambre de esta ficha.")
+                msg = counters.eat(character, campaign, ration=action == "comer")
+            elif action == "pasa_dia":
+                if not request.is_master:
+                    raise PermissionDenied("Solo el máster hace pasar los días.")
+                if not campaign.track_hunger:
+                    raise SheetError("El hambre no está activada en esta campaña.")
+                lines = counters.pass_day(campaign)
+                msg = "Pasa un día. " + (" ".join(lines) if lines else "Todo el grupo había comido.")
+            else:
+                pk, _, inline = rest.partition(":")
+                verb = COUNTER_VERBS.get(action)
+                if verb is None or not pk.isdigit():
+                    raise Http404("Acción desconocida.")
+                counter = get_object_or_404(Counter, pk=int(pk), campaign=campaign, system="", active=True)
+                if not counters.applies_to(counter, character) or not counters.can_see(counter, request.is_master):
+                    raise Http404("Ese contador no va en esta ficha.")
+                if not counters.can_change(counter, request.user, request.is_master, character):
+                    raise PermissionDenied("Ese contador solo lo cambia el máster.")
+                value = counter_change(counters.value_for(counter, character), verb + (f":{inline}" if inline else ""),
+                                       request.POST.get("valor"))
+                if value is None:
+                    raise SheetError("Escribe un número.")
+                before, after = counters.set_value(counter, character, value)
+                msg = f"{counter.name}: {counters.describe(counter, before)} → {counters.describe(counter, after)}."
+                reached = counters.notes_for(counter.levels, after)
+                if reached and after != before:
+                    msg += " " + " · ".join(reached)
+    except (SheetError, ValueError) as error:
         return _sheet_response(request, campaign, character, str(error), error=True)
     return _sheet_response(request, campaign, character, msg)
 
@@ -1205,17 +1462,27 @@ def character_edit(request, campaign, pk):
             msg += " Lleva ahora " + names_text(given) + "."
         messages.success(request, msg)
         return redirect("sheet", campaign_id=campaign.pk, pk=character.pk)
+    def score(key):
+        value = form[key].value()
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            return None
+    # The parts of the sheet, in the order of the page, for the index beside it.
+    parts = [("identidad", "Identidad", "identidad"), ("campana", "En la campaña", "campana"),
+             ("raza", "Raza y clase", "raza"), ("numeros", "Nivel, vida y defensas", "numeros"),
+             ("caracteristicas", "Características", "caracteristicas"), ("equipo", "Armadura y armas", "equipo")]
     return render(request, "character_edit.html", {
         "campaign": campaign, "is_master": True, "character": character, "form": form, "weapon_form": weapon_form,
-        "armor_form": armor_form, "worn_form": worn_form, "worn": worn,
-        "groups": [
-            ("Identidad", ["name", "player", "status", "portrait", "background", "acts_with", "dead"]),
-            ("En la campaña", ["in_party", "hidden", "unique_person"]),
-            ("Raza y clase", ["race", "new_race", "new_race_speed", "subrace", "char_class", "new_class", "new_class_magic", "subclass"]),
-            ("Nivel y números", ["level", "xp", "hp", "temp_hp", "ac", "own_speed", "temp_ap", "ap_bonus", "magic_ap_bonus",
-                                 "inspiration", "magic_points", "magic_points_bonus"]),
-            ("Características", list(rules.ABILITY_KEYS)),
-        ],
+        "armor_form": armor_form, "worn_form": worn_form, "worn": worn, "parts": parts,
+        "worn_ap": (worn.ap + worn.armor_type.ap) if worn else 0,
+        "stats": [{"field": form[key], "abbr": rules.ABILITY_ABBR[key],
+                   "mod": rules.ability_modifier(score(key)) if score(key) is not None else 0} for key in rules.ABILITY_KEYS],
+        "score_max": rules.MASTER_MAX_SCORE,
+        "new_race_open": bool(form["new_race"].value() or form["new_race"].errors),
+        "new_class_open": bool(form["new_class"].value() or form["new_class"].errors),
+        "weapon_open": bool(weapon_form.is_bound and (weapon_form.errors or weapon_form.data.get("weapon_name"))),
+        "armor_open": bool(armor_form.is_bound and (armor_form.errors or armor_form.data.get("armor_name"))),
     })
 
 
@@ -1227,6 +1494,16 @@ def character_edit(request, campaign, pk):
 # ---------------------------------------------------------------------------
 
 STEPS = [gettext_noop("Raza y linaje"), gettext_noop("Clase"), gettext_noop("Características"), gettext_noop("Nombre, retrato y trasfondo"), gettext_noop("Equipo inicial"), gettext_noop("Habilidad única"), gettext_noop("Resumen")]
+STEP_ICONS = ["raza", "clase", "caracteristicas", "identidad", "equipo", "habilidad", "resumen"]
+STEP_INTROS = [
+    gettext_noop("De dónde viene: su pueblo y, si lo tiene, su linaje. Cada uno da sus rasgos desde el nivel 1."),
+    gettext_noop("Cómo pelea y qué sabe hacer. La clase decide su dado de golpe y su magia."),
+    gettext_noop("Fuerza, Destreza, Constitución, Inteligencia, Sabiduría y Carisma: cuánto tiene de cada una."),
+    gettext_noop("Quién es: su nombre, su cara y su historia."),
+    gettext_noop("Con qué empieza: las armas y la armadura que lleva puestas."),
+    gettext_noop("Lo que solo tiene este personaje en la campaña."),
+    gettext_noop("Repásalo antes de crearlo. Puedes volver a cualquier paso."),
+]
 STEP_FORMS = [RaceStepForm, ClassStepForm, ScoresStepForm, IdentityStepForm, EquipmentStepForm, UniqueSkillStepForm]
 LAST_STEP = len(STEPS) - 1
 UNIQUE_SKILL_STEP = 5  # Aegis only
@@ -1272,11 +1549,12 @@ def _initial(draft, step):
     if step == 3:
         return {"name": draft.get("name", ""), "background": draft.get("background", ""), "player": draft.get("player"),
                 "hp": draft.get("hp"), "level": draft.get("level") or 1, "ac": draft.get("ac"),
-                "portrait": draft.get("portrait", "")}
+                "unique_person": "1" if draft.get("unique_person") else "0", "portrait": draft.get("portrait", "")}
     if step == 4:
         return {"weapons": draft.get("weapons", []), "armor": draft.get("armor"),
                 **(draft.get("weapon_fields") or {}), **(draft.get("armor_fields") or {})}
-    return {"name": draft.get("skill_name", ""), "description": draft.get("skill_description", "")}
+    # The unique skill, back into its parts (rule, steps, how to run it at the table, counter) to go on writing it.
+    return {"name": draft.get("skill_name", ""), **skill_fields(draft.get("skill_description", ""))}
 
 
 def _keep_portrait(draft, form):
@@ -1300,6 +1578,7 @@ def _store(draft, step, form):
         draft["class_custom"] = {"class_name": name, "class_magic": data.get("class_magic")} if name else None
     elif step == 2:
         draft["method"], draft["scores"] = data["method"], form.scores()
+        draft["scores_done"] = True  # chosen, not only the start (the guide's tick)
     elif step == 3:
         draft["name"], draft["background"] = data["name"].strip(), data["background"]
         if "player" in form.fields:
@@ -1317,6 +1596,51 @@ def _store(draft, step, form):
             draft["bespoke_weapon"], draft["bespoke_armor"] = form.weapon_data(), form.armor_data()
     elif step == 5:
         draft["skill_name"], draft["skill_description"] = data["name"].strip(), data["description"].strip()
+
+
+def npc_tiers(campaign):
+    """What the campaign's own NPCs are like, class by class. In a campaign like Infinity Blade the classes of its NPCs
+    are tiers (Tropa, Veterano, Élite, Jefe, Inmortal…): for each one, how many there are and their range of level, hit
+    points, AC and AP; and its typical NPC (the middle value of each), the start the creator offers for a new one."""
+    templates = list(Character.objects.filter(campaigns=campaign, is_npc=True, template__isnull=True, char_class__isnull=False)
+                     .only("pk", "char_class_id", "level", "hp", "ac", "ap_bonus", *rules.ABILITY_KEYS))
+    worn = {row["item__inventory__character"]: row["ap"] + row["armor_type__ap"] for row in Armor.objects.filter(
+        equipped=True, item__inventory__character__in=templates).values("item__inventory__character", "ap", "armor_type__ap")}
+    by_class = {}
+    for npc in templates:
+        by_class.setdefault(npc.char_class_id, []).append(npc)
+
+    def span(values):
+        return str(min(values)) if min(values) == max(values) else f"{min(values)}–{max(values)}"
+
+    def middle(values):
+        return sorted(values)[len(values) // 2]
+
+    tiers = {}
+    for class_id, rows in by_class.items():
+        levels, hps, acs = [n.level for n in rows], [n.hp for n in rows], [n.ac for n in rows]
+        aps = [max(0, worn.get(n.pk, 0) + n.ap_bonus) for n in rows]
+        tiers[class_id] = {"n": len(rows), "level": span(levels), "hp": span(hps), "ac": span(acs), "ap": span(aps),
+                           "typical": {"level": middle(levels), "hp": middle(hps), "ac": middle(acs)},
+                           "scores": {key: middle([getattr(n, key) for n in rows]) for key in rules.ABILITY_KEYS}}
+    return tiers
+
+
+def standard_order(char_class):
+    """The characteristics from the one a class needs most to the one it needs least, for «Repartir por mí» with the
+    standard array: its main characteristic, then Constitution and Destreza, then the rest."""
+    first = rules.ability_from_name(char_class.primary_ability) if char_class else None
+    order = [first, "constitution", "dexterity", "wisdom", "charisma", "intelligence", "strength"]
+    return [key for i, key in enumerate(order) if key and key not in order[:i]]
+
+
+def step_done(draft, npc=False):
+    """Whether each step of the creator has what it needs, for the ticks of the guide."""
+    scores_ok = bool(draft.get("scores_done")) and ScoresStepForm(_initial(draft, 2), free=npc).is_valid()
+    return [bool(draft.get("race") or draft.get("race_custom")), bool(draft.get("char_class") or draft.get("class_custom")),
+            scores_ok, bool(draft.get("name")),
+            bool(draft.get("weapons") or draft.get("armor") or draft.get("bespoke_weapon") or draft.get("bespoke_armor")),
+            bool(draft.get("skill_name")), False]
 
 
 def draft_problems(draft, npc=False, aegis=True):
@@ -1403,7 +1727,12 @@ def _creator(request, campaign, npc):
                 request.session[key] = draft
                 return redirect(_step_url(campaign, _target_step(going, step, skipped), npc))
         else:
-            form = form_class(initial=_initial(draft, step), **kwargs)
+            initial = _initial(draft, step)
+            if npc and step == 3 and "level" not in draft:
+                tier = npc_tiers(campaign).get(draft.get("char_class"))
+                if tier:
+                    initial.update(tier["typical"])
+            form = form_class(initial=initial, **kwargs)
     elif request.method == "POST":
         if going == "atras" or jumping:
             return redirect(_step_url(campaign, _target_step(going, step, skipped), npc))
@@ -1452,6 +1781,8 @@ def _creator_context(request, campaign, draft, step, form, is_master, npc=False)
                            for a in item.weapon.attacks.all())
         weapon_choices.append({"item": item, "damage": damage, "checked": str(item.pk) in chosen_weapons})
     level = (draft.get("level") or 1) if npc else 1
+    if bound and step == 3 and npc and str(form.data.get("level", "")).isdigit():
+        level = int(form.data["level"])
     bespoke_armor = draft.get("bespoke_armor") if npc else None
     if bespoke_armor:
         max_ap = bespoke_armor["ap"]
@@ -1461,21 +1792,53 @@ def _creator_context(request, campaign, draft, step, form, is_master, npc=False)
         hp = draft.get("hp") or npc_hp(char_class, scores["constitution"], level, campaign.is_aegis)
     else:
         hp = first_level_hp(char_class, scores["constitution"])
+    done = step_done(draft, npc)
+    steps = [{"n": i, "num": num, "label": label, "current": i == step, "icon": STEP_ICONS[i], "done": done[i]}
+             for num, (i, label) in enumerate(((i, label) for i, label in enumerate(STEPS)
+                                               if campaign.is_aegis or i != UNIQUE_SKILL_STEP), start=1)]
+    # Races and classes as cards, with what they give at level 1 (shown when chosen). A master's NPC sees first the
+    # races and classes made for this campaign's NPCs (its kinds and its tiers), with how its NPCs use them.
+    race_list = list(Race.objects.filter(**catalog).prefetch_related("subraces").order_by("name"))
+    class_list = list(CharacterClass.objects.filter(**catalog, **({} if campaign.is_aegis else {"aegis_only": False}))
+                      .order_by("name"))
+    race_gifts, class_gifts = {}, {}
+    for t in RaceAbility.objects.filter(race__in=race_list, level_required__lte=1).select_related("ability"):
+        race_gifts.setdefault(t.race_id, []).append(t.ability.name)
+    for t in ClassAbility.objects.filter(char_class__in=class_list, level_required__lte=1).select_related("ability"):
+        class_gifts.setdefault(t.char_class_id, []).append(t.ability.name)
+    npcs_by_race = {}
+    tiers = npc_tiers(campaign) if npc else {}
+    if npc:
+        npcs_by_race = dict(Character.objects.filter(campaigns=campaign, is_npc=True, template__isnull=True)
+                            .values_list("race").annotate(n=Count("id")).order_by())
+    races = [{"race": r, "checked": str(r.pk) == chosen_race, "gifts": race_gifts.get(r.pk, []), "npcs": npcs_by_race.get(r.pk, 0),
+              "subraces": [{"subrace": s, "checked": str(s.pk) == chosen_subrace} for s in r.subraces.all()]} for r in race_list]
+    classes = [{"c": c, "die": hit_die(c), "checked": str(c.pk) == chosen_class, "gifts": class_gifts.get(c.pk, []),
+                "tier": tiers.get(c.pk)} for c in class_list]
+    if npc:
+        # The campaign's kinds and tiers first: the ones its NPCs use, the most used first.
+        own_races = sorted((r for r in races if r["race"].bespoke or r["npcs"]), key=lambda r: -r["npcs"])
+        race_groups = [g for g in [(gettext_noop("Los de tus PNJ"), own_races),
+                                   (gettext_noop("Razas del reglamento"), [r for r in races if r not in own_races])] if g[1]]
+        own_classes = sorted((c for c in classes if c["c"].bespoke or c["tier"]),
+                             key=lambda c: (c["tier"] or {}).get("typical", {}).get("level", 99))
+        class_groups = [g for g in [(gettext_noop("Los rangos de tus PNJ"), own_classes),
+                                    (gettext_noop("Clases del reglamento"), [c for c in classes if c not in own_classes])] if g[1]]
+    else:
+        race_groups, class_groups = [("", races)], [("", classes)]
+    tier = tiers.get(char_class.pk) if char_class else None
     return {
         "campaign": campaign, "is_master": is_master, "step": step, "form": form, "draft": draft, "npc": npc,
-        "steps": [{"n": i, "num": num, "label": label, "current": i == step} for num, (i, label) in enumerate(
-            ((i, label) for i, label in enumerate(STEPS) if campaign.is_aegis or i != UNIQUE_SKILL_STEP), start=1)],
+        "steps": steps, "current_step": next(s for s in steps if s["current"]), "intro": STEP_INTROS[step],
+        "steps_done": sum(1 for s in steps[:-1] if s["done"]), "steps_total": len(steps) - 1,
         "last_step": LAST_STEP,
-        "races": [{"race": r, "checked": str(r.pk) == chosen_race, "subraces": [
-            {"subrace": s, "checked": str(s.pk) == chosen_subrace} for s in r.subraces.all()]}
-            for r in Race.objects.filter(**catalog).prefetch_related("subraces").order_by("name")],
+        "races": races, "race_groups": race_groups, "class_groups": class_groups, "tier": tier,
+        "standard_order": ",".join(standard_order(char_class)),
         "race": race, "subrace": subrace,
         "race_custom": (draft.get("race_custom") or {}).get("race_name", "") if npc else "",
         "race_traits": RaceAbility.objects.filter(race=race, level_required__lte=1).select_related("ability") if race else [],
         "subrace_traits": SubraceAbility.objects.filter(subrace=subrace, level_required__lte=1).select_related("ability") if subrace else [],
-        "classes": [{"c": c, "die": hit_die(c), "checked": str(c.pk) == chosen_class}
-                    for c in CharacterClass.objects.filter(**catalog, **({} if campaign.is_aegis else {"aegis_only": False}))
-                    .order_by("name")],
+        "classes": classes,
         "char_class": char_class, "hit_die": hit_die(char_class),
         "class_custom": (draft.get("class_custom") or {}).get("class_name", "") if npc else "",
         "class_traits": ClassAbility.objects.filter(char_class=char_class, level_required__lte=1).select_related("ability") if char_class else [],
@@ -1483,9 +1846,14 @@ def _creator_context(request, campaign, draft, step, form, is_master, npc=False)
         "stats": [{"key": key, "abbr": rules.ABILITY_ABBR[key], "label": ScoresStepForm.base_fields[key].label,
                    "value": scores[key], "mod": rules.ability_modifier(scores[key])} for key in rules.ABILITY_KEYS],
         "score_min": 1 if npc else 3, "score_max": 30 if npc else 20,
-        "points_left": rules.POINT_BUY_TOTAL - spent, "points_total": rules.POINT_BUY_TOTAL,
+        "points_left": rules.POINT_BUY_TOTAL - spent, "points_total": rules.POINT_BUY_TOTAL, "points_spent": spent,
+        "tier_scores_json": json.dumps(tier["scores"]) if tier else "",
         "standard": rules.STANDARD_ARRAY, "point_costs": sorted(rules.POINT_BUY_COST.items()),
         "weapon_choices": weapon_choices,
+        # A master's NPC sees the catalog's weapons and, apart, the ones made for other NPCs (many, folded).
+        "catalog_weapons": [w for w in weapon_choices if not w["item"].bespoke],
+        "bespoke_weapons": [w for w in weapon_choices if w["item"].bespoke],
+        "bespoke_weapon_chosen": any(w["checked"] for w in weapon_choices if w["item"].bespoke),
         "armor_choices": [{"item": i, "checked": str(i.pk) == chosen_armor}
                           for i in Item.objects.filter(armor__isnull=False, template__isnull=True, **pieces)
                           .select_related("armor__armor_type").order_by("name")],
@@ -1523,7 +1891,7 @@ def _create_character(request, campaign, draft, npc=False):
         name=draft["name"], race=race, subrace_id=None if race_custom else draft.get("subrace"), char_class=char_class,
         player=player, is_npc=npc, level=level, xp=rules.XP_THRESHOLDS[level - 1],
         status=Character.Status.APROBADO if is_master else Character.Status.PENDIENTE,
-        hp=hp, temp_hp=hp, ac=ac,
+        hp=hp, temp_hp=hp, ac=ac, unique_person=bool(npc and draft.get("unique_person")),
         background=draft.get("background", ""), portrait=draft.get("portrait", ""), **scores,
     )
     character.campaigns.add(campaign)

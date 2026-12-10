@@ -1,0 +1,19 @@
+{% load i18n %}{% comment %}
+The master's switch «Vista de jugador» (player_view.py), always in the header, on a computer and on a phone: an eye and
+a switch (its name goes in its title and to screen readers: the header has no room for it). On, the whole table as
+its players see it (no enemy hit points, nothing hidden, none of the master's tools); off, as its master.
+A form, so it works without JavaScript; it says which way it goes (`ver`) and comes back to the same page (`next`).
+`boton` is an extra class for the button: the strip under the header and the page of what players cannot open use it.
+{% endcomment %}<form method="post" action="{% url 'player_view' nav_campaign.pk %}" class="vista-jugador{% if nav_as_player %} on{% endif %}">{% csrf_token %}
+    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+    {% if boton %}
+    <button type="submit" class="{{ boton }}" name="ver" value="{% if nav_as_player %}master{% else %}jugador{% endif %}">{% if nav_as_player %}{% translate "Volver a verla como máster" %}{% else %}{% translate "Ver como jugador" %}{% endif %}</button>
+    {% else %}
+    <button type="submit" class="vista-jugador-boton" name="ver" value="{% if nav_as_player %}master{% else %}jugador{% endif %}" role="switch" aria-checked="{% if nav_as_player %}true{% else %}false{% endif %}"
+            aria-label="{% translate 'Vista de jugador' %}"
+            title="{% if nav_as_player %}{% translate 'Ves la mesa como tus jugadores. Pulsa para volver a verla como máster.' %}{% else %}{% translate 'Ver la mesa como la ven tus jugadores: sin la vida de los enemigos, sin lo oculto y sin tus herramientas.' %}{% endif %}">
+        {% include "partials/icono.html" with nombre="ojo" tam=19 %}
+        <span class="palanca{% if nav_as_player %} on{% endif %}" aria-hidden="true"><i></i></span>
+    </button>
+    {% endif %}
+</form>

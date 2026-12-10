@@ -9,6 +9,7 @@ import io
 import json
 import re
 import tempfile
+from decimal import Decimal
 from pathlib import Path
 from unittest import mock
 
@@ -19,19 +20,21 @@ from django.utils import timezone
 
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
-from django.test import TestCase, override_settings
+from django.http import Http404
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
+from django.utils.html import escape
 
 from almacen.models import Objeto
 from almacen.servicios import id_de_url, ids_en_uso
 from almacen.tests import almacen_temporal
 
-from . import bespoke, rules, weapon_photos, weather
+from . import ambience, bespoke, counters, rules, weapon_photos, weather
 from .models import (
     Rumour, RumourCategory, WeatherRegion,
     Ability, ActiveEffect, Armor, ArmorDamage, ArmorType, Attack, BoardCard, Campaign, Character, CharacterAbility, CharacterClass,
-    ClassAbility, ClassAddon, Combatant, Effect, Encounter, Inventory, Item, Map, MapLocation, Page, PartyMove, Post, Quest, QuestObjective,
-    Race, Session, Spell, Subclass, SubclassAbility, Subrace, TimelineEvent, UniqueSkill, User, Weapon,
+    ClassAbility, ClassAddon, Combatant, Counter, CounterValue, Effect, Encounter, Inventory, Item, Map, MapLocation, Page, PartyMove, Post, Quest, QuestObjective,
+    Race, Session, Spell, Subclass, SubclassAbility, Subrace, TimelineEvent, TimelineEventImage, UniqueSkill, User, Weapon,
 )
 from .permissions import npc_templates_for, user_campaigns, visible_characters
 from .services import add_condition
@@ -417,6 +420,23 @@ class LevelUpTests(LevelUpData):
         self.client.post(url, {"accion": "conjuro_olvidar", "conjuro": self.missile.pk}, **AJAX)
         self.assertFalse(aria.spells.exists())
 
+    def test_drained_magic_cannot_be_used(self):
+        aria = self.mage(magic_points=2)
+        aria.spells.add(self.cantrip, self.missile)
+        drained = Effect.objects.create(name="Drenado mágico", gif="drenado")
+        add_condition(drained, 2, character=aria)
+        url = reverse("sheet_action", args=[self.campaign.pk, aria.pk])
+        self.client.force_login(self.player)
+        for data in ({"accion": "lanzar", "conjuro": self.missile.pk}, {"accion": "lanzar", "conjuro": self.cantrip.pk},
+                     {"accion": "magia_gastar"}):
+            answer = self.client.post(url, data, **AJAX).json()
+            self.assertTrue(answer["error"])
+            self.assertIn("Drenado mágico", answer["msg"])
+        aria.refresh_from_db()
+        self.assertEqual(aria.magic_points, 2)
+        ActiveEffect.objects.filter(character=aria).delete()
+        self.assertFalse(self.client.post(url, {"accion": "lanzar", "conjuro": self.missile.pk}, **AJAX).json().get("error"))
+
     def test_magic_points_come_from_the_class_and_the_level(self):
         self.assertEqual([rules.class_magic_points(kind, 5) for kind in ("completa", "media", "pacto", "ninguna")], [16, 8, 6, 0])
         aria = self.mage(xp=300, magic_points=2)
@@ -632,9 +652,17 @@ class HiddenContentTests(DemoData):
         Quest.objects.filter(campaign=cls.corona, hidden=False).update(secret="La corona entera es una réplica de cobre.")
         TimelineEvent.objects.filter(campaign=cls.corona, hidden=False).update(secret="El orco del faro era un espía de la torre.")
 
+    def viewer(self):
+        """Who reads the pages as a player: Lucía (a master looking as one, in MasterAsPlayerTests)."""
+        return self.lucia
+
+    def as_master(self):
+        self.client.force_login(self.carlos)
+
     def secrets(self):
         """Texts only the masters may read (whispers to others included)."""
         corona = self.corona
+        viewer = self.viewer()
         texts = []
         texts += QuestObjective.objects.filter(quest__campaign=corona, hidden=True, done=False).values_list("text", flat=True)
         texts += BoardCard.objects.filter(campaign=corona, classified=True, revealed=False).values_list("text", flat=True)
@@ -649,9 +677,9 @@ class HiddenContentTests(DemoData):
         texts += Session.objects.filter(campaign=corona, published=False).exclude(body="").values_list("body", flat=True)
         texts += Rumour.objects.filter(campaign=corona, published=False).values_list("text", flat=True)
         texts += (Post.objects.filter(scene__campaign=corona, whisper_to__isnull=False)
-                  .exclude(author=self.lucia).exclude(whisper_to__player=self.lucia).values_list("text", flat=True))
+                  .exclude(author=viewer).exclude(whisper_to__player=viewer).values_list("text", flat=True))
         # Unique skills not approved yet of other players' characters, and the master's notes on them.
-        others = UniqueSkill.objects.filter(character__campaigns=corona).exclude(character__player=self.lucia)
+        others = UniqueSkill.objects.filter(character__campaigns=corona).exclude(character__player=viewer)
         texts += others.exclude(status=UniqueSkill.Status.APROBADA).values_list("description", flat=True)
         texts += others.exclude(master_note="").values_list("master_note", flat=True)
         # The longest plain piece of each: it survives HTML escaping, line breaks and [[links]].
@@ -704,7 +732,7 @@ class HiddenContentTests(DemoData):
         self.assertNotContains(client.get(self.url("diary_timeline") + f"?aventura={quest.pk}"), quest.title)
         self.assertNotContains(client.get(self.url("home")), quest.title)
         self.assertEqual(client.get(self.url("diary_quest_edit", quest.pk)).status_code, 403)
-        self.client.force_login(self.carlos)
+        self.as_master()
         self.assertContains(self.client.get(self.url("diary")), "OCULTA · solo la ves tú")
 
     def test_sessions_without_a_date(self):
@@ -742,6 +770,87 @@ class HiddenContentTests(DemoData):
         html = self.player().get(self.url("turns"), **AJAX).json()["html"]
         self.assertNotIn(f'data-valor="vida-{enemy.pk}"', html)
         self.assertIn(enemy.display_name, html)
+
+
+class MasterAsPlayerTests(HiddenContentTests):
+    """«Vista de jugador» (player_view.py): the master, looking at the table as a player, gets every page as a player
+    does. The tests above, with him (none of the secrets in any page or JSON); and the switch itself."""
+
+    def viewer(self):
+        return self.carlos
+
+    def player(self):
+        self.client.force_login(self.carlos)
+        self.client.post(self.url("player_view"), {"ver": "jugador"})
+        return self.client
+
+    def as_master(self):
+        """Back as the master: his session keeps the switch on (until he logs out), so he turns it off."""
+        self.client.force_login(self.carlos)
+        self.switch("master")
+
+    def switch(self, ver, next_url=""):
+        return self.client.post(self.url("player_view"), {"ver": ver, "next": next_url})
+
+    def test_the_switch_is_in_the_header_of_masters_only(self):
+        switch = f'action="{self.url("player_view")}"'
+        self.client.force_login(self.carlos)
+        self.assertContains(self.client.get(self.url("home")), switch)
+        self.client.force_login(self.lucia)
+        self.assertNotContains(self.client.get(self.url("home")), switch)
+        self.assertEqual(self.switch("jugador").status_code, 403)
+        self.assertNotIn("vista_de_jugador", self.client.session)
+
+    def test_on_and_off_back_on_the_same_page(self):
+        encounter = Encounter.objects.get(campaign=self.corona, active=True)
+        enemy = Combatant.objects.filter(encounter=encounter, character__is_npc=True).first()
+        hp = f'data-valor="vida-{enemy.pk}"'
+        self.client.force_login(self.carlos)
+        self.assertContains(self.client.get(self.url("turns")), hp)
+        self.assertRedirects(self.switch("jugador", self.url("turns")), self.url("turns"))
+        page = self.client.get(self.url("turns"))
+        self.assertNotContains(page, hp)
+        self.assertContains(page, 'class="franja-jugador"')
+        self.assertContains(page, 'aria-checked="true"')
+        self.assertNotContains(page, 'value="siguiente"')  # «Siguiente turno», the master's
+        self.assertNotIn(hp, self.client.get(self.url("turns"), **AJAX).json()["html"])  # its refresh, too
+        self.assertRedirects(self.switch("master", self.url("turns")), self.url("turns"))
+        page = self.client.get(self.url("turns"))
+        self.assertContains(page, hp)
+        self.assertNotContains(page, 'class="franja-jugador"')
+
+    def test_a_page_elsewhere_is_not_where_it_goes_back(self):
+        self.client.force_login(self.carlos)
+        self.assertRedirects(self.switch("jugador", "https://example.com/"), self.url("home"), fetch_redirect_response=False)
+
+    def test_hidden_characters_are_not_there(self):
+        brom = Character.objects.get(name="Brom")
+        Character.objects.filter(pk=brom.pk).update(hidden=True)
+        sheet = self.url("sheet", brom.pk)
+        self.client.force_login(self.carlos)
+        self.assertContains(self.client.get(self.url("characters")), sheet)
+        self.player()
+        self.assertNotContains(self.client.get(self.url("characters")), sheet)
+        page = self.client.get(sheet)
+        self.assertContains(page, "Tus jugadores no ven esto", status_code=404)
+        self.assertContains(page, "Volver a verla como máster", status_code=404)
+
+    def test_the_masters_pages_say_so_and_his_actions_are_not_his(self):
+        client = self.player()
+        self.assertContains(client.get(self.url("table_settings")), "Esto es solo del máster", status_code=403)
+        response = client.post(self.url("turns_action"), {"accion": "siguiente"}, **AJAX)
+        self.assertEqual(response.status_code, 403)
+
+    def test_only_in_the_campaign_where_it_is_on(self):
+        other = Campaign.objects.get(name="Ecos de Kioto")
+        self.player()
+        page = self.client.get(reverse("home", args=[other.pk]))
+        self.assertContains(page, 'aria-checked="false"')
+        self.assertNotContains(page, 'class="franja-jugador"')
+        self.assertContains(self.client.get(self.url("home")), "vista de jugador")  # the campaigns' menu says where
+        self.client.post(reverse("logout"))
+        self.client.force_login(self.carlos)
+        self.assertContains(self.client.get(self.url("turns")), 'aria-checked="false"')  # a new login starts as master
 
 
 class AccessTests(DemoData):
@@ -1189,6 +1298,40 @@ class AdventureTests(DemoData):
         self.assertIn("tl-aventura activa abierta", page)
         self.assertIn("tl-aventura fallida", page)
 
+    def test_the_timeline_shows_the_missions_and_what_each_event_was_part_of(self):
+        arc = Quest.objects.create(campaign=self.corona, title="Arco de prueba", status="terminada",
+                                   start_session=self.session(2), end_session=self.session(4))
+        mission = Quest.objects.create(campaign=self.corona, title="Misión del puente", status="completada", parent=arc,
+                                       start_session=self.session(3), end_session=self.session(3))
+        event = TimelineEvent.objects.create(campaign=self.corona, session=self.session(3), title="El puente cae")
+        page = self.player().get(self.url("diary_timeline") + f"?evento={event.pk}").content.decode()
+        # Under the arcs, a lane of missions; their bars say which arc they belong to.
+        self.assertIn(">Misiones<", page)
+        self.assertIn("tl-aventura tl-mision completada", page)
+        self.assertIn("Arco de prueba › Misión del puente", page)
+        # The event's detail says its arc and its mission; the session's label too.
+        detail = page[page.index(f'id="detalle-{event.pk}"'):]
+        detail = detail[:detail.index("</h2>") + 1500]
+        self.assertIn(f"#aventura-{arc.pk}", detail)
+        self.assertIn("Misión: Misión del puente", detail)
+        self.assertIn("· Arco de prueba · Misión del puente", page)
+        # A hidden mission stays with the master.
+        mission.hidden = True
+        mission.save()
+        self.assertNotIn("Misión del puente", self.player().get(self.url("diary_timeline")).content.decode())
+        self.assertIn("Misión del puente", self.master().get(self.url("diary_timeline")).content.decode())
+
+    def test_a_session_has_its_video(self):
+        session = self.session(3)
+        data = {"number": session.number, "title": session.title, "played_on": "", "world_day": "", "body": session.body,
+                "video": "https://www.youtube.com/watch?v=abc", "xp_awarded": 0, "loot": "", "master_notes": "", "published": "on"}
+        self.master().post(self.url("diary_session_edit", session.pk), data)
+        session.refresh_from_db()
+        self.assertEqual(session.video, "https://www.youtube.com/watch?v=abc")
+        self.assertContains(self.player().get(self.url("diary")), 'href="https://www.youtube.com/watch?v=abc" target="_blank"')
+        data["video"] = "no es un enlace"
+        self.assertContains(self.master().post(self.url("diary_session_edit", session.pk), data), "URL")
+
     def test_the_timeline_of_one_adventure(self):
         raiders = self.quest("Saqueadores en el Camino del Faro")
         page = self.player().get(self.url("diary_timeline") + f"?aventura={raiders.pk}").content.decode()
@@ -1473,6 +1616,121 @@ class NpcCreatorTests(DemoData):
 def rules_last_step():
     from .views_characters import LAST_STEP
     return LAST_STEP
+
+
+class EditorsTests(DemoData):
+    """The creators and editors, made easy to use: what the server gives them to show (the ticks and counts of the
+    assistant's tabs, the NPC tiers of a campaign, the lineages of each race, one bestiary for a fight, a start for
+    each kind of page)."""
+
+    def clone(self, npc, **fields):
+        """Another NPC template of the campaign, like `npc` but for `fields`."""
+        twin = Character.objects.get(pk=npc.pk)
+        twin.pk = twin.id = None
+        twin.acts_with = None
+        for name, value in fields.items():
+            setattr(twin, name, value)
+        twin.save()
+        twin.campaigns.add(self.corona)
+        return twin
+
+    def test_the_assistant_ticks_and_counts_its_tabs(self):
+        from .views_setup import STEPS, step_counts
+        counts = step_counts(self.corona)
+        self.assertEqual(len(counts), len(STEPS))
+        self.assertEqual(counts[0], (None, True))  # the campaign exists
+        self.assertEqual(counts[1], (self.corona.masters.count() + self.corona.players.count(), True))
+        self.assertFalse(counts[-1][1])  # the summary is never «done»
+        self.assertEqual(step_counts(None), [(None, False)] * len(STEPS))
+        self.client.force_login(self.carlos)
+        page = self.client.get(reverse("campaign_setup", args=[self.corona.pk]) + "?paso=1").content.decode()
+        # One row per person, «Máster» and «Jugador» as boxes, each ticked as the campaign has it.
+        self.assertIn(f'<input type="checkbox" name="masters" value="{self.carlos.pk}" checked>', page)
+        self.assertIn(f'<input type="checkbox" name="players" value="{self.lucia.pk}" checked>', page)
+        self.assertIn('class="paso-hecho"', page)
+
+    def test_the_npcs_of_a_class_make_its_tier_and_start_a_new_one(self):
+        from .views_characters import npc_tiers
+        elite = bespoke.char_class("Élite de prueba", "ninguna")
+        base = Character.objects.filter(campaigns=self.corona, is_npc=True, template__isnull=True).first()
+        for level, hp, ac in [(8, 70, 14), (10, 120, 16), (14, 190, 18)]:
+            self.clone(base, name=f"Élite {level}", char_class=elite, level=level, hp=hp, temp_hp=hp, ac=ac)
+        tier = npc_tiers(self.corona)[elite.pk]
+        self.assertEqual((tier["n"], tier["level"], tier["hp"], tier["ac"]), (3, "8–14", "70–190", "14–18"))
+        self.assertEqual(tier["typical"], {"level": 10, "hp": 120, "ac": 16})
+        # A new NPC of that class starts as its typical one; its class card shows the tier.
+        self.client.force_login(self.carlos)
+        url = self.url("npc_creator")
+        self.client.post(url, {"paso": 0, "ir": "siguiente", "race": Race.objects.filter(subraces__isnull=True).first().pk})
+        self.assertContains(self.client.get(url + "?paso=1"), "Vida 70–190")
+        self.client.post(url, {"paso": 1, "ir": "siguiente", "char_class": elite.pk})
+        initial = self.client.get(url + "?paso=3").context["form"].initial
+        self.assertEqual((initial["level"], initial["hp"], initial["ac"]), (10, 120, 16))
+
+    def test_the_npc_creator_asks_whether_it_is_a_person(self):
+        """Game rule 25 from the start: a person of its own (can die, keeps its wounds) or a generic one."""
+        self.client.force_login(self.carlos)
+        scores = {"method": "libre", **{key: 12 for key in rules.ABILITY_KEYS}}
+        self.assertContains(self.client.get(self.url("npc_creator") + "?paso=3"), 'name="unique_person" value="1"')
+        NpcCreatorTests.walk(self, self.client, "npc_creator", NpcCreatorTests.steps(self, scores, unique_person="1"))
+        self.assertTrue(Character.objects.get(name="Guardia de la torre").unique_person)
+        NpcCreatorTests.walk(self, self.client, "npc_creator", NpcCreatorTests.steps(self, scores, name="Bandido de prueba"))
+        self.assertFalse(Character.objects.get(name="Bandido de prueba").unique_person)  # generic, unless chosen
+
+    def test_the_characteristics_are_ticked_once_chosen(self):
+        from .views_characters import step_done
+        draft = {"scores": {key: 10 for key in rules.ABILITY_KEYS}, "method": "libre"}
+        self.assertFalse(step_done(draft, npc=True)[2])  # only the start
+        self.assertTrue(step_done({**draft, "scores_done": True}, npc=True)[2])
+
+    def test_the_sheet_editor_offers_the_lineages_of_each_race(self):
+        aria = Character.objects.get(name="Aria")
+        self.client.force_login(self.carlos)
+        response = self.client.get(self.url("character_edit", aria.pk))
+        page = response.content.decode()
+        lineage = Subrace.objects.select_related("race").first()
+        self.assertIn('data-segun="race"', page)
+        self.assertIn(f'<optgroup label="{lineage.race.name}">', page)
+        self.assertIn("Sin linaje", page)
+        self.assertNotIn("Select an option", page)
+        # The parts of the sheet, an index beside them, and the header that follows the form.
+        for part in ("identidad", "campana", "raza", "numeros", "caracteristicas", "equipo"):
+            self.assertIn(f'id="parte-{part}"', page)
+            self.assertIn(f'href="#parte-{part}"', page)
+        self.assertIn("data-cabeza-ficha", page)
+        self.assertEqual([s["abbr"] for s in response.context["stats"]], list(rules.ABILITY_ABBR.values()))
+
+    def test_a_fight_has_one_bestiary(self):
+        self.client.force_login(self.carlos)
+        context = self.client.get(self.url("turns")).context
+        if context.get("bestiary") is None:
+            self.skipTest("no fight going on in the demo")
+        pks = [c.pk for c in context["bestiary"]]
+        self.assertEqual(len(pks), len(set(pks)))  # each NPC once, template or not
+        templates = {c.pk for c in context["add_templates"]}
+        for c in context["bestiary"]:
+            self.assertEqual(c.add_as, "plantilla" if c.pk in templates else "personaje")
+        # A person already fighting stays in sight, marked and without its button.
+        fighting = [c for c in context["bestiary"] if c.fighting]
+        page = self.client.get(self.url("turns")).content.decode()
+        for c in fighting:
+            self.assertFalse(c.generic)
+            self.assertNotIn(f'name="{c.add_as}" value="{c.pk}"', page)
+        self.assertIn('id="bestiario"', page)
+
+    def test_an_empty_page_offers_a_start_for_its_kind(self):
+        from .views_world import OUTLINES, outlines
+        self.client.force_login(self.carlos)
+        response = self.client.get(self.url("world_new") + "?cat=pnj")
+        starts = response.context["outlines"]
+        self.assertEqual(set(starts), set(OUTLINES))
+        self.assertTrue(starts["pnj"]["body"].startswith("Aspecto:"))
+        self.assertIn("\n\nQué quiere:", starts["pnj"]["body"])
+        self.assertEqual(outlines()["lugar"]["secret"], "Lo que esconde:")
+        page = response.content.decode()
+        self.assertIn('id="guiones-pagina"', page)
+        self.assertIn("data-borrador-aviso", page)
+        self.assertIn("data-guardar", page)
 
 
 class RouteBetweenSessionsTests(DemoData):
@@ -1831,10 +2089,12 @@ class MissionTests(DemoData):
         start = page.index(f'id="aventura-{self.arc.pk}"')
         end = page.index("</section>", start)
         self.assertIn(f'<details id="aventura-{self.mission.pk}" class="mision', page[start:end])
-        # Not on its own any more, nor as a bar of the timeline.
+        # Not on its own any more; on the timeline, not among the arcs but in the lane of missions under them.
         self.assertEqual(page.count(f'id="aventura-{self.mission.pk}"'), 1)
         timeline = self.player().get(self.url("diary_timeline")).content.decode()
-        self.assertNotIn(f"#aventura-{self.mission.pk}", timeline)
+        self.assertNotIn(f'href="?aventura={self.mission.pk}"', timeline)
+        self.assertIn(f'tl-aventura tl-mision {self.mission.status}', timeline)
+        self.assertIn(f"{self.arc.title} › {self.mission.title}", timeline)
 
     def test_a_hidden_adventure_hides_its_missions(self):
         Quest.objects.filter(pk=self.arc.pk).update(hidden=True)
@@ -2407,6 +2667,29 @@ class PortraitCardTests(DemoData):
         Character.objects.filter(pk=aria.pk).update(portrait="")
         self.assertIn("Añadir retrato", self.player().get(self.url("characters")).content.decode())
 
+    def test_the_dead_leave_the_party_for_the_fallen(self):
+        page = self.player().get(self.url("characters"))
+        self.assertNotContains(page, 'id="fallecidos"')  # nobody dead: no button, no list
+        self.assertNotContains(page, "data-alternar")
+        brom = Character.objects.get(name="Brom")
+        Character.objects.filter(pk=brom.pk).update(dead=True)
+        response = self.player().get(self.url("characters"))
+        self.assertNotIn(brom, response.context["party"])
+        self.assertEqual(response.context["fallen"], [brom])
+        page = response.content.decode()
+        self.assertIn('data-alternar="fallecidos"', page)  # the button beside «El grupo»
+        self.assertIn('<section id="fallecidos"', page)
+        fallen = page[page.index('<section id="fallecidos"'):page.index("</section>", page.index('<section id="fallecidos"'))]
+        self.assertIn(" hidden>", fallen[:fallen.index("\n")])  # closed until the button opens it
+        self.assertIn(">Brom</h3>", fallen)
+        self.assertIn("Fallecido", fallen)
+        # Without JavaScript, the button reloads the page with the list open.
+        page = self.player().get(self.url("characters") + "?fallecidos=1").content.decode()
+        self.assertNotIn(" hidden>", page[page.index('<section id="fallecidos"'):].split("\n")[0])
+        # The master gives no XP to the dead.
+        self.client.force_login(self.carlos)
+        self.assertNotIn(brom, self.client.get(self.url("characters")).context.get("xp_party") or [])
+
 
 class RouteColourTests(DemoData):
     """Each stretch of the party's route has its own colour, chosen by the master (mesa.js draws it as small arrows)."""
@@ -2531,9 +2814,14 @@ class BattleTableTests(DemoData):
         self.assertIn(f'id="combatiente-{actor.pk}" class="carta actual lado-', page)
         self.assertIn(f'id="combatiente-{after.pk}" class="carta siguiente', page)
         self.assertIn('class="campo-batalla"', page)
-        # Writing a number and pressing Enter deals damage: «Daño» is the form's first button.
+        # Writing a number and pressing Enter deals damage: its box has a form of its own, whose first button is «Daño»
+        # (the − and + of the dials, in another form, never answer the Enter).
         card = page[page.index(f'id="combatiente-{actor.pk}"'):]
-        self.assertLess(card.index('value="dano"'), card.index('value="vida_menos"'))
+        damage = card[card.index('class="carta-dano"'):]
+        damage = damage[:damage.index("</form>")]
+        self.assertLess(damage.index('name="cantidad"'), damage.index('value="dano"'))
+        self.assertNotIn('value="vida_menos"', damage)
+        self.assertIn('value="vida_menos"', card[:card.index("</article>")])
 
     def test_the_cards_are_a_grid_of_tiles_that_unfold(self):
         """Each fighter is a tile (its picture and name) that unfolds into its card; how many tiles a row
@@ -2548,7 +2836,12 @@ class BattleTableTests(DemoData):
         self.assertIn('data-tamano-cartas hidden', page)  # shown by mesa.js
         for n in ("auto", "2", "3", "4", "5", "6"):
             self.assertIn(f'data-columnas="{n}"', page)
-        self.assertRegex(page, r'data-recursos="/static/css/mesa\.css\?v=\d+ /static/js/mesa\.js\?v=\d+"')
+        self.assertRegex(page, r'data-recursos="/static/css/mesa\.css\?v=\d+ /static/js/mesa\.js\?v=\d+ '
+                               r'/static/css/editores\.css\?v=\d+ /static/js/editores\.js\?v=\d+ '
+                               r'/static/css/cartas\.css\?v=\d+ /static/js/cartas\.js\?v=\d+"')
+        # The cards' own style and behaviour, only on this page.
+        self.assertRegex(page, r'<link rel="stylesheet" href="/static/css/cartas\.css\?v=\d+">')
+        self.assertRegex(page, r'<script src="/static/js/cartas\.js\?v=\d+"></script>')
         # Players see the tiles of the enemies without their hit point bar.
         html = self.player().get(self.url("turns"), **AJAX).json()["html"]
         tile = html[html.index(f'<details id="combatiente-{self.orc.pk}"'):]
@@ -2659,7 +2952,7 @@ class BattleTableTests(DemoData):
 
     def test_states_go_on_the_cards(self):
         from .views_turns import effect_kind
-        self.assertEqual([effect_kind(n) for n in ("Quemado", "Sangrando", "Congelado", "Envenenado", "Cansancio")],
+        self.assertEqual([effect_kind(n) for n in ("Quemado", "Sangrando", "Congelado", "Envenenado", "Ensordecido")],
                          ["quemado", "sangrado", "helado", "envenenado", ""])
         burning = Effect.objects.get(name="Quemado")
         act = self.url("turns_action")
@@ -2695,6 +2988,27 @@ class BattleTableTests(DemoData):
         self.player().post(act, {"accion": "estado_anadir", "combatiente": mine.pk, "efecto": burning.pk}, **AJAX)
         self.assertTrue(ActiveEffect.objects.filter(character=mine.character, effect=burning).exists())
 
+    def test_exhaustion_adds_up_a_drop_a_level_and_kills_at_six(self):
+        tired = Effect.objects.get(name="Cansancio", campaign__isnull=True)
+        mine = Combatant.objects.get(encounter=self.encounter, character__player=self.lucia)
+        act = self.url("turns_action")
+        self.client.force_login(self.carlos)
+        msg = self.client.post(act, {"accion": "estado_anadir", "combatiente": mine.pk, "efecto": tired.pk}, **AJAX).json()["msg"]
+        self.assertEqual(msg, f"{mine.display_name}: Cansancio nivel 1 de 5.")
+        self.client.post(act, {"accion": "estado_anadir", "combatiente": mine.pk, "efecto": tired.pk, "intensidad": 2}, **AJAX)
+        row = ActiveEffect.objects.get(character=mine.character, effect=tired)
+        self.assertEqual(row.value, 3)  # it adds up
+        html = self.client.get(self.url("turns"), **AJAX).json()["html"]
+        card = html[html.index(f'id="combatiente-{mine.pk}"'):html.index("</article>", html.index(f'id="combatiente-{mine.pk}"'))]
+        self.assertIn('class="fx fx-cansancio"', card)
+        self.assertIn("fx/cansancio-3.gif", card)
+        msg = self.client.post(act, {"accion": "estado_anadir", "combatiente": mine.pk, "efecto": tired.pk,
+                                     "intensidad": 5}, **AJAX).json()["msg"]
+        self.assertEqual(msg, f"{mine.display_name}: Cansancio nivel 6. ¡Muere de agotamiento!")
+        mine.character.refresh_from_db()
+        self.assertTrue(mine.character.dead)
+        self.assertEqual(ActiveEffect.objects.get(pk=row.pk).value, 6)
+
     def test_an_enemy_without_a_sheet_suffers_states_too(self):
         self.client.force_login(self.carlos)
         act = self.url("turns_action")
@@ -2719,6 +3033,124 @@ class BattleTableTests(DemoData):
         self.assertIn(f'data-valor="vida-{mine.pk}"', html)  # her own character, wherever it stands
         self.client.force_login(self.carlos)
         self.assertIn(f'data-valor="vida-{other.pk}"', self.client.get(self.url("turns"), **AJAX).json()["html"])
+
+
+class CardTouchTests(DemoData):
+    """What a fight's card lets touch at once (cards.js): the − and + of its dials, pressed many times or held, go in
+    one request; a state's rounds and intensity change from its tag; its states carry an icon, and the box that puts one
+    on has them all; the numbers it carries for the animations are only for whoever sees them."""
+
+    def setUp(self):
+        Encounter.objects.filter(campaign=self.corona, active=True).update(by_sides=False)
+        self.encounter = Encounter.objects.get(campaign=self.corona, active=True)
+        self.orc = Combatant.objects.filter(encounter=self.encounter, character__is_npc=True).first()
+        self.mine = Combatant.objects.get(encounter=self.encounter, character__player=self.lucia)
+        self.act = self.url("turns_action")
+
+    def card(self, html, combatant):
+        start = html.index(f'<details id="combatiente-{combatant.pk}"')
+        return html[start:html.index("</article>", start)]
+
+    def test_the_presses_of_a_dial_go_together(self):
+        hero = self.mine.character
+        Character.objects.filter(pk=hero.pk).update(temp_hp=hero.hp, temp_ap=0)
+        self.client.force_login(self.carlos)
+        self.client.post(self.act, {"accion": "vida_menos", "combatiente": self.mine.pk, "pasos": 5}, **AJAX)
+        hero.refresh_from_db()
+        self.assertEqual(hero.temp_hp, hero.hp - 5)
+        # The damage's box may hold a number meanwhile: it is not the presses.
+        self.client.post(self.act, {"accion": "vida_mas", "combatiente": self.mine.pk, "cantidad": 40, "pasos": 2}, **AJAX)
+        hero.refresh_from_db()
+        self.assertEqual(hero.temp_hp, hero.hp - 3)
+        for steps in ("", "muchos", "0", "-4"):  # none, or nonsense: one
+            self.client.post(self.act, {"accion": "vida_menos", "combatiente": self.mine.pk, "pasos": steps}, **AJAX)
+        hero.refresh_from_db()
+        self.assertEqual(hero.temp_hp, hero.hp - 7)
+        self.client.post(self.act, {"accion": "vida_mas", "combatiente": self.mine.pk, "pasos": 10 ** 6}, **AJAX)
+        hero.refresh_from_db()
+        self.assertEqual(hero.temp_hp, hero.hp)  # never over its maximum
+        self.client.post(self.act, {"accion": "ap_mas", "combatiente": self.mine.pk, "pasos": 999}, **AJAX)
+        hero.refresh_from_db()
+        self.assertEqual(hero.temp_ap, hero.max_ap)
+        # A player presses those of their own character, not those of an enemy.
+        self.assertEqual(self.player().post(self.act, {"accion": "vida_menos", "combatiente": self.mine.pk, "pasos": 2},
+                                            **AJAX).status_code, 200)
+        self.assertEqual(self.player().post(self.act, {"accion": "vida_menos", "combatiente": self.orc.pk, "pasos": 2},
+                                            **AJAX).status_code, 403)
+
+    def test_a_states_rounds_and_intensity_change_from_its_tag(self):
+        burning = Effect.objects.get(name="Quemado")
+        self.client.force_login(self.carlos)
+        self.client.post(self.act, {"accion": "estado_anadir", "combatiente": self.orc.pk, "efecto": burning.pk,
+                                    "rondas": 2}, **AJAX)
+        row = ActiveEffect.objects.get(character=self.orc.character, effect=burning)
+        change = {"accion": "estado_cambiar", "combatiente": self.orc.pk, "estado": row.pk}
+        msg = self.client.post(self.act, {**change, "rondas": 5, "intensidad": 3}, **AJAX).json()["msg"]
+        self.assertEqual(msg, f"{self.orc.display_name}: Quemado 3, 5 rondas.")
+        row.refresh_from_db()
+        self.assertEqual((row.remaining_turns, row.value), (5, 3))
+        self.client.post(self.act, {**change, "rondas": 500, "intensidad": ""}, **AJAX)  # as long as it may; no intensity
+        row.refresh_from_db()
+        self.assertEqual((row.remaining_turns, row.value), (99, None))
+        self.client.post(self.act, {**change, "rondas": 2}, **AJAX)  # only its rounds: the rest as it was
+        row.refresh_from_db()
+        self.assertEqual((row.remaining_turns, row.value), (2, None))
+        self.assertTrue(self.client.post(self.act, change, **AJAX).json()["error"])
+        # The tag shows what it does and, for the master, what can change.
+        card = self.card(self.client.get(self.url("turns"), **AJAX).json()["html"], self.orc)
+        self.assertIn(f'data-estado="{row.pk}" data-rondas="2" data-tocar', card)
+        self.assertIn("data-estado-abrir", card)
+        # A player sees it, without its rounds, and cannot change it.
+        card = self.card(self.player().get(self.url("turns"), **AJAX).json()["html"], self.orc)
+        self.assertIn(f'data-estado="{row.pk}">', card)
+        self.assertEqual(self.player().post(self.act, {**change, "rondas": 1}, **AJAX).status_code, 403)
+
+    def test_exhaustion_changed_from_its_tag_is_its_level(self):
+        tired = Effect.objects.get(name="Cansancio", campaign__isnull=True)
+        self.client.force_login(self.carlos)
+        self.client.post(self.act, {"accion": "estado_anadir", "combatiente": self.mine.pk, "efecto": tired.pk}, **AJAX)
+        row = ActiveEffect.objects.get(character=self.mine.character, effect=tired)
+        change = {"accion": "estado_cambiar", "combatiente": self.mine.pk, "estado": row.pk}
+        name = self.mine.display_name
+        self.assertEqual(self.client.post(self.act, {**change, "intensidad": 4}, **AJAX).json()["msg"],
+                         f"{name}: Cansancio nivel 4 de 5.")
+        self.assertEqual(self.client.post(self.act, {**change, "intensidad": ""}, **AJAX).json()["msg"],
+                         f"{name}: Cansancio nivel 1 de 5.")  # a level, never none
+        self.assertEqual(self.client.post(self.act, {**change, "intensidad": 9}, **AJAX).json()["msg"],
+                         f"{name}: Cansancio nivel 6. ¡Muere de agotamiento!")
+        self.mine.character.refresh_from_db()
+        self.assertTrue(self.mine.character.dead)
+
+    def test_states_have_icons_and_the_box_to_put_one_has_them_all(self):
+        from . import fx
+        self.assertEqual(fx.icon_for("Quemado", "quemado"), "🔥")
+        self.assertEqual(fx.icon_for("Agarrado", "atado"), "✊")  # by its name first: Atado shares its GIF
+        self.assertEqual(fx.icon_for("Maldición antigua", ""), "")
+        burning = Effect.objects.get(name="Quemado")
+        self.client.force_login(self.carlos)
+        self.client.post(self.act, {"accion": "estado_anadir", "combatiente": self.orc.pk, "efecto": burning.pk}, **AJAX)
+        html = self.client.get(self.url("turns"), **AJAX).json()["html"]
+        card = self.card(html, self.orc)
+        self.assertIn('class="icono-estado tono-quemado"', card)  # on the tile
+        self.assertIn('<span class="estado-signo" aria-hidden="true">🔥</span>', card)  # on its tag
+        self.assertIn(f'data-poner-estado="{self.orc.pk}"', card)
+        start = html.index('<script id="estados-datos" type="application/json">')
+        data = json.loads(html[html.index(">", start) + 1:html.index("</script>", start)])
+        self.assertIn({"pk": burning.pk, "name": "Quemado", "kind": "quemado", "icon": "🔥", "levels": False}, data)
+        self.assertTrue(any(s["levels"] for s in data if s["name"] == "Cansancio"))
+
+    def test_the_numbers_a_card_carries_are_for_whoever_sees_them(self):
+        self.client.force_login(self.carlos)
+        card = self.card(self.client.get(self.url("turns"), **AJAX).json()["html"], self.orc)
+        self.assertIn(f'data-vida="{self.orc.current_hp}"', card)
+        self.assertIn('class="gema gema-vida', card)
+        self.assertIn("data-diales", card)
+        card = self.card(self.player().get(self.url("turns"), **AJAX).json()["html"], self.orc)
+        self.assertIn('data-herida="', card)  # the wound everyone sees
+        for secret in ("data-vida=", "data-ap=", "gema-vida", "dial-cifra", "data-max="):
+            self.assertNotIn(secret, card)
+        mine = self.card(self.player().get(self.url("turns"), **AJAX).json()["html"], self.mine)
+        self.assertIn("data-diales", mine)
 
 
 class SideTurnsTests(DemoData):
@@ -3006,8 +3438,13 @@ class BlockTurnsTests(DemoData):
         from .views_turns import effect_kind
         for name, _ in fx.all_files():
             self.assertTrue((Path(__file__).parent / "static" / "fx" / f"{name}.gif").is_file(), name)
-        self.assertEqual([effect_kind(n) for n in ("Electrificado", "Confundido", "Envenenado", "Cansancio")],
+        self.assertEqual([effect_kind(n) for n in ("Electrificado", "Confundido", "Envenenado", "Ensordecido")],
                          ["electrificado", "confundido", "envenenado", ""])
+        self.assertEqual([effect_kind(n) for n in ("Ralentizado", "Drenado mágico", "Cansancio")],
+                         ["ralentizado", "drenado", "cansancio"])
+        # Cansancio: a GIF for each level, with as many sweat drops; past the last, the last.
+        self.assertEqual([fx.layers("cansancio", n)[0]["src"].rsplit("/", 1)[-1] for n in (None, 3, 9)],
+                         ["cansancio-1.gif", "cansancio-3.gif", "cansancio-5.gif"])
         self.assertEqual(effect_kind("Algo raro", "helado"), "helado")
 
 
@@ -3215,7 +3652,7 @@ class LoadSokokuTests(TestCase):
 
     def test_the_bestiary_and_the_party(self):
         out = self.load()
-        self.assertIn("84 PNJ y 7 personajes", out)
+        self.assertIn("84 PNJ y 8 personajes", out)
         self.assertIn("Páginas del mundo que no existen", out)  # this campaign has only three
         self.assertEqual(Character.objects.filter(campaigns=self.campaign, is_npc=True).count(), 84)
         samurai = self.sheet("Samurái Takeda")
@@ -3243,10 +3680,10 @@ class LoadSokokuTests(TestCase):
         self.assertEqual(portrait.nombre_original, "thalion.jpg")
         self.assertEqual(portrait.ruta_absoluta.read_bytes(),
                          (Path(__file__).parent / "data" / "sokoku_retratos" / "thalion.jpg").read_bytes())
-        # The party's seven and Balatro's; the NPC's picture in media/ is not here. The rest: the house weapons' photos
+        # The party's eight (Hayate's too) and Balatro's; the NPC's picture in media/ is not here. The rest: the house weapons' photos
         # (fotos_armas).
         photos = {f"{stem}.jpg" for stem in weapon_photos.PHOTOS.values()}
-        self.assertEqual(Objeto.objects.exclude(nombre_original__in=photos).count(), 8)
+        self.assertEqual(Objeto.objects.exclude(nombre_original__in=photos).count(), 9)
         self.assertEqual(Item.objects.get(name="Katana", template__isnull=True).image,
                          Objeto.objects.get(nombre_original="katana.jpg").url)
         uploaded = Objeto.objects.count()
@@ -3280,6 +3717,14 @@ class LoadSokokuTests(TestCase):
                     .values_list("ability__name", "max_uses"))
         self.assertEqual(uses, {"Adepto metamágico": 2, "La suerte del oscuro": 1})
         self.assertTrue(rengar.portrait.endswith("#encuadre=61,20,1.8"))
+        # Hayate died in session 53: his sheet comes in dead, at 0 hit points, with his two katanas (Niten) and his
+        # unique skill.
+        hayate = self.sheet("Hayate", npc=False)
+        self.assertEqual((hayate.dead, hayate.temp_hp, hayate.hp, hayate.ac, hayate.level), (True, 0, 41, 18, 9))
+        self.assertEqual(set(Weapon.objects.filter(item__inventory__character=hayate, equipped=True)
+                             .values_list("item__name", flat=True)),
+                         {"Katana", "Katana de fuego", "Escopeta", "Anillo de Llama Rota"})
+        self.assertEqual(UniqueSkill.objects.get(character=hayate).name, "Adaptable")
         bow = Weapon.objects.get(item__inventory__character=leah, item__name="Arco largo")
         self.assertEqual(bow.to_hit_bonus(leah), 8)
         balasar = self.sheet("Balasar", npc=False)
@@ -3315,13 +3760,13 @@ class LoadSokokuTests(TestCase):
         samurai = self.sheet("Samurái Takeda")
         carried = samurai.inventory_set.count()
         Character.objects.filter(pk=samurai.pk).update(temp_hp=3)
-        self.assertIn("91 ya estaban", self.load())
-        self.assertEqual(Character.objects.filter(campaigns=self.campaign).count(), 91)
+        self.assertIn("92 ya estaban", self.load())
+        self.assertEqual(Character.objects.filter(campaigns=self.campaign).count(), 92)
         self.assertEqual(self.sheet("Samurái Takeda").temp_hp, 3)
         self.load("--actualizar")
         samurai = self.sheet("Samurái Takeda")
         self.assertEqual((samurai.temp_hp, samurai.inventory_set.count()), (45, carried))
-        self.assertEqual(Character.objects.filter(campaigns=self.campaign).count(), 91)
+        self.assertEqual(Character.objects.filter(campaigns=self.campaign).count(), 92)
         self.assertEqual(UniqueSkill.objects.filter(character__name="Zarek").count(), 1)
         self.assertEqual(UniqueSkill.objects.filter(character__name="Ausar el Vil").count(), 1)
 
@@ -3382,7 +3827,7 @@ class LoadSokokuTests(TestCase):
         CharacterAbility.objects.filter(character=galath, ability__name="Pulso de datos").delete()
         Character.objects.filter(pk=galath.pk).update(temp_hp=7, portrait="https://example.com/galath.jpg")
         out = self.load("--completar")
-        self.assertIn("91 ya estaban: solo se les añade lo nuevo de los datos.", out)
+        self.assertIn("92 ya estaban: solo se les añade lo nuevo de los datos.", out)
         self.assertIn("Galath, el Desvelador de Secretos (Pulso de datos, única: Ya lo sabía)", out)
         self.assertIn("Takeda Shingen, el Tigre de Kai (única: Fūrinkazan, el estandarte)", out)
         galath = self.sheet("Galath, el Desvelador de Secretos")
@@ -4618,10 +5063,12 @@ class FactionTests(DemoData):
         html = response.content.decode()
         if not response.context.get("add_npc_groups"):
             self.skipTest("no fight going on in the demo")
-        self.assertIn('data-filtrar-opciones="#add-personaje, #add-plantilla"', html)
-        self.assertIn('label="PNJ · Gremio de la Ceniza"', html)
+        # The bestiary: a card for each one, under its faction, and a search over the cards.
+        self.assertIn('data-filtrar-en="#bestiario"', html)
+        self.assertIn("Gremio de la Ceniza", [g["title"] for g in response.context["bestiary_groups"]])
         from .catalog_images import name_key
-        self.assertIn('data-buscar="' + name_key(member.name + ' Gremio de la Ceniza') + '"', html)
+        search = name_key(" ".join([member.name, "Gremio de la Ceniza"] + ([member.char_class.name] if member.char_class_id else [])))
+        self.assertIn('class="bestia" data-buscar="' + search + '"', html)
 
 
 class MoreSidesTests(DemoData):
@@ -4688,7 +5135,12 @@ class MoreSidesTests(DemoData):
         self.assertIn("Bando: Bandidos", self.act(accion="anadir", nombre="Bandolero", vida=12, bando="bando-3").json()["msg"])
         bandit = Combatant.objects.get(encounter=self.encounter, name="Bandolero")
         self.assertEqual(bandit.side, "bando-3")
-        self.assertIn('id="add-bando-nombre"', self.client.get(self.url("turns")).content.decode())
+        # With more than two sides, the bestiary asks once where they go: a chip for each side, and every card's form
+        # carries the choice (editores.js fills its «bando» as it is sent).
+        page = self.client.get(self.url("turns")).content.decode()
+        self.assertIn("data-bando-bestiario", page)
+        self.assertIn('<input type="radio" name="bando-bestiario" value="bando-3">', page)
+        self.assertIn('<input type="hidden" name="bando" value="">', page)
 
 
 class PhoneAndTabletTests(DemoData):
@@ -4768,3 +5220,1004 @@ class PhoneAndTabletTests(DemoData):
         for label in ("Golpe", "Daño", "Alcance", "Usos", "Nivel", "Duración"):
             self.assertIn(f'data-label="{label}"', page)
         self.assertIn('class="hoja-celda-nombre"', page)
+
+
+class MessageMarksTests(TestCase):
+    """How a message of a scene is written (wiki.message), as in Discord."""
+
+    def test_the_marks(self):
+        from .wiki import message
+        self.assertEqual(str(message("**negrita**, *cursiva*, _subrayado_, -tachado- y ***ambas***")),
+                         "<b>negrita</b>, <i>cursiva</i>, <u>subrayado</u>, <s>tachado</s> y <b><i>ambas</i></b>")
+        # Marks only right against words: a hyphen in a roll or a word, an asterisk between spaces, stay as they are.
+        self.assertEqual(str(message("1d20-2, sub-especie, a - b, snake_case, 2 * 3")),
+                         "1d20-2, sub-especie, a - b, snake_case, 2 * 3")
+        self.assertEqual(str(message("# Grande\r\n-# un susurro\nnormal")),
+                         '<span class="msg-grande">Grande</span>\n<span class="msg-susurro">un susurro</span>\nnormal')
+        # Everything else is escaped, and the links keep their words (and their URLs untouched by the marks).
+        self.assertEqual(str(message("<b>x</b> [[aldea-de_harunori|la *aldea*]]")), "&lt;b&gt;x&lt;/b&gt; la *aldea*")
+
+
+@almacen_temporal()
+class MessagesAndCombatInfoTests(DemoData):
+    """A scene's messages carry pictures and marks, and Inicio shows the last one with who wrote it. In a fight, «Más
+    información» opens what a card's fighter has, as far as the reader knows it (oculto, desconocido, conocido)."""
+
+    def setUp(self):
+        from .models import Scene
+        self.scene = Scene.objects.filter(campaign=self.corona, participants__player=self.lucia, is_open=True).first()
+        self.mine = self.scene.participants.filter(player=self.lucia).first()
+
+    def write(self, text, *files):
+        self.client.force_login(self.lucia)
+        return self.client.post(self.url("diary_post", self.scene.pk),
+                                {"as_who": self.mine.pk, "text": text, "imagenes": list(files)},
+                                HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+
+    def test_a_message_with_pictures_and_marks(self):
+        response = self.write("**¡Al ataque!**", png_upload("mapa.png"), png_upload("escudo.png"))
+        self.assertFalse(response.json()["error"])
+        post = Post.objects.filter(scene=self.scene).latest("created_at", "id")
+        self.assertEqual(post.images.count(), 2)
+        html = response.json()["html"]
+        self.assertIn("<b>¡Al ataque!</b>", html)
+        self.assertIn(f'<img src="{post.images.first().url}"', html)
+        # A picture alone is a message; nothing at all is not.
+        self.assertFalse(self.write("", png_upload()).json()["error"])
+        self.assertTrue(self.write("   ").json()["error"])
+
+    def test_inicio_shows_the_last_message_and_who_wrote_it(self):
+        self.mine.portrait = "https://ejemplo.org/retrato.png"
+        self.mine.save(update_fields=["portrait"])
+        self.write("Nos vemos en *el puerto*.")
+        page = self.player().get(self.url("home")).content.decode()
+        card = page[page.index('class="tarjeta inicio-escribir"'):]
+        card = card[:card.index("</article>")]
+        self.assertIn(self.mine.name, card)
+        self.assertIn("Nos vemos en <i>el puerto</i>.", card)
+        self.assertIn('src="https://ejemplo.org/retrato.png"', card)
+        self.assertNotIn("Te toca escribir", page)
+        self.assertNotIn("Estás al día", page)
+
+    def test_more_information_as_far_as_the_players_know(self):
+        encounter = Encounter.objects.get(campaign=self.corona, active=True)
+        enemy = Combatant.objects.filter(encounter=encounter, character__is_npc=True).select_related("character").first()
+        npc = enemy.character
+        info = self.url("turns_info", enemy.pk)
+        ajax = {"HTTP_X_REQUESTED_WITH": "XMLHttpRequest"}
+        # The card has the button for everyone.
+        self.assertIn(f'href="{info}" data-info-combate', self.player().get(self.url("turns"), **ajax).json()["html"])
+        # Unknown (by default): the players see how it looks, not what it has.
+        npc.hidden, npc.known = False, False
+        npc.save(update_fields=["hidden", "known"])
+        html = self.player().get(info, **ajax).json()["html"]
+        self.assertIn(enemy.display_name, html)
+        self.assertNotIn("Armas y ataques", html)
+        # Hidden: not even that.
+        self.client.force_login(self.carlos)
+        self.assertEqual(self.client.post(info, {"conocimiento": "oculto"}, **ajax).status_code, 200)
+        html = self.player().get(info, **ajax).json()["html"]
+        self.assertNotIn(enemy.display_name, html)
+        self.assertIn("???", html)
+        # Known: its weapons, attacks and abilities.
+        self.client.force_login(self.carlos)
+        self.client.post(info, {"conocimiento": "conocido"}, **ajax)
+        npc.refresh_from_db()
+        self.assertEqual((npc.hidden, npc.known), (False, True))
+        html = self.player().get(info, **ajax).json()["html"]
+        self.assertIn("Armas y ataques", html)
+        self.assertIn("Habilidades", html)
+        # Only the master says what the players know.
+        self.assertEqual(self.player().post(info, {"conocimiento": "oculto"}, **ajax).status_code, 403)
+        # «Personajes»: the master's list of NPCs says it, and changes it.
+        self.client.force_login(self.carlos)
+        self.client.post(self.url("character_settings", npc.pk), {"conocimiento": "desconocido"})
+        npc.refresh_from_db()
+        self.assertEqual((npc.hidden, npc.known), (False, False))
+
+
+class MergePagesTests(TestCase):
+    """fusionar_paginas: a page of the world twice in a campaign stays once, with all the lore of both."""
+
+    def test_the_smaller_goes_into_the_bigger(self):
+        campaign = Campaign.objects.create(name="Prueba", start_date=datetime.date(2026, 1, 1))
+        big = Page.objects.create(campaign=campaign, title="Koto", body="Ciudad portuaria del sur, con murallas de piedra negra.", revealed=False)
+        small = Page.objects.create(campaign=campaign, title="koto ", body="Tiene un faro.", secret="El faro miente.",
+                                    revealed=True)
+        inside = Page.objects.create(campaign=campaign, title="El faro", parent=small)
+        other = Page.objects.create(campaign=campaign, title="Rontal")
+        out = io.StringIO()
+        call_command("fusionar_paginas", stdout=out)
+        self.assertTrue(Page.objects.filter(pk=small.pk).exists())  # without --aplicar, nothing changes
+        call_command("fusionar_paginas", "--aplicar", stdout=out)
+        self.assertFalse(Page.objects.filter(pk=small.pk).exists())
+        big.refresh_from_db()
+        self.assertEqual(big.body, "Ciudad portuaria del sur, con murallas de piedra negra.\n\nTiene un faro.")
+        self.assertEqual(big.secret, "El faro miente.")
+        self.assertTrue(big.revealed)
+        inside.refresh_from_db()
+        self.assertEqual(inside.parent, big)
+        self.assertTrue(Page.objects.filter(pk=other.pk).exists())
+
+
+class UniqueSkillCardTests(DemoData):
+    """A unique skill shows as a card by its parts (dynamics.skill_parts): the rule of the game it breaks, its steps and
+    how it is beaten. «Habilidades únicas» gathers them: the bosses' for the master, who is told what each still lacks
+    to make its fight unique; and the fight reminds the master of each one's on its card."""
+
+    BOSS = ("Rompe una regla: eliges a quién atacas.\n"
+            "· Mientras tenga soldados a 10 m, el daño se reparte entre todos.\n"
+            "· Orden real: un soldado se pone delante.\n"
+            "· Reacción, 2 por ronda: el rey se aparta del golpe.\n"
+            "· En mesa: una ficha junto a cada soldado.\n"
+            "· Contra: separarlo de su ejército.")
+
+    def boss(self, text=BOSS):
+        from .models import UniqueSkill
+        encounter = Encounter.objects.get(campaign=self.corona, active=True)
+        fighter = next(c for c in Combatant.objects.filter(encounter=encounter, character__is_npc=True,
+                                                           character__in_party="").select_related("character")
+                       if not c.character.copies.exists() and not c.character.friendly)
+        UniqueSkill.objects.filter(character=fighter.character).delete()
+        UniqueSkill(character=fighter.character).approve("El rey nunca está solo", text)
+        return fighter
+
+    def test_the_parts_of_a_skill(self):
+        from .dynamics import skill_parts
+        parts = skill_parts(self.BOSS)
+        self.assertEqual(parts["rule"], "Eliges a quién atacas")
+        self.assertEqual(parts["counter"], "Separarlo de su ejército.")
+        # «Orden real» is a label, not how it is used; «Reacción, 2 por ronda» opens its line, so it is.
+        self.assertEqual([s["label"] for s in parts["steps"]], ["", "Orden real", "Reacción, 2 por ronda"])
+        self.assertEqual(parts["chips"], ["Reacción", "2 por ronda"])
+        self.assertTrue(parts["shaped"])
+        # A party's skill in one paragraph is all summary; «si es pasiva» is not a passive one.
+        plain = skill_parts("Cada turno en el que le atacan, su CA sube +1. Pasiva, durante todo el combate.")
+        self.assertEqual((plain["rule"], plain["steps"], plain["chips"]), ("", [], ["Pasiva"]))
+        self.assertFalse(plain["shaped"])
+        self.assertEqual(skill_parts("· Si es pasiva, se apaga.")["chips"], [])
+
+    def test_the_gallery_for_the_master_and_for_the_players(self):
+        fighter = self.boss()
+        name = fighter.character.name
+        self.client.force_login(self.carlos)
+        page = self.client.get(self.url("dynamics")).content.decode()
+        self.assertIn("Jefes y enemigos con nombre", page)
+        self.assertIn("Chuleta: la regla que rompe cada jefe", page)
+        self.assertIn('<s class="dinamica-regla-texto">Eliges a quién atacas</s>', page)
+        self.assertIn("Cómo se le gana", page)
+        self.assertNotIn("le falta", page)
+        # Without its rule and its counter, the master is told what it lacks.
+        self.boss("Recibe la mitad del daño.")
+        page = self.client.get(self.url("dynamics")).content.decode()
+        self.assertIn("Para que su combate sea único y se lleve a mano, le falta", page)
+        # Players: only the enemies they know.
+        fighter.character.hidden, fighter.character.known = False, False
+        fighter.character.save(update_fields=["hidden", "known"])
+        self.assertNotIn(name, self.player().get(self.url("dynamics")).content.decode())
+        fighter.character.known = True
+        fighter.character.save(update_fields=["known"])
+        page = self.player().get(self.url("dynamics")).content.decode()
+        self.assertIn("Enemigos que conocéis", page)
+        self.assertIn(name, page)
+        self.assertNotIn("Para que su combate sea único", page)
+
+    def test_the_sheet_the_box_and_the_card_in_the_fight(self):
+        fighter = self.boss()
+        self.client.force_login(self.carlos)
+        sheet = self.client.get(self.url("sheet", fighter.character.pk) + "?tab=feats").content.decode()
+        self.assertIn("dinamica-regla-texto", sheet)
+        ajax = {"HTTP_X_REQUESTED_WITH": "XMLHttpRequest"}
+        info = self.client.get(self.url("turns_info", fighter.pk), **ajax).json()["html"]
+        self.assertIn("Cómo se le gana", info)
+        # The master's card in the fight: its skill and the rule it breaks. Not for the players.
+        turns = self.client.get(self.url("turns"), **ajax).json()["html"]
+        self.assertIn('class="carta-dinamica"', turns)
+        self.assertIn("<s>Eliges a quién atacas</s>", turns)
+        self.assertNotIn('class="carta-dinamica"', self.player().get(self.url("turns"), **ajax).json()["html"])
+
+
+class GimmickTests(DemoData):
+    """A unique skill is written by its parts, so it comes out as a gimmick to run by hand: the rule of the game it
+    breaks, what it does, its steps, how to run it at the table and how it is beaten. The «Banco de gimmicks» has a
+    hundred ideas to start from; the master gives a character more gimmicks than its unique skill (a final phase…)."""
+
+    PARTS = {"name": "Último estandarte", "rule": "eliges a quién atacas", "description": "Un rey con su ejército.",
+             "steps": "Orden real: un soldado se pone delante.\n· Se aparta del golpe.", "notes": "Dura todo el combate.",
+             "table": "En mesa: una ficha junto a cada soldado.", "counter": "separarlo de su ejército."}
+
+    def enemy(self):
+        encounter = Encounter.objects.get(campaign=self.corona, active=True)
+        return next(c for c in Combatant.objects.filter(encounter=encounter, character__is_npc=True,
+                                                        character__in_party="").select_related("character")
+                    if not c.character.copies.exists() and not c.character.friendly)
+
+    def act(self, character, **data):
+        self.client.force_login(self.carlos)
+        return self.client.post(self.url("sheet_action", character.pk), data, **AJAX)
+
+    def test_written_by_its_parts_and_read_back(self):
+        from .dynamics import skill_fields, skill_parts
+        from .forms import UniqueSkillForm
+        form = UniqueSkillForm(self.PARTS)
+        self.assertTrue(form.is_valid(), form.errors)
+        text = form.cleaned_data["description"]
+        self.assertEqual(text.splitlines(), ["Rompe una regla: eliges a quién atacas.", "Un rey con su ejército.",
+                                             "· Orden real: un soldado se pone delante.", "· Se aparta del golpe.",
+                                             "Dura todo el combate.", "· En mesa: una ficha junto a cada soldado.",
+                                             "· Contra: separarlo de su ejército."])
+        parts = skill_parts(text)
+        self.assertEqual((parts["rule"], parts["table"], parts["counter"], parts["notes"]),
+                         ("Eliges a quién atacas", "Una ficha junto a cada soldado.", "Separarlo de su ejército.",
+                          ["Dura todo el combate."]))
+        # Back into its fields, to go on writing it.
+        self.assertEqual(skill_fields(text), {
+            "rule": "eliges a quién atacas", "description": "Un rey con su ejército.",
+            "steps": "Orden real: un soldado se pone delante.\nSe aparta del golpe.", "notes": "Dura todo el combate.",
+            "table": "una ficha junto a cada soldado.", "counter": "separarlo de su ejército."})
+        # A name and nothing it does is refused; a whole text in «description» (an old form) is kept as it is.
+        self.assertIn("description", UniqueSkillForm({"name": "X", "rule": "algo"}).errors)
+        old = UniqueSkillForm({"name": "X", "description": "Ve en la oscuridad."})
+        self.assertTrue(old.is_valid())
+        self.assertEqual(old.cleaned_data["description"], "Ve en la oscuridad.")
+
+    def test_the_bank(self):
+        from .dynamics import bank, bank_kinds, skill_parts
+        entries = bank()
+        self.assertGreaterEqual(len(entries), 100)
+        self.assertEqual(len({e["key"] for e in entries}), len(entries))
+        for entry in entries:  # each breaks a rule, is run by hand and can be beaten
+            parts = skill_parts(entry["text"])
+            self.assertTrue(parts["rule"] and parts["steps"] and parts["table"] and parts["counter"], entry["key"])
+        self.assertEqual(len(bank_kinds()), 10)
+        first = entries[0]
+        character = self.enemy().character
+        self.client.force_login(self.carlos)
+        page = self.client.get(self.url("gimmick_bank")).content.decode()
+        self.assertIn(f'id="gimmick-{first["key"]}"', page)
+        self.assertIn('form="dar-gimmick"', page)
+        # The players read it, but give nothing.
+        self.assertNotIn('id="dar-gimmick"', self.player().get(self.url("gimmick_bank")).content.decode())
+        give = {"gimmick": first["key"], "personaje": character.pk}
+        self.assertEqual(self.player().post(self.url("gimmick_give"), give).status_code, 403)
+        # The master gives one to an enemy: one more gimmick (not unique) on its sheet.
+        self.client.force_login(self.carlos)
+        self.assertRedirects(self.client.post(self.url("gimmick_give"), give),
+                             self.url("sheet", character.pk) + "?tab=feats#gimmicks", fetch_redirect_response=False)
+        ability = character.abilities.get(name=first["name"])
+        self.assertEqual((ability.unique, ability.description), (False, first["text"]))
+        self.assertEqual(self.client.post(self.url("gimmick_give"), {**give, "gimmick": "no-existe"}).status_code, 404)
+
+    def test_the_creator_writes_it_by_its_parts(self):
+        client = self.player()
+        client.post(self.url("creator"), {"paso": 5, "ir": "siguiente", **self.PARTS})
+        page = client.get(self.url("creator") + "?paso=5").content.decode()
+        self.assertIn("data-banco-gimmicks", page)
+        self.assertIn('id="banco-gimmicks-datos"', page)
+        self.assertIn('value="eliges a quién atacas"', page)
+        self.assertIn("una ficha junto a cada soldado.", page)
+        summary = client.get(self.url("creator") + f"?paso={rules_last_step()}").content.decode()
+        self.assertIn('<s class="dinamica-regla-texto">Eliges a quién atacas</s>', summary)
+
+    def test_the_master_adds_changes_and_takes_away_gimmicks(self):
+        from .dynamics import skill_parts
+        fighter = self.enemy()
+        character = fighter.character
+        name = "Fase final · Último estandarte"
+        self.assertFalse(self.act(character, accion="gimmick_anadir", **{**self.PARTS, "name": name}).json().get("error"))
+        row = CharacterAbility.objects.select_related("ability").get(character=character, ability__name=name)
+        self.assertFalse(row.ability.unique)
+        # Not told as a dynamic (no rule, no table, no counter): it is an ability, not a gimmick.
+        self.assertTrue(self.act(character, accion="gimmick_anadir", name="Fuerte", description="Pega fuerte.").json()["error"])
+        sheet = self.client.get(self.url("sheet", character.pk) + "?tab=feats").content.decode()
+        self.assertIn("Más gimmicks", sheet)
+        self.assertIn(name, sheet)
+        self.assertIn("data-banco-gimmicks", sheet)
+        # In «Habilidades únicas», in its box in the fight and on its card.
+        self.assertIn(name, self.client.get(self.url("dynamics")).content.decode())
+        self.assertIn(name, self.client.get(self.url("turns_info", fighter.pk), **AJAX).json()["html"])
+        self.assertIn(name, self.client.get(self.url("turns"), **AJAX).json()["html"])
+        self.act(character, accion="gimmick_editar", valor=row.ability_id,
+                 **{**self.PARTS, "name": "Estandarte", "counter": "romperlo."})
+        row.ability.refresh_from_db()
+        self.assertEqual((row.ability.name, skill_parts(row.ability.description)["counter"]), ("Estandarte", "Romperlo."))
+        # Only the master.
+        self.player().post(self.url("sheet_action", character.pk), {"accion": "gimmick_quitar", "valor": row.ability_id}, **AJAX)
+        self.assertTrue(Ability.objects.filter(pk=row.ability_id).exists())
+        self.act(character, accion="gimmick_quitar", valor=row.ability_id)
+        self.assertFalse(Ability.objects.filter(pk=row.ability_id).exists())
+
+
+# ---------------------------------------------------------------------------
+# «Ajustes de la mesa»: the campaign's counters, its backdrop and weather, the optional rules (weight and hunger),
+# and the timeline changed from itself, with its important events' chronicles
+# ---------------------------------------------------------------------------
+
+class CounterDrawingTests(SimpleTestCase):
+    """How each kind of counter is drawn (counters.widget), what its thresholds say, and what its buttons send."""
+
+    def counter(self, **fields):
+        return Counter(**{"name": "Cordura", "kind": "barra", "minimum": 0, "maximum": 10, "start": 10,
+                          "color": "#6B46C1", **fields})
+
+    def test_each_kind_draws_its_own_parts(self):
+        pips = counters.widget(self.counter(kind="puntos", maximum=5), 3)
+        self.assertEqual([p["on"] for p in pips["pips"]], [True, True, True, False, False])
+        clock = counters.widget(self.counter(kind="reloj", maximum=6), 2)
+        self.assertEqual([s["on"] for s in clock["segments"]], [True, True, False, False, False, False])
+        self.assertTrue(all(s["d"].startswith("M0,0 L") for s in clock["segments"]))
+        bar = counters.widget(self.counter(), 4)
+        self.assertEqual((bar["pct"], bar["text"], bar["can_less"], bar["can_more"]), (40, "Cordura: 4 de 10", True, True))
+        # Always between its minimum and its maximum.
+        full = counters.widget(self.counter(), 15)
+        self.assertEqual((full["value"], full["can_more"]), (10, False))
+        reputation = counters.widget(self.counter(name="Reputación", kind="numero", minimum=-10, maximum=10), -3)
+        self.assertEqual((reputation["pct"], reputation["text"]), (35, "Reputación: -3 (de -10 a 10)"))
+        # A long range also gets a box to write the number in; pips, clocks and scales are pressed where wanted.
+        self.assertTrue(counters.widget(self.counter(kind="numero", maximum=100), 50)["big"])
+        self.assertFalse(counters.widget(self.counter(kind="puntos", maximum=20), 5)["big"])
+        self.assertFalse(counters.widget(self.counter(), 5)["big"])
+
+    def test_a_scale_names_its_steps(self):
+        fear = self.counter(name="Miedo", kind="escala", maximum=3, start=0,
+                            levels="0: Calmado\n1: Inquieto: desventaja en Sabiduría.\n3: Aterrado")
+        self.assertEqual(counters.step_names(fear), ["Calmado", "Inquieto", "2", "Aterrado"])
+        drawn = counters.widget(fear, 1)
+        self.assertEqual(drawn["step_name"], "Inquieto")
+        self.assertEqual([(s["on"], s["past"]) for s in drawn["steps"]],
+                         [(False, True), (True, False), (False, False), (False, False)])
+        self.assertEqual(drawn["text"], "Miedo: Inquieto (2 de 4)")
+        self.assertEqual(drawn["notes"], ["Inquieto: desventaja en Sabiduría."])
+        self.assertEqual((counters.describe(fear, 3), counters.describe(self.counter(), 3)), ("Aterrado", "3"))
+
+    def test_the_thresholds(self):
+        levels = "≤3: Asustado\n>=8: Exaltado\n5: Justo en medio\n4-6: Tenso\nsin número: nada"
+        self.assertEqual(counters.parse_levels(levels), [("≤", 3, 3, "Asustado"), ("≥", 8, 8, "Exaltado"),
+                                                         ("=", 5, 5, "Justo en medio"), ("=", 4, 6, "Tenso")])
+        self.assertEqual(counters.notes_for(levels, 2), ["Asustado"])
+        self.assertEqual(counters.notes_for(levels, 5), ["Justo en medio", "Tenso"])
+        self.assertEqual(counters.notes_for(levels, 9), ["Exaltado"])
+        self.assertEqual(counters.notes_for(levels, 7), [])
+
+    def test_its_buttons(self):
+        from .views_table import counter_change
+        counter = self.counter(pk=7)
+        on_sheet = counters.with_actions(counters.widget(counter, 3), sheet=True)
+        self.assertEqual((on_sheet["act_less"], on_sheet["act_more"], on_sheet["act_pick"], on_sheet["act_set"]),
+                         ("contador_menos:7", "contador_mas:7", "contador_poner:7:", "contador_poner:7"))
+        elsewhere = counters.with_actions(counters.widget(counter, 3))
+        self.assertEqual((elsewhere["act_less"], elsewhere["act_more"], elsewhere["act_pick"]), ("menos", "mas", "poner:"))
+        self.assertEqual([counter_change(4, "menos"), counter_change(4, "mas"), counter_change(4, "poner", "9"),
+                          counter_change(4, "poner:2"), counter_change(4, "poner", "mucho")], [3, 5, 9, 2, None])
+        with self.assertRaises(Http404):
+            counter_change(4, "borrar")
+
+    def test_a_counter_keeps_to_what_it_can_draw(self):
+        wrong = [({"maximum": 0}, "maximum"), ({"start": 11}, "start"),
+                 ({"kind": "puntos", "maximum": 21, "start": 0}, "maximum"),
+                 ({"kind": "reloj", "maximum": 1, "start": 0}, "maximum"),
+                 ({"kind": "reloj", "maximum": 13, "start": 0}, "maximum"),
+                 ({"kind": "escala", "maximum": 12, "start": 0}, "maximum")]
+        for fields, field in wrong:
+            with self.subTest(fields=fields), self.assertRaises(ValidationError) as caught:
+                self.counter(**fields).clean()
+            self.assertIn(field, caught.exception.message_dict)
+        self.counter(kind="reloj", maximum=12, start=0).clean()
+        self.counter(kind="escala", maximum=11, start=0).clean()
+
+
+class CounterTests(DemoData):
+    """The master's own counters on the campaign's sheets («Cordura» on every one of the party, «Veneno» on the chosen
+    ones, a threat clock for the whole party): made from a ready-made one or from the form, changed from the counters
+    page, from the strip at the top of every page and from the sheet; the players, only where the master lets them."""
+
+    def master(self):
+        self.client.force_login(self.carlos)
+        return self.client
+
+    def make(self, **fields):
+        chosen = fields.pop("chosen", ())
+        counter = Counter.objects.create(**{"campaign": self.corona, "name": "Cordura", "kind": "barra", "minimum": 0,
+                                            "maximum": 10, "start": 10, **fields})
+        counter.chosen.set(chosen)
+        return counter
+
+    def pc(self, name):
+        return Character.objects.get(name=name)
+
+    def form_data(self, **fields):
+        return {"name": "Cordura", "icon": "🧠", "kind": "barra", "scope": "grupo", "minimum": "0", "maximum": "10",
+                "start": "10", "color": "#6B46C1", "description": "", "levels": "≤2: Al borde", "players_see": "on",
+                "in_combat": "on", "active": "on", **fields}
+
+    def test_on_which_sheets_each_one_goes(self):
+        aria, brom, oswin = self.pc("Aria"), self.pc("Brom"), self.pc("Oswin, el mercader")
+        party = self.make()
+        everyone = self.make(name="Miedo", scope="todos")
+        chosen = self.make(name="Veneno", kind="reloj", maximum=8, start=0, scope="elegidos", chosen=[brom])
+        shared = self.make(name="Amenaza", kind="reloj", maximum=6, start=0, scope="compartido")
+        self.assertEqual([c.name for c in counters.holders(party, self.corona)], ["Aria", "Brom", "Kaida"])
+        self.assertIn(oswin, counters.holders(everyone, self.corona))
+        self.assertEqual(counters.holders(chosen, self.corona), [brom])
+        self.assertEqual(counters.holders(shared, self.corona), [])
+        self.assertEqual([counters.applies_to(c, aria) for c in (party, everyone, chosen, shared)], [True, True, False, False])
+        self.assertEqual([counters.applies_to(c, oswin) for c in (party, everyone)], [False, True])
+
+    def test_its_values_start_at_its_start_and_stay_in_range(self):
+        aria = self.pc("Aria")
+        counter = self.make()
+        self.assertEqual(counters.value_for(counter, aria), 10)
+        self.assertEqual(counters.set_value(counter, aria, 14), (10, 10))
+        self.assertEqual(counters.set_value(counter, aria, -3), (10, 0))
+        self.assertEqual(CounterValue.objects.get(counter=counter, character=aria).value, 0)
+
+    def test_a_sheet_brought_from_another_campaign_gets_this_ones_counters(self):
+        kioto = Campaign.objects.get(name="Ecos de Kioto")
+        hana = self.pc("Hana")
+        honour = Counter.objects.create(campaign=kioto, name="Honor", kind="puntos", maximum=5, start=5)
+        counters.set_value(honour, hana, 2)
+        sanity = self.make()
+        self.assertEqual(counters.sheet_counters(self.corona, hana, self.carlos, True), [])  # not one of ours yet
+        hana.campaigns.add(self.corona)
+        drawn = counters.sheet_counters(self.corona, hana, self.carlos, True)
+        self.assertEqual([(w["counter"], w["value"]) for w in drawn], [(sanity, 10)])
+        # Its numbers in the other campaign are its own, untouched.
+        self.assertEqual([(w["counter"], w["value"]) for w in counters.sheet_counters(kioto, hana, self.carlos, True)],
+                         [(honour, 2)])
+
+    def test_only_the_master_sets_the_table(self):
+        counter = self.make()
+        player = self.player()
+        for name in ("table_settings", "counters"):
+            self.assertEqual(player.get(self.url(name)).status_code, 403)
+        posts = [("table_backdrop", (), {"accion": "preset:bosque"}), ("table_weather", (), {"accion": "encender"}),
+                 ("table_rules", (), {"regla": "peso", "valor": "1"}), ("table_hunger_day", (), {}),
+                 ("counter_new", (), {"preset": "cordura"}), ("counter_edit", (counter.pk,), self.form_data(name="Mía")),
+                 ("counter_action", (counter.pk,), {"accion": "borrar"})]
+        for name, args, data in posts:
+            with self.subTest(name=name):
+                self.assertEqual(player.post(self.url(name, *args), data).status_code, 403)
+        self.corona.refresh_from_db()
+        self.assertEqual((self.corona.backdrop, self.corona.weather_aid, self.corona.track_weight), ("", False, False))
+        self.assertEqual(list(Counter.objects.filter(campaign=self.corona).values_list("name", flat=True)), ["Cordura"])
+
+    def test_a_ready_made_one_in_one_click(self):
+        master = self.master()
+        response = master.post(self.url("counter_new"), {"preset": "amenaza"})
+        clock = Counter.objects.get(campaign=self.corona, name="Reloj de amenaza")
+        self.assertRedirects(response, self.url("counters") + f"#contador-{clock.pk}", fetch_redirect_response=False)
+        self.assertEqual((clock.kind, clock.scope, clock.minimum, clock.maximum, clock.in_combat), ("reloj", "compartido", 0, 6, True))
+        # One for the chosen sheets opens its form, to choose them.
+        response = master.post(self.url("counter_new"), {"preset": "veneno"})
+        poison = Counter.objects.get(campaign=self.corona, name="Veneno lento")
+        self.assertRedirects(response, self.url("counters") + f"?editar={poison.pk}#contador-form",
+                             fetch_redirect_response=False)
+        master.post(self.url("counter_new"), {"preset": "sed"})
+        self.assertFalse(Counter.objects.get(campaign=self.corona, name="Sed").in_combat)  # out of the fights' cards
+        self.assertEqual(master.post(self.url("counter_new"), {"preset": "nada"}).status_code, 404)
+        page = master.get(self.url("counters")).content.decode()
+        self.assertIn(f'id="contador-{clock.pk}"', page)
+        self.assertIn("Reloj de amenaza: 0 de 6", page)
+        self.assertEqual(page.count('name="preset"'), len(counters.PRESETS))
+
+    def test_made_and_changed_from_its_form(self):
+        master = self.master()
+        response = master.post(self.url("counter_new"), self.form_data())
+        counter = Counter.objects.get(campaign=self.corona, name="Cordura")
+        self.assertRedirects(response, self.url("counters") + f"#contador-{counter.pk}", fetch_redirect_response=False)
+        self.assertEqual((counter.icon, counter.levels, counter.players_edit, counter.active), ("🧠", "≤2: Al borde", False, True))
+        wrong = [{"maximum": "0"}, {"kind": "puntos", "maximum": "30", "start": "0"}, {"kind": "reloj", "maximum": "1", "start": "0"},
+                 {"scope": "elegidos"}, {"color": "rojo"}]
+        for fields in wrong:
+            with self.subTest(fields=fields):
+                response = master.post(self.url("counter_new"), self.form_data(name="Mal hecho", **fields))
+                self.assertEqual(response.status_code, 400)
+                self.assertFalse(Counter.objects.filter(name="Mal hecho").exists())
+        brom = self.pc("Brom")
+        self.assertContains(master.get(self.url("counters") + f"?editar={counter.pk}"), 'value="Cordura"')
+        master.post(self.url("counter_edit", counter.pk), self.form_data(name="Veneno", kind="reloj", maximum="8", start="0",
+                                                                         scope="elegidos", chosen=[brom.pk]))
+        counter.refresh_from_db()
+        self.assertEqual((counter.name, counter.kind, list(counter.chosen.all())), ("Veneno", "reloj", [brom]))
+
+    def test_the_master_changes_a_whole_counter(self):
+        aria, brom, kaida = self.pc("Aria"), self.pc("Brom"), self.pc("Kaida")
+        first, second = self.make(), self.make(name="Moral", kind="deslizador", start=5)
+        master = self.master()
+
+        def act(counter, **data):
+            return master.post(self.url("counter_action", counter.pk), data, **AJAX)
+
+        self.assertEqual(act(second, accion="todos_poner", valor="3").json()["target"], "#contadores-lista")
+        self.assertEqual({counters.value_for(second, c) for c in (aria, brom, kaida)}, {3})
+        self.assertTrue(act(second, accion="todos_poner", valor="").json()["error"])
+        act(second, accion="todos_menos")
+        self.assertEqual(counters.value_for(second, brom), 2)
+        act(second, accion="reiniciar")
+        self.assertFalse(CounterValue.objects.filter(counter=second).exists())
+        self.assertEqual(counters.value_for(second, brom), 5)
+        act(second, accion="subir")
+        self.assertEqual(list(Counter.objects.filter(campaign=self.corona).order_by("order", "pk")), [second, first])
+        act(first, accion="desactivar")
+        first.refresh_from_db()
+        self.assertFalse(first.active)
+        self.assertEqual([w["counter"] for w in counters.sheet_counters(self.corona, aria, self.lucia, False)], [second])
+        act(first, accion="borrar")
+        self.assertFalse(Counter.objects.filter(pk=first.pk).exists())
+        self.assertEqual(act(second, accion="volar").status_code, 404)
+
+    def test_on_the_counters_page_a_sheet_at_a_time(self):
+        aria = self.pc("Aria")
+        counter = self.make()
+        response = self.master().post(self.url("counter_value", counter.pk),
+                                      {"personaje": aria.pk, "accion": "poner", "valor": "4", "donde": "lista"}, **AJAX)
+        self.assertEqual(response.json()["target"], "#contadores-lista")
+        self.assertEqual(response.json()["msg"], "Cordura (Aria): 10 → 4.")
+        self.assertIn("Cordura: 4 de 10", response.json()["html"])
+        # Not on a sheet it does not go on, nor one of another campaign.
+        for character in (self.pc("Oswin, el mercader"), self.pc("Hana")):
+            self.assertEqual(self.client.post(self.url("counter_value", counter.pk),
+                                              {"personaje": character.pk, "accion": "mas"}, **AJAX).status_code, 404)
+
+    def test_players_change_only_what_the_master_lets_them(self):
+        aria, brom = self.pc("Aria"), self.pc("Brom")
+        luck = self.make(name="Suerte", kind="puntos", maximum=3, start=3, players_edit=True)
+        sanity = self.make()
+        player = self.player()
+
+        def change(counter, character, **data):
+            return player.post(self.url("counter_value", counter.pk), {"personaje": character.pk, **data}, **AJAX)
+
+        self.assertEqual(change(sanity, aria, accion="menos").status_code, 404)  # the master's
+        self.assertEqual(change(luck, brom, accion="menos").status_code, 404)  # not her character
+        self.assertEqual(change(luck, aria, accion="menos").json()["msg"], "Suerte (Aria): 3 → 2.")
+        luck.active = False
+        luck.save()
+        self.assertEqual(change(luck, aria, accion="mas").status_code, 404)  # switched off
+        self.assertEqual(counters.value_for(luck, aria), 2)
+
+    def test_the_partys_counter_in_the_strip_of_every_page(self):
+        clock = self.make(name="Amenaza", icon="⏳", kind="reloj", maximum=6, start=0, scope="compartido")
+        master = self.master()
+        page = master.get(self.url("home")).content.decode()
+        self.assertIn('id="mesa-franja"', page)
+        self.assertIn("Amenaza: 0 de 6", page)
+        response = master.post(self.url("counter_value", clock.pk), {"accion": "poner:3", "donde": "franja"}, **AJAX)
+        self.assertEqual(response.json()["target"], "#mesa-franja")
+        self.assertIn("Amenaza: 3 de 6", response.json()["html"])
+        self.assertEqual(counters.value_for(clock, None), 3)
+        # The players see it; they change it if the master lets them.
+        player = self.player()
+        self.assertIn("Amenaza: 3 de 6", player.get(self.url("diary_timeline")).content.decode())
+        self.assertEqual(player.post(self.url("counter_value", clock.pk), {"accion": "mas", "donde": "franja"},
+                                     **AJAX).status_code, 404)
+        clock.players_edit = True
+        clock.save()
+        player.post(self.url("counter_value", clock.pk), {"accion": "mas", "donde": "franja"}, **AJAX)
+        self.assertEqual(counters.value_for(clock, None), 4)
+        # Hidden from them: no strip at all (nothing else to show them).
+        clock.players_see = False
+        clock.save()
+        page = player.get(self.url("home")).content.decode()
+        self.assertNotIn("Amenaza: 4 de 6", page)
+        self.assertNotIn('id="mesa-franja"', page)
+
+    def test_on_the_sheet(self):
+        aria = self.pc("Aria")
+        luck = self.make(name="Suerte", icon="🍀", kind="puntos", maximum=3, start=3, players_edit=True)
+        fear = self.make(name="Miedo", kind="escala", maximum=3, start=0,
+                         levels="0: Calmado\n1: Inquieto\n2: Asustado: desventaja en ataques.\n3: Aterrado")
+        mark = self.make(name="Marca oscura", players_see=False)
+        player = self.player()
+        sheet = player.get(self.url("sheet", aria.pk)).content.decode()
+        self.assertIn("Contadores de la campaña", sheet)
+        self.assertIn("Suerte: 3 de 3", sheet)
+        self.assertIn("Miedo: Calmado (1 de 4)", sheet)
+        self.assertNotIn("Marca oscura", sheet)
+
+        def act(client, **data):
+            return client.post(self.url("sheet_action", aria.pk), data, **AJAX)
+
+        response = act(player, accion=f"contador_poner:{luck.pk}:1")  # a pip pressed
+        self.assertEqual(response.json()["msg"], "Suerte: 3 → 1.")
+        self.assertIn("Suerte: 1 de 3", response.json()["html"])
+        self.assertEqual(act(player, accion=f"contador_mas:{fear.pk}").status_code, 403)  # the master's
+        self.assertEqual(act(player, accion=f"contador_mas:{mark.pk}").status_code, 404)  # not for her eyes
+        master = self.master()
+        response = act(master, accion=f"contador_poner:{fear.pk}", valor="2")
+        self.assertEqual(response.json()["msg"], "Miedo: Calmado → Asustado. Asustado: desventaja en ataques.")
+        self.assertTrue(act(master, accion=f"contador_poner:{fear.pk}", valor="mucho").json()["error"])
+        # On the paper sheet too, in a box of its own.
+        User.objects.filter(pk=self.carlos.pk).update(sheet_view="ficha")
+        self.assertContains(master.get(self.url("sheet", aria.pk)), 'id="h-contadores" class="hoja-titulo-caja"')
+
+    def test_on_the_fights_cards(self):
+        self.make()
+        self.make(name="Reputación", kind="numero", minimum=-10, maximum=10, start=0, in_combat=False)
+        html = self.master().get(self.url("turns"), **AJAX).json()["html"]
+        self.assertIn("carta-contadores", html)
+        self.assertIn("Cordura: 10 de 10", html)
+        self.assertNotIn("Reputación", html)
+
+    def test_changed_from_a_fights_card(self):
+        sanity = self.make(players_edit=True)
+        fear = self.make(name="Miedo", kind="puntos", maximum=3, start=0)  # the master's alone to change
+        fighter = Combatant.objects.get(encounter__campaign=self.corona, encounter__active=True, character__player=self.lucia)
+        hero = fighter.character
+        html = self.master().get(self.url("turns"), **AJAX).json()["html"]
+        self.assertIn('<input type="hidden" name="donde" value="turnos">', html)
+        response = self.master().post(self.url("counter_value", sanity.pk),
+                                      {"accion": "menos", "personaje": hero.pk, "donde": "turnos"}, **AJAX).json()
+        self.assertEqual(response["target"], "#turnos")
+        self.assertEqual(response["msg"], f"Cordura ({hero.name}): 10 → 9.")
+        self.assertIn("Cordura: 9 de 10", response["html"])
+        # The player of the character: the one they may change has its buttons; the master's, only its drawing.
+        player = self.player()
+        html = player.get(self.url("turns"), **AJAX).json()["html"]
+        card = html[html.index(f'id="combatiente-{fighter.pk}"'):]
+        card = card[:card.index("</article>")]
+        self.assertIn(f'aria-label="Cordura: uno menos"', card)
+        self.assertNotIn(f'aria-label="Miedo: uno más"', card)
+        response = player.post(self.url("counter_value", sanity.pk),
+                               {"accion": "poner:4", "personaje": hero.pk, "donde": "turnos"}, **AJAX).json()
+        self.assertEqual(response["target"], "#turnos")
+        self.assertEqual(counters.value_for(sanity, hero), 4)
+        self.assertEqual(player.post(self.url("counter_value", fear.pk),
+                                     {"accion": "mas", "personaje": hero.pk, "donde": "turnos"}, **AJAX).status_code, 404)
+
+
+class WeatherPicturesTests(SimpleTestCase):
+    """The weather's pictures (manage.py gifs_clima): a light GIF for what falls or blows, on the neutral grey the page
+    lays with hard-light, the fog and the clouds that tile, and the frost: a frame open in the middle."""
+
+    def test_every_weather_the_page_draws_has_its_rule_and_its_pictures(self):
+        from .management.commands import gifs_clima
+        css = (gifs_clima.OUT.parent / "css" / "mesa.css").read_text(encoding="utf-8")
+        for weather in ambience.WEATHERS:
+            if weather["fx"]:
+                self.assertIn(f".clima-{weather['fx']} ", css)
+        for name in gifs_clima.GIFS:
+            self.assertTrue((gifs_clima.OUT / f"{name}.gif").exists(), name)
+            self.assertIn(f'url("../clima/{name}.gif")', css)
+        for name in gifs_clima.PICTURES:
+            self.assertTrue((gifs_clima.OUT / f"{name}.png").exists(), name)
+
+    def test_drawn_light_looping_and_on_grey(self):
+        from django.core.management.base import CommandError
+        from PIL import Image
+        from .management.commands import gifs_clima
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(gifs_clima, "OUT", Path(folder)):
+            call_command("gifs_clima", "lluvia", "escarcha", stdout=io.StringIO())
+            path = Path(folder) / "lluvia.gif"
+            with Image.open(path) as rain:
+                self.assertEqual((rain.n_frames, rain.info["loop"], rain.info["duration"]), (12, 0, 40))
+                self.assertEqual(max(rain.convert("RGB").getcolors(65536))[1], (128, 128, 128))  # mostly the grey
+            self.assertLess(path.stat().st_size, 150_000)
+            with Image.open(Path(folder) / "escarcha.png") as frost:
+                frost = frost.convert("RGBA")
+                self.assertEqual(frost.getpixel((256, 256))[3], 0)  # the middle: the page, clear
+                self.assertGreater(frost.getpixel((4, 508))[3], 150)  # a corner: frost
+            with self.assertRaises(CommandError):
+                call_command("gifs_clima", "meteoritos", stdout=io.StringIO())
+
+
+class TableAmbienceTests(DemoData):
+    """The campaign's backdrop behind every page (one of ours or the master's own picture, as soft or as strong as
+    wanted), the weather at the table with its effects on the game, and the optional rules switched on and off."""
+
+    def master(self):
+        self.client.force_login(self.carlos)
+        return self.client
+
+    def test_the_backdrop_behind_every_page(self):
+        master = self.master()
+        response = master.post(self.url("table_backdrop"), {"accion": "preset:japon", "next": self.url("diary_timeline")})
+        self.assertRedirects(response, self.url("diary_timeline"), fetch_redirect_response=False)
+        self.corona.refresh_from_db()
+        self.assertEqual(self.corona.backdrop, "japon")
+        for client in (master, self.player()):
+            page = client.get(self.url("home")).content.decode()
+            self.assertIn('<body class="con-fondo">', page)
+            self.assertIn("fondos/japon.svg", page)
+        master = self.master()
+        master.post(self.url("table_backdrop"), {"accion": "fuerza", "fuerza": "3"})
+        self.assertContains(master.get(self.url("home")), "fondo-campana fuerza-3")
+        # Only in its campaign.
+        kioto = Campaign.objects.get(name="Ecos de Kioto")
+        self.assertNotContains(master.get(reverse("home", args=[kioto.pk])), "fondo-campana")
+        # The master's own picture wins over the preset; nothing in its address can break out of the CSS.
+        master.post(self.url("table_backdrop"), {"accion": "imagen", "imagen": "https://example.com/fondo'(1).jpg"})
+        self.corona.refresh_from_db()
+        self.assertEqual(ambience.backdrop_of(self.corona), "https://example.com/fondo%27%281%29.jpg")
+        self.assertContains(master.get(self.url("home")), "--fondo:url('https://example.com/fondo%27%281%29.jpg')")
+        master.post(self.url("table_backdrop"), {"accion": "imagen", "imagen": "no es una imagen"})
+        self.corona.refresh_from_db()
+        self.assertEqual(self.corona.backdrop_image, "https://example.com/fondo'(1).jpg")
+        master.post(self.url("table_backdrop"), {"accion": "ninguno"})
+        self.corona.refresh_from_db()
+        self.assertEqual((self.corona.backdrop, self.corona.backdrop_image), ("", ""))
+        self.assertNotContains(master.get(self.url("home")), "con-fondo")
+        for data in ({"accion": "preset:luna"}, {"accion": "fuerza", "fuerza": "9"}, {"accion": "pintar"}):
+            self.assertEqual(master.post(self.url("table_backdrop"), data).status_code, 404)
+
+    def test_a_backdrops_framing_is_not_for_the_page(self):
+        campaign = Campaign(backdrop="bosque", backdrop_image="https://example.com/a.jpg#encuadre=50,30,1.4")
+        self.assertEqual(ambience.backdrop_of(campaign), "https://example.com/a.jpg")
+        self.assertTrue(ambience.backdrop_of(Campaign(backdrop="bosque")).endswith("fondos/bosque.svg"))
+        self.assertEqual((ambience.backdrop_of(Campaign(backdrop="luna")), ambience.backdrop_of(None)), ("", ""))
+        self.assertEqual(len(ambience.BACKDROPS), 29)
+
+    def test_the_settings_page(self):
+        page = self.master().get(self.url("table_settings")).content.decode()
+        self.assertEqual(page.count('name="accion" value="preset:'), len(ambience.BACKDROPS))
+        for weather in ambience.WEATHERS:
+            self.assertIn(f'value="{weather["key"]}"', page)
+
+    def test_the_weather_at_the_table_and_what_it_does(self):
+        master = self.master()
+        master.post(self.url("table_weather"), {"accion": "cambiar", "clima": "tormenta", "completo": "1",
+                                                "nota": "  Truenos   sobre el faro ", "dibujar": "on"})
+        self.corona.refresh_from_db()
+        self.assertEqual((self.corona.weather, self.corona.weather_aid, self.corona.weather_fx, self.corona.weather_note),
+                         ("tormenta", True, True, "Truenos sobre el faro"))
+        page = self.player().get(self.url("home")).content.decode()
+        self.assertIn("tono-tormenta", page)
+        self.assertIn('class="clima clima-tormenta"', page)
+        self.assertIn("data-clima-movimiento", page)  # each reader chooses whether it moves
+        self.assertIn("Truenos sobre el faro", page)
+        for effect in ambience.WEATHER_BY_KEY["tormenta"]["effects"]:
+            self.assertIn(escape(effect), page)
+        self.assertNotIn("mesa-menu", page)  # the master's switches
+        master = self.master()
+        master.post(self.url("table_weather"), {"accion": "apagar"})
+        page = self.player().get(self.url("home")).content.decode()
+        self.assertNotIn('id="mesa-franja"', page)
+        self.assertNotIn('class="clima ', page)
+        # Reminded without drawing it on the page.
+        master = self.master()
+        master.post(self.url("table_weather"), {"accion": "cambiar", "clima": "lluvia", "completo": "1"})
+        page = master.get(self.url("home")).content.decode()
+        self.assertIn("tono-lluvia", page)
+        self.assertNotIn('class="clima ', page)
+        self.assertNotIn("data-clima-movimiento", page)
+        # From the strip, back to the page it was changed on (and only to one of ours).
+        response = master.post(self.url("table_weather"), {"accion": "cambiar", "clima": "nieve", "next": self.url("map")})
+        self.assertRedirects(response, self.url("map"), fetch_redirect_response=False)
+        response = master.post(self.url("table_weather"), {"accion": "cambiar", "clima": "nieve", "next": "https://example.com/"})
+        self.assertRedirects(response, self.url("table_settings"), fetch_redirect_response=False)
+        self.assertEqual(master.post(self.url("table_weather"), {"accion": "cambiar", "clima": "meteoritos"}).status_code, 404)
+
+    def test_the_optional_rules_switched_on_and_off(self):
+        master = self.master()
+        master.post(self.url("table_rules"), {"regla": "hambre", "valor": "1"})
+        master.post(self.url("table_rules"), {"regla": "peso", "valor": "1"})
+        self.corona.refresh_from_db()
+        self.assertEqual((self.corona.track_hunger, self.corona.track_weight), (True, True))
+        hunger = counters.hunger_counter(self.corona)
+        self.assertTrue(hunger.active)
+        page = master.get(self.url("table_settings")).content.decode()
+        self.assertIn("carga-barra", page)  # each one's load
+        self.assertIn("Pasa un día", page)
+        master.post(self.url("table_rules"), {"regla": "hambre", "valor": "0"})
+        hunger.refresh_from_db()
+        self.assertFalse(hunger.active)
+        self.assertEqual(master.post(self.url("table_rules"), {"regla": "magia", "valor": "1"}).status_code, 404)
+        # The rule's own counter is not one of the master's.
+        self.assertEqual(master.post(self.url("counter_action", hunger.pk), {"accion": "borrar"}).status_code, 404)
+        self.assertNotIn("Días seguidos sin comer", master.get(self.url("counters")).content.decode())
+
+
+class HungerAndLoadTests(DemoData):
+    """The optional rules that count. Hunger (SRD 5.2.1, «Malnutrition»): every day without food counts; the 5th in a
+    row, a level of Cansancio, and one more each day after it; eating starts it again. Weight: what each one carries,
+    in kg, against its Fuerza (× 2,5: nothing; × 5: «Cargado»; × 7,5: «Muy cargado»; more: it cannot move)."""
+
+    def setUp(self):
+        Campaign.objects.filter(pk=self.corona.pk).update(track_hunger=True, track_weight=True)
+        self.corona.refresh_from_db()
+
+    def master(self):
+        self.client.force_login(self.carlos)
+        return self.client
+
+    def act(self, client, character, **data):
+        return client.post(self.url("sheet_action", character.pk), data, **AJAX)
+
+    def test_eating_and_the_days_without_food(self):
+        aria, brom = Character.objects.get(name="Aria"), Character.objects.get(name="Brom")
+        rations = Item.objects.filter(name="Raciones").first()
+        Inventory.objects.create(character=aria, item=rations, quantity=2)
+        player = self.player()
+        sheet = player.get(self.url("sheet", aria.pk)).content.decode()
+        self.assertIn('value="comer"', sheet)
+        self.assertNotIn('value="pasa_dia"', sheet)  # the master's
+        response = self.act(player, aria, accion="comer")
+        self.assertEqual(response.json()["msg"], "Aria ha comido una ración.")
+        self.assertIn("Ha comido hoy", response.json()["html"])
+        self.assertEqual(Inventory.objects.get(character=aria, item=rations).quantity, 1)
+        self.assertEqual(self.act(player, aria, accion="pasa_dia").status_code, 403)
+        master = self.master()
+        response = master.post(self.url("table_hunger_day"), {}, **AJAX)
+        self.assertEqual(response.json()["msg"], "Pasa un día. Brom: 1 día sin comer. Kaida: 1 día sin comer.")
+        hunger = counters.hunger_counter(self.corona)
+        self.assertEqual(counters.value_for(hunger, aria), 0)
+        # Four days more without food: on the 5th, Cansancio.
+        for _ in range(4):
+            self.act(master, aria, accion="pasa_dia")
+        self.assertEqual((counters.value_for(hunger, aria), counters.value_for(hunger, brom)), (4, 5))
+        self.assertEqual(ActiveEffect.objects.get(character=brom, effect__name="Cansancio").value, 1)
+        self.assertFalse(ActiveEffect.objects.filter(character=aria, effect__name="Cansancio").exists())
+        self.assertIn("Cansancio", self.act(master, brom, accion="comer_otra").json()["html"])
+        self.act(master, brom, accion="pasa_dia")
+        self.assertEqual(counters.value_for(hunger, brom), 0)  # it ate: from nothing again
+        # Without rations, only «something else».
+        player = self.player()
+        self.act(player, aria, accion="comer")
+        self.assertFalse(Inventory.objects.filter(character=aria, item=rations).exists())
+        self.assertEqual(self.act(player, aria, accion="comer").json()["msg"], "Aria no tiene raciones.")
+        self.assertEqual(self.act(player, aria, accion="comer_otra").json()["msg"], "Aria ha comido.")
+        # Off: nothing counts.
+        Campaign.objects.filter(pk=self.corona.pk).update(track_hunger=False)
+        self.assertTrue(self.act(player, aria, accion="comer_otra").json()["error"])
+        self.assertNotIn('value="comer"', player.get(self.url("sheet", aria.pk)).content.decode())
+
+    def test_the_weight_each_one_carries(self):
+        brom = Character.objects.get(name="Brom")  # Fuerza 18: 45, 90 and 135 kg
+        Inventory.objects.filter(character=brom).delete()
+        sword = Item.objects.create(name="Espadón de prueba", weight=Decimal("3"))
+        anvil = Item.objects.create(name="Yunque", weight=Decimal("60"))
+        Inventory.objects.create(character=brom, item=Item.objects.create(name="Espadón de Brom", template=sword), quantity=1)
+        Inventory.objects.create(character=brom, item=Item.objects.create(name="Piedra rara"), quantity=1)
+        load = counters.load_of(brom)  # the copy weighs as its template; the stone, unweighed
+        self.assertEqual((load["kg"], load["capacity"], load["level"], load["name"], load["unweighed"]),
+                         (Decimal("3.0"), Decimal("135.0"), 0, "Sin carga", ["Piedra rara"]))
+        Inventory.objects.create(character=brom, item=anvil, quantity=1)
+        load = counters.load_of(brom)
+        self.assertEqual((load["level"], load["name"], load["penalty"], load["speed"]), (1, "Cargado", 3, brom.speed - 3))
+        Inventory.objects.filter(character=brom, item=anvil).update(quantity=2)
+        self.assertEqual(counters.load_of(brom)["level"], 2)
+        Inventory.objects.filter(character=brom, item=anvil).update(quantity=3)
+        load = counters.load_of(brom)
+        self.assertEqual((load["level"], load["name"], load["speed"], load["pct"]), (3, "Sobrecargado", None, 100))
+        page = self.master().get(self.url("sheet", brom.pk) + "?tab=inv").content.decode()
+        self.assertIn("carga nivel-3", page)
+        self.assertIn("183 / 135 kg", page)
+        self.assertIn("3 kg", page)
+        self.assertIn("sin peso", page)
+        Campaign.objects.filter(pk=self.corona.pk).update(track_weight=False)
+        page = self.client.get(self.url("sheet", brom.pk) + "?tab=inv").content.decode()
+        self.assertNotIn("carga-barra", page)
+        self.assertNotIn("sin peso", page)
+
+    def test_kilos_read_well(self):
+        from .templatetags.mesa import kg
+        self.assertEqual([kg(Decimal(v)) for v in ("0.50", "180.0", "2.5", "12")], ["0,5", "180", "2,5", "12"])
+
+
+class TimelineEditingTests(DemoData):
+    """The timeline changed from itself: each session a stretch of its own colour with its header (pressed: its
+    panel, to change it or add to it), each event changed, moved or deleted where it is, and the important ones with a
+    screen of their own, their chronicle, with pictures."""
+
+    def master(self):
+        self.client.force_login(self.carlos)
+        return self.client
+
+    def event(self, title):
+        return TimelineEvent.objects.get(campaign=self.corona, title=title)
+
+    def session(self, number):
+        return Session.objects.get(campaign=self.corona, number=number)
+
+    def edit_data(self, event, **fields):
+        data = {"title": event.title, "kind": event.kind, "session": event.session_id, "description": event.description,
+                "secret": event.secret, "world_day": event.world_day, "chronicle": event.chronicle,
+                "characters": [c.pk for c in event.characters.all()]}
+        if event.hidden:
+            data["hidden"] = "on"
+        if event.important:
+            data["important"] = "on"
+        return {**data, **fields}
+
+    def test_a_stretch_chosen_from_its_header(self):
+        master = self.master()
+        ruins = self.session(6)
+        page = master.get(self.url("diary_timeline")).content.decode()
+        self.assertIn("tl-tramo", page)
+        self.assertIn(f"<b>S6 · </b>{ruins.title}", page)
+        response = master.get(self.url("diary_timeline") + f"?sesion={ruins.pk}", **AJAX)
+        self.assertEqual(response.json()["target"], "#linea")
+        panel = response.json()["html"]
+        self.assertIn("tl-panel-tramo", panel)
+        self.assertIn(reverse("diary_session_quick", args=[self.corona.pk, ruins.pk]), panel)
+        response = master.post(self.url("diary_session_quick", ruins.pk), {"title": "  Bajo   las ruinas ", "world_day": "Día 40"},
+                               **AJAX)
+        ruins.refresh_from_db()
+        self.assertEqual((ruins.title, ruins.world_day), ("Bajo las ruinas", "Día 40"))
+        self.assertIn("Bajo las ruinas", response.json()["html"])
+        self.assertTrue(master.post(self.url("diary_session_quick", ruins.pk), {"title": " "}, **AJAX).json()["error"])
+        # A player reads the stretch, without the master's forms, and cannot change it.
+        player = self.player()
+        panel = player.get(self.url("diary_timeline") + f"?sesion={ruins.pk}", **AJAX).json()["html"]
+        self.assertIn("tl-panel-tramo", panel)
+        self.assertNotIn(reverse("diary_session_quick", args=[self.corona.pk, ruins.pk]), panel)
+        self.assertEqual(player.post(self.url("diary_session_quick", ruins.pk), {"title": "Mía"}).status_code, 403)
+
+    def test_an_event_changed_and_moved_from_the_line(self):
+        master = self.master()
+        fire = self.event("Arden los muelles")
+        form = master.get(self.url("diary_timeline") + f"?evento={fire.pk}&editar={fire.pk}", **AJAX).json()["html"]
+        self.assertIn(reverse("diary_event_edit", args=[self.corona.pk, fire.pk]), form)
+        response = master.post(self.url("diary_event_edit", fire.pk),
+                               self.edit_data(fire, title="Arden los muelles del sur", session=self.session(2).pk), **AJAX)
+        self.assertFalse(response.json()["error"])
+        fire.refresh_from_db()
+        self.assertEqual((fire.title, fire.session.number), ("Arden los muelles del sur", 2))
+        # Not to a session of another campaign.
+        elsewhere = Session.objects.exclude(campaign=self.corona).first()
+        self.assertTrue(master.post(self.url("diary_event_edit", fire.pk), self.edit_data(fire, session=elsewhere.pk),
+                                    **AJAX).json()["error"])
+        fire.refresh_from_db()
+        self.assertEqual(fire.session.number, 2)
+        self.assertEqual(self.player().post(self.url("diary_event_edit", fire.pk), self.edit_data(fire, title="Mío")).status_code, 403)
+        self.assertEqual(self.client.post(self.url("diary_event_delete", fire.pk)).status_code, 403)
+        response = self.master().post(self.url("diary_event_delete", fire.pk), **AJAX)
+        self.assertEqual(response.json()["msg"], "Suceso «Arden los muelles del sur» borrado.")
+        self.assertFalse(TimelineEvent.objects.filter(pk=fire.pk).exists())
+
+    def test_an_important_event_and_its_chronicle(self):
+        master = self.master()
+        crown = self.event("Encuentran la primera mitad de la corona")
+        aria = Character.objects.get(name="Aria")
+        chronicle_url = reverse("diary_event", args=[self.corona.pk, crown.pk])
+        self.assertEqual(self.player().get(chronicle_url).status_code, 404)  # not important yet
+        self.master()
+        response = master.post(self.url("diary_event_edit", crown.pk),
+                               self.edit_data(crown, important="on", chronicle="Bajo el altar, [[Aria]] la ve brillar."), **AJAX)
+        self.assertIn(chronicle_url, response.json()["html"])
+        self.assertIn("Abrir la crónica", response.json()["html"])
+        # Its pictures: the first, its cover.
+        act = lambda **data: master.post(reverse("diary_event_chronicle", args=[self.corona.pk, crown.pk]), data, **AJAX)
+        self.assertEqual(act(accion="imagen", imagen="https://example.com/altar.jpg", pie="El altar").json()["target"], "#cronica")
+        act(accion="imagen", imagen="https://example.com/corona.jpg")
+        self.assertTrue(act(accion="imagen", imagen="no es una imagen").json()["error"])
+        altar, half = TimelineEventImage.objects.filter(event=crown)
+        self.assertEqual(crown.cover, altar)
+        act(accion=f"pie:{half.pk}", **{f"pie-{half.pk}": "La mitad de la corona"})
+        act(accion=f"subir:{half.pk}")
+        half.refresh_from_db()
+        self.assertEqual((crown.cover, half.caption), (half, "La mitad de la corona"))
+        line = master.get(self.url("diary_timeline") + f"?evento={crown.pk}").content.decode()
+        self.assertIn("con-portada", line)
+        self.assertIn("https://example.com/corona.jpg", line)
+        # The players read it, with its pictures and its links.
+        page = self.player().get(chronicle_url).content.decode()
+        self.assertIn('id="cronica"', page)
+        self.assertIn("https://example.com/altar.jpg", page)
+        self.assertIn("La mitad de la corona", page)
+        self.assertIn(reverse("sheet", args=[self.corona.pk, aria.pk]), page)
+        self.assertNotIn('name="accion" value="guardar"', page)
+        self.assertEqual(self.client.post(reverse("diary_event_chronicle", args=[self.corona.pk, crown.pk]),
+                                          {"accion": f"quitar:{altar.pk}"}).status_code, 403)
+        master = self.master()
+        act(accion=f"quitar:{altar.pk}")
+        self.assertEqual(list(crown.images.all()), [half])
+        # Hidden, or no longer important: not for the players.
+        act(accion="guardar", chronicle="Bajo el altar.")
+        crown.refresh_from_db()
+        self.assertFalse(crown.important)
+        self.assertEqual(self.player().get(chronicle_url).status_code, 404)
+        self.assertEqual(self.master().get(chronicle_url).status_code, 200)  # the master's, to write it
+        hidden = self.event("Lady Morwen sabe que el grupo ha llegado")
+        hidden.important = True
+        hidden.save()
+        self.assertEqual(self.player().get(reverse("diary_event", args=[self.corona.pk, hidden.pk])).status_code, 404)
+
+    def test_no_more_than_its_pictures(self):
+        crown = self.event("Encuentran la primera mitad de la corona")
+        for n in range(TimelineEventImage.MAX):
+            TimelineEventImage.objects.create(event=crown, url=f"https://example.com/{n}.jpg", order=n)
+        response = self.master().post(reverse("diary_event_chronicle", args=[self.corona.pk, crown.pk]),
+                                      {"accion": "imagen", "imagen": "https://example.com/una-mas.jpg"}, **AJAX)
+        self.assertTrue(response.json()["error"])
+        self.assertEqual(crown.images.count(), TimelineEventImage.MAX)

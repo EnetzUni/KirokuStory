@@ -1,0 +1,19 @@
+{% load i18n mesa %}{% comment %}
+The fields of a unique skill (or a boss's gimmick) by its parts, for the hand-written forms (the sheet, the list of
+skills to review): forms.UniqueSkillForm joins them into one text. Needs `prefix` (for the ids), `name` and `text` (what
+there is now, split back into its parts); `bank` shows the «Banco de gimmicks» picker.
+{% endcomment %}{% with v=text|campos_gimmick %}
+<div class="pila-s campos-gimmick" data-campos-gimmick>
+    {% if bank %}{% include "partials/gimmick_bank_picker.html" %}{% endif %}
+    <div class="campo"><label for="{{ prefix }}-nombre">{% translate "Nombre" %}</label><input id="{{ prefix }}-nombre" name="name" maxlength="100" value="{{ name|default:'' }}"></div>
+    <div class="campo"><label for="{{ prefix }}-regla">{% translate "Regla del juego que rompe" %}</label><input id="{{ prefix }}-regla" name="rule" maxlength="200" value="{{ v.rule }}" aria-describedby="{{ prefix }}-regla-ayuda">
+        <span id="{{ prefix }}-regla-ayuda" class="ayuda">{% translate "La regla normal que en su combate deja de cumplirse. Ej.: «eliges a quién atacas»." %}</span></div>
+    <div class="campo"><label for="{{ prefix }}-descripcion">{% translate "Qué hace, en pocas palabras" %}</label><textarea id="{{ prefix }}-descripcion" name="description" rows="2">{{ v.description }}</textarea></div>
+    <div class="campo"><label for="{{ prefix }}-pasos">{% translate "Cómo funciona, paso a paso" %}</label><textarea id="{{ prefix }}-pasos" name="steps" rows="4" aria-describedby="{{ prefix }}-pasos-ayuda">{{ v.steps }}</textarea>
+        <span id="{{ prefix }}-pasos-ayuda" class="ayuda">{% translate "Un paso por línea, con números concretos (metros, CD, dados, PV). «Etiqueta: texto» resalta la etiqueta." %}</span></div>
+    <div class="campo"><label for="{{ prefix }}-usos">{% translate "Usos, recarga y duración" %}</label><input id="{{ prefix }}-usos" name="notes" maxlength="300" value="{{ v.notes }}"></div>
+    <div class="campo"><label for="{{ prefix }}-mesa">{% translate "Cómo llevarlo en mesa, a mano" %}</label><textarea id="{{ prefix }}-mesa" name="table" rows="2" aria-describedby="{{ prefix }}-mesa-ayuda">{{ v.table }}</textarea>
+        <span id="{{ prefix }}-mesa-ayuda" class="ayuda">{% translate "Qué se pone sobre la mesa para llevarlo sin la web: fichas, un dado como contador, una carta, un cordel…" %}</span></div>
+    <div class="campo"><label for="{{ prefix }}-contra">{% translate "Cómo se le gana" %}</label><textarea id="{{ prefix }}-contra" name="counter" rows="2">{{ v.counter }}</textarea></div>
+</div>
+{% endwith %}

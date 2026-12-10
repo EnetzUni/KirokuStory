@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% load i18n mesa %}
+{% block title %}{% translate "Habilidades únicas" %} · {{ campaign.name }}{% endblock %}
+{% block content %}
+<section id="dinamicas" class="pila" aria-labelledby="h-dinamicas">
+    <div class="cabeza-seccion">
+        <h1 id="h-dinamicas"><span aria-hidden="true">✦</span> {% translate "Habilidades únicas" %}</h1>
+        <span class="fila-s">
+            <a class="btn" href="{% url 'gimmick_bank' campaign.pk %}"><span aria-hidden="true">🎲</span> {% translate "Banco de gimmicks" %}</a>
+            <a class="btn" href="{% url 'characters' campaign.pk %}">← {% translate "Personajes" %}</a>
+        </span>
+    </div>
+    <p class="ayuda">{% if is_master %}{% translate "Las del grupo y las de los jefes y enemigos con nombre, con sus otros gimmicks (🎲). La de un jefe es su dinámica: la regla del juego que rompe, cómo funciona, cómo se lleva a mano en la mesa y cómo se le gana, para que cada combate sea distinto." %}{% else %}{% translate "Las del grupo y las de los enemigos que ya conocéis." %}{% endif %}</p>
+    <form method="get" role="search" class="buscar-personajes" data-filtrar="#dinamicas">
+        <label class="sr-only" for="buscar-dinamicas">{% translate "Buscar habilidades únicas" %}</label>
+        <input id="buscar-dinamicas" class="entrada" type="search" name="q" autocomplete="off" placeholder="{% translate 'Buscar por personaje, habilidad o regla…' %}">
+    </form>
+
+    {% if is_master and enemies %}
+    {# The master's crib sheet: each boss and the rule it breaks, at a glance, to its card. #}
+    <details class="tarjeta compacta chuleta" open>
+        <summary class="rotulo">{% translate "Chuleta: la regla que rompe cada jefe" %}{% if lacking %} · <span class="pastilla p-ambar">{% blocktranslate count n=lacking %}a {{ n }} le falta algo{% plural %}a {{ n }} les falta algo{% endblocktranslate %}</span>{% endif %}</summary>
+        <ul class="lista-limpia chuleta-lista">
+            {% for row in enemies %}{% for card in row.cards %}
+            <li><a href="#dinamica-{{ row.character.pk }}"><b>{{ row.character.name }}</b></a>
+                <span class="atenuado">{% if not card.unique %}🎲 {% endif %}{{ card.name }}</span>
+                {% if card.parts.rule %}<s class="chuleta-regla">{{ card.parts.rule }}</s>{% else %}<span class="pastilla p-ambar">{% translate "Sin regla rota" %}</span>{% endif %}
+                {% if not card.parts.table %}<span class="pastilla p-ambar">{% translate "Sin «En mesa»" %}</span>{% endif %}
+                {% if not card.parts.counter %}<span class="pastilla p-ambar">{% translate "Sin «Contra»" %}</span>{% endif %}
+            </li>
+            {% endfor %}{% endfor %}
+        </ul>
+    </details>
+    {% endif %}
+
+    {% if enemies %}
+    <div class="pila-s" data-filtro-grupo>
+        <h2 class="rotulo">{% if is_master %}{% translate "Jefes y enemigos con nombre" %}{% else %}{% translate "Enemigos que conocéis" %}{% endif %}</h2>
+        <div class="rejilla-dinamicas">
+            {% for row in enemies %}{% include "partials/dynamic_entry.html" with enemy=is_master %}{% endfor %}
+        </div>
+        <p class="atenuado" data-filtro-vacio hidden>{% translate "Ninguno con eso." %}</p>
+    </div>
+    {% endif %}
+
+    <div class="pila-s" data-filtro-grupo>
+        <h2 class="rotulo">{% translate "El grupo" %}</h2>
+        <div class="rejilla-dinamicas">
+            {% for row in party %}{% include "partials/dynamic_entry.html" with enemy=False %}
+            {% empty %}<p class="atenuado">{% translate "Nadie del grupo tiene todavía una habilidad única aprobada." %}</p>{% endfor %}
+        </div>
+        <p class="atenuado" data-filtro-vacio hidden>{% translate "Ninguno con eso." %}</p>
+    </div>
+
+    {% if others %}
+    <div class="pila-s" data-filtro-grupo>
+        <h2 class="rotulo">{% translate "Aliados y otros PNJ" %}</h2>
+        <div class="rejilla-dinamicas">
+            {% for row in others %}{% include "partials/dynamic_entry.html" with enemy=False %}{% endfor %}
+        </div>
+        <p class="atenuado" data-filtro-vacio hidden>{% translate "Ninguno con eso." %}</p>
+    </div>
+    {% endif %}
+</section>
+{% endblock %}

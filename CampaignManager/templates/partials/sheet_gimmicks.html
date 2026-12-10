@@ -1,0 +1,37 @@
+{% load i18n mesa %}{% comment %}
+«Más gimmicks» of a sheet (web and paper views): the character's abilities told as a dynamic besides its unique skill
+(a final phase, an alternative, one for a place), each as a card. The master changes, takes away and adds them here
+(sheet actions gimmick_editar, gimmick_quitar, gimmick_anadir), from scratch or from the «Banco de gimmicks».
+{% endcomment %}        {% if extra_dynamics or is_master and campaign.is_aegis %}
+        <div class="tarjeta compacta habilidad-unica" id="gimmicks">
+            <h2 class="rotulo"><span aria-hidden="true">🎲</span> {% translate "Más gimmicks" %}</h2>
+            {% if is_master %}<p class="ayuda">{% translate "Dinámicas de sobra para este personaje: una fase final, una alternativa, la de un escenario. Se ven como su habilidad única, pero no lo son." %}</p>{% endif %}
+            {% for a in extra_dynamics %}
+            <div class="pila-s gimmick-extra">
+                {% include "partials/unique_skill_card.html" with name=a.ability.name text=a.ability.description hint=enemy_dynamic owner="" %}
+                {% if is_master %}
+                <details class="pila-s">
+                    <summary class="btn btn-texto" style="align-self:flex-start">{% translate "Cambiar o quitar" %}</summary>
+                    <form method="post" action="{{ act }}" data-ajax data-target="#ficha" class="pila-s">{% include "partials/sheet_hidden.html" %}
+                        <input type="hidden" name="valor" value="{{ a.ability_id }}">
+                        {% include "partials/unique_skill_fields.html" with prefix=a.prefix name=a.ability.name text=a.ability.description bank=False %}
+                        <div class="fila-s">
+                            <button class="btn btn-principal" name="accion" value="gimmick_editar">{% translate "Guardar cambios" %}</button>
+                            <button class="btn btn-peligro" name="accion" value="gimmick_quitar" data-confirmar="{% blocktranslate with name=a.ability.name %}¿Quitar el gimmick «{{ name }}»?{% endblocktranslate %}">{% translate "Quitar" %}</button>
+                        </div>
+                    </form>
+                </details>
+                {% endif %}
+            </div>
+            {% endfor %}
+            {% if is_master and campaign.is_aegis %}
+            <details class="pila-s"{% if not extra_dynamics and unique_skill.status == "aprobada" %} open{% endif %}>
+                <summary class="btn btn-discreto" style="align-self:flex-start">+ {% translate "Añadir un gimmick" %}</summary>
+                <form method="post" action="{{ act }}" data-ajax data-target="#ficha" class="pila-s">{% include "partials/sheet_hidden.html" %}
+                    {% include "partials/unique_skill_fields.html" with prefix="gimmick-nuevo" name="" text="" bank=True %}
+                    <button class="btn btn-principal" style="align-self:flex-start" name="accion" value="gimmick_anadir">{% translate "Añadir gimmick" %}</button>
+                </form>
+            </details>
+            {% endif %}
+        </div>
+        {% endif %}
