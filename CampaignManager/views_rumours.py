@@ -10,10 +10,12 @@ from django.views.decorators.http import require_POST
 from django.views.generic import CreateView, TemplateView, UpdateView
 
 from .ajax import is_ajax, respond
+from .catalog_images import name_key
 from .forms import RumourCategoryForm, RumourForm
 from .models import Page, Rumour, RumourCategory, Session
 from .permissions import CampaignMemberMixin, MasterRequiredMixin, campaign_member, master_only
 from .wiki import WikiResolver
+from .wiki import plain as wiki_plain
 
 TRUTH_PILL = {"verdad": "p-verde", "medias": "p-ambar", "mentira": "p-coral", "sin_decidir": ""}
 
@@ -37,15 +39,32 @@ def rumours_context(request, campaign, is_master, category=None):
     # Players only see who said it and where if that page of the world is revealed to them.
     pages = set(Page.objects.visible_for(user, campaign).values_list("pk", flat=True))
     sessions = set(Session.objects.visible_for(user, campaign).values_list("pk", flat=True))
-    items = [{
-        "rumour": r, "category": r.category,
-        "source_page": r.source_page if r.source_page_id in pages else None,
-        "place": r.place if r.place_id in pages else None,
-        "session": r.session if r.session_id in sessions else None,
-        "truth_pill": TRUTH_PILL.get(r.truth, ""),
-    } for r in rumours]
+    items = []
+    for r in rumours:
+        item = {
+            "rumour": r, "category": r.category,
+            "source_page": r.source_page if r.source_page_id in pages else None,
+            "place": r.place if r.place_id in pages else None,
+            "session": r.session if r.session_id in sessions else None,
+            "truth_pill": TRUTH_PILL.get(r.truth, ""),
+        }
+        # Its words for the search (mesa.js filters as you type; without JS, ?q= here): what it says, who, where, its kind.
+        item["search"] = name_key(" ".join(filter(None, [
+            wiki_plain(r.text), r.source, item["source_page"] and item["source_page"].title,
+            item["place"] and item["place"].title, r.category and r.category.name])))
+        items.append(item)
+    q = name_key(request.GET.get("q", ""))
+    if q:
+        items = [it for it in items if all(word in it["search"] for word in q.split())]
+    # The master's list in two blocks: what the players see, and what only the master does. Players see one list.
+    if is_master:
+        groups = [{"key": "publicado", "items": [it for it in items if it["rumour"].published]},
+                  {"key": "oculto", "items": [it for it in items if not it["rumour"].published]}]
+    else:
+        groups = [{"key": "", "items": items}]
     return {
-        "campaign": campaign, "is_master": is_master, "items": items, "current_category": category,
+        "campaign": campaign, "is_master": is_master, "items": items, "groups": groups, "current_category": category,
+        "q": request.GET.get("q", ""),
         "filters": [{"category": c, "count": counts.get(c.pk, 0)} for c in categories if is_master or counts.get(c.pk)],
         "uncategorized": counts.get(None, 0), "total": sum(counts.values()),
         "category_forms": [(c, RumourCategoryForm(instance=c, prefix=f"cat{c.pk}", campaign=campaign)) for c in categories] if is_master else [],

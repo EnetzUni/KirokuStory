@@ -48,6 +48,11 @@ class HomeView(CampaignMemberMixin, TemplateView):
             objectives = [o for o in quest.objectives.all() if is_master or not o.hidden]
             done = sum(1 for o in objectives if o.done)
             quests.append({"quest": quest, "done": done, "total": len(objectives)})
+        # Those of the same adventure together (the page names it once, over them), in the order they came.
+        first_of = {}
+        for i, q in enumerate(quests):
+            first_of.setdefault(q["quest"].parent_id or -q["quest"].pk, i)
+        quests.sort(key=lambda q: first_of[q["quest"].parent_id or -q["quest"].pk])
         # The last message of the scenes the reader can see (whispers to others never): who wrote it, with their picture.
         last_post = (Post.objects.visible_for(user, campaign).select_related("author", "as_character", "whisper_to", "scene")
                      .prefetch_related("images").order_by("-created_at", "-id").first())

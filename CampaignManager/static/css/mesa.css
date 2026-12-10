@@ -154,14 +154,13 @@ button:disabled,.btn[aria-disabled="true"]{cursor:not-allowed;opacity:.5}
 .principal{flex:2 1 520px;min-width:0}
 .lateral{flex:1 1 300px;min-width:0}
 /* Inicio on a phone or a narrow tablet (where its two columns would go one under the other, the side one after the
-   map): one column, in the order that matters there. The fight going on and the master's notice, the party with its
+   map): one column, in the order that matters there («Ahora», the fight and the notice, goes above). The party with its
    hit points, the last session, the scenes waiting, then the events and the map; the rest of the side after them. */
 @media (max-width:900px){
   .inicio-columnas{flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:18px}
   .inicio-columnas>.principal,.inicio-columnas>.lateral{display:contents}
   .inicio-columnas>*>*{order:9}
-  .inicio-columnas .inicio-combate{order:1}
-  .inicio-columnas .inicio-aviso{order:2}
+  .inicio-columnas .inicio-par{display:contents}
   .inicio-columnas .inicio-grupo{order:3}
   .inicio-columnas .inicio-ultimo{order:4}
   .inicio-columnas .inicio-escribir{order:5}
@@ -281,6 +280,86 @@ form.en-linea{display:inline}
 .miembro{display:flex;align-items:center;gap:12px;padding:6px;border-radius:var(--r-card);text-decoration:none;color:var(--text);min-height:var(--tap)}
 .miembro:hover{background:var(--surface2)}
 .miembro-datos{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+/* ---------- Inicio (home.html) ----------
+   As the start screens that are praised (a streaming service's «Seguir viendo», a dashboard's «lo que te espera»):
+   what cannot wait first, with its one button; then what happened last; the state at a glance (the party's life in a
+   grid, the adventures under their arc, the events as a line), with the cards, colours and type of the rest. */
+.portada.inicio-portada{height:auto;min-height:300px;display:flex;flex-direction:column;justify-content:flex-end}
+.inicio-portada .portada-pie{position:relative;flex-direction:column;align-items:flex-start;flex-wrap:nowrap;gap:2px;padding:72px 28px 22px;
+  background:linear-gradient(180deg,rgba(20,28,10,0) 0%,rgba(20,28,10,.6) 40%,rgba(20,28,10,.88) 100%)}
+.inicio-portada .portada-pie h1{font-size:46px;text-shadow:0 2px 14px rgba(0,0,0,.45)}
+.portada-datos{display:flex;flex-direction:row;flex-wrap:wrap;gap:6px;margin-top:8px}
+.portada-datos li{display:inline-flex;align-items:center;gap:6px;padding:3px 11px;border-radius:999px;font-size:14px;color:#F6F1E4;
+  background:rgba(255,255,255,.13);border:1px solid rgba(255,255,255,.24);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+.portada-datos b{color:#FFFFFF}
+.portada-acciones{position:absolute;top:12px;right:12px;z-index:1;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
+.portada-acciones .btn{background:rgba(20,28,10,.55);color:#FFFFFF;border-color:rgba(255,255,255,.35);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+.portada-acciones .btn:hover{background:rgba(20,28,10,.82)}
+/* «Ahora»: a fight going on (the whole strip goes to the turns) and the master's notice. */
+.inicio-ahora{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px}
+.ahora{display:flex;align-items:center;gap:14px;min-height:68px;padding:12px 16px;border:1px solid var(--line);border-radius:var(--r-card);
+  background:var(--surface);color:var(--text);text-decoration:none}
+.ahora-icono{flex:none;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-size:20px;font-weight:700;color:#FFFFFF;background:var(--accent)}
+.ahora-texto{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.ahora-rotulo{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:700;color:var(--muted)}
+.ahora-combate{border-color:var(--hp);box-shadow:inset 4px 0 0 var(--hp);background:linear-gradient(90deg,var(--danger-bg),var(--surface) 75%)}
+.ahora-combate .ahora-icono{background:var(--hp)}
+.ahora-combate .ahora-rotulo{color:var(--danger-text)}
+.ahora-combate b{font-size:17px}
+.ahora-combate:hover{border-color:var(--danger-text)}
+.ahora-combate:hover .ahora-boton{filter:brightness(1.1)}
+.ahora-combate:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.ahora-boton{flex:none}
+.en-vivo{width:8px;height:8px;border-radius:50%;background:var(--danger-text);animation:en-vivo 1.8s ease-out infinite}
+@keyframes en-vivo{0%{box-shadow:0 0 0 0 rgba(138,58,16,.55)}70%,100%{box-shadow:0 0 0 7px rgba(138,58,16,0)}}
+@media (prefers-reduced-motion:reduce){.en-vivo{animation:none}}
+.ahora-aviso{background:var(--warn-bg);border-color:transparent;box-shadow:inset 4px 0 0 var(--warn-text)}
+.ahora-aviso .ahora-icono{background:var(--warn-text)}
+.ahora-aviso .ahora-rotulo{color:var(--warn-text)}
+@media (max-width:560px){.ahora-combate{flex-wrap:wrap}.ahora-combate .ahora-boton{width:100%}}
+/* The last session: its number as a mark, its first paragraph at a line length that reads well. */
+.inicio-cabeza{display:flex;align-items:center;gap:14px}
+.inicio-numero{flex:none;width:58px;height:58px;border-radius:var(--r-card);display:flex;flex-direction:column;align-items:center;justify-content:center;
+  background:var(--accent);color:var(--on-accent);font-size:26px;font-weight:700;line-height:1}
+.inicio-numero small{font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.85;margin-bottom:3px}
+.inicio-ultimo h2{font-size:26px}
+.inicio-ultimo .cronica{max-width:72ch}
+/* The last message and the events side by side, where there is room; their buttons at the foot of each. */
+.inicio-par{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:18px;align-items:stretch}
+.inicio-pie-tarjeta{margin-top:auto;padding-top:4px}
+.inicio-linea{gap:12px}
+.inicio-linea .suceso{position:relative}
+.inicio-linea .suceso:not(:last-child)::after{content:"";position:absolute;left:4px;top:21px;bottom:-15px;width:2px;background:var(--line)}
+/* The party: a grid of small tiles, its life under each name; one fallen, greyed. */
+.inicio-titulo{display:flex;align-items:center;gap:8px}
+.inicio-cuenta{min-width:22px;height:20px;padding:0 6px;border-radius:999px;background:var(--surface2);border:1px solid var(--line);
+  font-size:12px;color:var(--muted);display:inline-grid;place-items:center}
+.inicio-miembros{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:2px 6px}
+.inicio .miembro{gap:10px;padding:6px}
+.inicio .miembro .avatar{width:40px;height:40px;font-size:16px}
+.inicio .miembro-datos{gap:3px}
+.miembro-nombre{font-size:14px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.miembro-vida{font-size:12px;line-height:1;color:var(--muted)}
+.inicio .miembro .barra{height:5px}
+.miembro.caido .avatar{filter:grayscale(1);opacity:.55}
+.miembro.caido .miembro-nombre{color:var(--muted)}
+.miembro.caido .miembro-vida{color:var(--danger-text);font-weight:700}
+/* The adventures, under the arc they belong to. */
+.inicio-aventuras{gap:8px}
+.inicio-arco{margin-top:4px;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.aventura{display:flex;flex-direction:column;gap:5px}
+.aventura.con-arco{padding-left:10px;border-left:2px solid var(--line)}
+.aventura-cabeza{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:14px}
+.aventura-cabeza .pequeno{flex:none;font-variant-numeric:tabular-nums}
+.inicio-aventuras .barra{height:5px}
+@media (max-width:760px){
+  .inicio-portada{min-height:240px}
+  .inicio-portada .portada-pie{padding:64px 16px 16px}
+  .inicio-portada .portada-pie h1{font-size:30px}
+  .portada-acciones{left:12px;justify-content:flex-start}
+  .inicio-ultimo h2{font-size:22px}
+  .inicio-numero{width:50px;height:50px;font-size:22px}
+}
 
 /* ---------- Línea del tiempo ---------- */
 .tl-marco{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);overflow-x:auto}
@@ -516,6 +595,59 @@ form:has(input[data-tipo-nota][value="pista"]:checked) [data-solo-persona]{displ
 }
 /* A page without a picture: its initial on its category's colour, light. */
 .foro-miniatura[class*="cat-"]{color:rgba(255,255,255,.92)}
+/* «Rumores»: many short texts, so a compact list that scrolls by itself beside the one open (no endless page), a search
+   and, for the master, which ones to see (published or not, how true), kept while the list reloads (mesa.js). */
+.rumores-barra{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.rumores-buscar{flex:1 1 260px;max-width:440px}
+.rumores-buscar .entrada{width:100%}
+.rumores-barra .chips-unidos{flex-wrap:wrap;row-gap:4px;max-width:100%}
+.rumores-barra .chips-unidos .chip{min-height:36px;font-size:14px;gap:6px;white-space:nowrap}
+.rumores-cuenta{margin-left:auto}
+.punto-verdad{display:inline-block;flex:none;width:9px;height:9px;border-radius:50%;background:var(--track);border:1px solid var(--line);vertical-align:middle;padding:0}
+.punto-verdad.p-verde{background:#5E7A2E;border-color:#5E7A2E}
+.punto-verdad.p-ambar{background:#C9892A;border-color:#C9892A}
+.punto-verdad.p-coral{background:#B4532A;border-color:#B4532A}
+.foro-compacta{grid-template-columns:minmax(300px,460px) minmax(0,1fr)}
+.foro-compacta .foro-lista{gap:6px}
+.foro-js.foro-compacta .foro-lista{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;padding:2px 6px 2px 2px;
+  overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.foro-compacta .foro-item{min-height:0;grid-template-columns:minmax(0,1fr);padding:8px 44px 8px 12px;gap:0}
+.foro-compacta .foro-texto{gap:4px}
+.foro-compacta .foro-desc{font-size:15px;line-height:1.35;color:var(--text)}
+.foro-compacta .foro-desc .punto-verdad{margin:-2px 7px 0 0}
+.foro-compacta .foro-meta b{color:var(--text2);font-weight:700}
+.foro-compacta .foro-entrada>.accion-tarjeta{top:50%;bottom:auto;transform:translateY(-50%);width:30px;height:30px}
+.foro-compacta .foro-entrada[hidden]{display:none}
+.rumores-vista[data-ver="publicados"] .foro-entrada[data-estado="oculto"],
+.rumores-vista[data-ver="ocultos"] .foro-entrada[data-estado="publicado"],
+.rumores-vista[data-verdad="verdad"] .foro-entrada:not([data-verdad="verdad"]),
+.rumores-vista[data-verdad="medias"] .foro-entrada:not([data-verdad="medias"]),
+.rumores-vista[data-verdad="mentira"] .foro-entrada:not([data-verdad="mentira"]),
+.rumores-vista[data-verdad="sin_decidir"] .foro-entrada:not([data-verdad="sin_decidir"]){display:none}
+.rumores-vacio{padding:12px 4px}
+/* The master's two blocks: a heading that stays at the top of the list while its block scrolls; the unpublished ones
+   striped and dimmer, with a crossed eye, the published ones plain, with an open one. */
+.rumores-grupo{display:flex;flex-direction:column;gap:6px}
+.rumores-grupo[hidden]{display:none}
+.rumores-grupo+.rumores-grupo{margin-top:12px}
+.rumores-grupo-cabeza{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:7px;margin:0;padding:7px 10px;
+  border-radius:var(--r-ctl);font-size:13px;letter-spacing:.04em}
+.rumores-grupo-cabeza span{margin-left:auto;font-size:12px;letter-spacing:0;text-transform:none;font-weight:400;color:inherit;opacity:.85}
+.rumores-publicado .rumores-grupo-cabeza{background:var(--ok-bg);color:var(--ok-text);border:1px solid #9FB070}
+.rumores-oculto .rumores-grupo-cabeza{background:var(--secret-bg);color:var(--secret-text);border:1px dashed var(--secret-text)}
+.rumores-grupo-vacio{margin:0;padding:2px 4px 4px}
+.rumor-ojo{display:inline-flex;vertical-align:-3px;margin-right:6px}
+.foro-compacta .foro-item:not(.oculta) .rumor-ojo{color:var(--ok-text)}
+.foro-compacta .foro-item.oculta .rumor-ojo{color:var(--secret-text)}
+.foro-compacta .foro-item.oculta{background:repeating-linear-gradient(135deg,var(--surface2) 0 10px,var(--surface) 10px 20px)}
+.foro-compacta .foro-item.oculta .foro-desc{color:var(--text2)}
+.foro-compacta .foro-item.oculta:hover{background:var(--surface2)}
+.foro-compacta .foro-item.oculta.on{background:var(--accent-soft)}
+.rumores-vista[data-ver="publicados"] [data-grupo="oculto"],.rumores-vista[data-ver="ocultos"] [data-grupo="publicado"]{display:none}
+@media (max-width:900px){
+  .foro-js.foro-compacta .foro-lista{position:static;max-height:none;overflow:visible;padding:0}
+  .rumores-cuenta{margin-left:0}
+}
 @media (max-width:420px){.foro-miniatura{width:72px;height:56px}}
 .escena-item{min-height:var(--tap);text-align:left;padding:12px 14px;border-radius:var(--r-card);border:1px solid var(--line);background:var(--surface);display:flex;flex-direction:column;gap:4px;text-decoration:none;color:var(--text)}
 .escena-item[aria-current="page"]{background:var(--accent-soft);border-color:var(--accent)}
@@ -1224,6 +1356,7 @@ html:not(.con-colores-bando) .color-bando{display:none}
 .cartas{display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));grid-auto-flow:row dense;gap:10px;align-items:start}
 .cartas-columnas .cartas{grid-template-columns:repeat(var(--columnas-cartas,3),minmax(0,1fr))}
 .tamano-cartas{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px 10px}
+html:not(.js) .tamano-cartas{display:none}
 .tamano-cartas .chip{min-height:34px;min-width:40px;justify-content:center}
 .carta{display:flow-root;background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--lado);border-radius:10px;overflow:hidden;
   box-shadow:0 1px 3px rgba(40,54,24,.12);transition:box-shadow .15s}
@@ -1675,7 +1808,12 @@ form:has(input[name="oculto"][type="checkbox"]:checked) .silueta-enlace,form:has
 /* ---------- Rumores ---------- */
 /* Each rumour carries its category's colour (--cat) on its left edge; hidden ones (master) are dashed. */
 .rumor{border-left:6px solid var(--cat)}
-.rumor.oculto{border-style:dashed;border-left-style:solid;background:var(--surface2)}
+.rumor.oculto{border-style:dashed;border-left-style:solid;background:repeating-linear-gradient(135deg,var(--surface2) 0 12px,var(--surface) 12px 24px)}
+/* Whether the players see it, at the top of the one open: green and an eye, or the secret's colour and a crossed eye. */
+.rumor-estado{display:flex;align-items:center;gap:10px;padding:8px 10px 8px 12px;border-radius:var(--r-ctl);font-size:14px;margin:0}
+.rumor-estado>span{flex:1;min-width:0}
+.rumor-estado.publicado{background:var(--ok-bg);color:var(--ok-text);border:1px solid #9FB070}
+.rumor-estado.oculto{background:var(--secret-bg);color:var(--secret-text);border:1px dashed var(--secret-text)}
 .rumor-texto{font-size:17px;line-height:1.55}
 .chip-rumor i{width:12px;height:12px;border-radius:50%;background:var(--cat);margin-right:6px;flex:none}
 /* One category per row: colour, name (takes the room left), Guardar and ✕. */

@@ -1,8 +1,12 @@
 {% extends "base.html" %}
 {% load i18n mesa almacen %}
 {% block content %}
-<section class="pila" aria-labelledby="h-home">
-    <div class="portada">
+{% comment %}Inicio: what the table is about now, at a glance (mesa.css «Inicio»). The cover with where and when the party is;
+   «Ahora», what is going on this minute (a fight, the master's notice), first and with its one button; then what
+   happened last (the session, the last message, the events, the map) and, to one side, who is in the party and what
+   they are after.{% endcomment %}
+<section class="pila inicio" aria-labelledby="h-home">
+    <header class="portada inicio-portada">
         {% if campaign.cover %}<img src="{{ campaign.cover }}" referrerpolicy="no-referrer" alt="">
         {% else %}
         <svg viewBox="0 0 1000 625" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
@@ -14,77 +18,109 @@
             <path d="M190 430 L300 330 L430 380 L560 270 L720 200 L870 110" fill="none" stroke="#BC6C25" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"></path>
         </svg>
         {% endif %}
+        {% if is_master %}
+        <span class="portada-acciones">
+            <a class="btn btn-pequeno" href="{% url 'campaign_setup' campaign.pk %}?paso=2">{% include "partials/icono.html" with nombre="imagen" tam=16 %} {% translate "Cambiar portada" %}</a>
+            <a class="btn btn-pequeno" href="{% url 'campaign_setup' campaign.pk %}">{% include "partials/icono.html" with nombre="campana" tam=16 %} {% translate "Asistente de la campaña" %}</a>
+        </span>
+        {% endif %}
         <div class="portada-pie">
-            <div class="pila-s" style="gap:4px">
-                <span class="rol">{{ nav_status }} · {{ nav_role }}</span>
-                <h1 id="h-home">{{ campaign.name }}</h1>
-                <span class="mundo">{{ campaign.world_day }}{% if campaign.world_year %}, {{ campaign.world_year }}{% endif %}{% if where %} · {% translate "el grupo está en" %} {{ where.name }}{% endif %}</span>
-            </div>
-            {% if is_master %}<span class="fila-s">
-                <a class="btn" href="{% url 'campaign_setup' campaign.pk %}?paso=2">{% translate "Cambiar portada" %}</a>
-                <a class="btn" href="{% url 'campaign_setup' campaign.pk %}">{% translate "Asistente de la campaña" %}</a>
-            </span>{% endif %}
+            <span class="rol">{{ nav_status }} · {{ nav_role }}</span>
+            <h1 id="h-home">{{ campaign.name }}</h1>
+            <ul class="portada-datos lista-limpia">
+                {% if campaign.world_day or campaign.world_year %}<li><span aria-hidden="true">☾</span> {{ campaign.world_day }}{% if campaign.world_day and campaign.world_year %}, {% endif %}{{ campaign.world_year }}</li>{% endif %}
+                {% if where %}<li>{% include "partials/icono.html" with nombre="lugar" tam=15 %} {% translate "El grupo está en" %} <b>{{ where.name }}</b></li>{% endif %}
+                {% if last_session %}<li>{% include "partials/icono.html" with nombre="sesion" tam=15 %} {% translate "Sesión" %} {{ last_session.number }}</li>{% endif %}
+            </ul>
         </div>
+    </header>
+
+    {# Now: what cannot wait, before anything else and with its one button. #}
+    {% if encounter or campaign.notice %}
+    <div class="inicio-ahora">
+        {% if encounter %}
+        <a class="ahora ahora-combate inicio-combate" href="{% url 'turns' campaign.pk %}">
+            <span class="ahora-icono">{% include "partials/icono.html" with nombre="combate" tam=22 %}</span>
+            <span class="ahora-texto">
+                <span class="ahora-rotulo"><span class="en-vivo" aria-hidden="true"></span>{% translate "Combate en marcha" %}</span>
+                <b>{% translate "Ronda" %} {{ encounter.round }}{% if actor %} · {% translate "turno de" %} {{ actor.display_name }}{% endif %}</b>
+            </span>
+            <span class="btn btn-principal ahora-boton">{% translate "Ir a los turnos" %} <span aria-hidden="true">→</span></span>
+        </a>
+        {% endif %}
+        {% if campaign.notice %}
+        <div class="ahora ahora-aviso inicio-aviso" role="note">
+            <span class="ahora-icono" aria-hidden="true">!</span>
+            <span class="ahora-texto"><span class="ahora-rotulo">{% translate "Aviso del máster" %}</span><span>{{ campaign.notice }}</span></span>
+        </div>
+        {% endif %}
     </div>
+    {% endif %}
 
     {# Two columns; on a phone or a narrow tablet one, in the order that matters there (mesa.css «Inicio»). #}
     <div class="fila inicio-columnas">
         <div class="principal pila">
             {% if last_session %}
             <article class="tarjeta inicio-ultimo">
-                <span class="rotulo">{% translate "Lo último" %} · {% translate "Sesión" %} {{ last_session.number }}{% if last_session.played_on %} · {{ last_session.played_on|date:"j M Y" }}{% endif %}</span>
-                <h2>{{ last_session.title }}</h2>
+                <header class="inicio-cabeza">
+                    <span class="inicio-numero"><small>{% translate "Sesión" %}</small>{{ last_session.number }}</span>
+                    <span class="pila-s" style="gap:2px">
+                        <span class="rotulo">{% translate "Lo último" %}{% if last_session.played_on %} · <time datetime="{{ last_session.played_on|date:'Y-m-d' }}">{{ last_session.played_on|date:"j M Y" }}</time>{% endif %}</span>
+                        <h2>{{ last_session.title }}</h2>
+                    </span>
+                </header>
                 <div class="cronica">{% wiki last_session.body|first_paragraph %}</div>
-                <a class="btn" style="align-self:flex-start" href="{% url 'diary' campaign.pk %}">{% translate "Leer el diario" %}</a>
+                <a class="btn" style="align-self:flex-start" href="{% url 'diary' campaign.pk %}">{% translate "Leer el diario" %} <span aria-hidden="true">→</span></a>
             </article>
             {% endif %}
 
-            {# The last message of the scenes: who wrote it (their picture and name), where, and what they said. #}
-            <article class="tarjeta inicio-escribir">
-                {% if last_post %}
-                {% with item=last_post %}
-                <div class="ultimo-mensaje {{ item.kind }}">
-                    <span class="avatar" style="background:{% if item.kind == 'narrador' %}#5B3E96{% else %}{{ item.color_key|avatar_color }}{% endif %}" aria-hidden="true">{% if item.portrait %}<img src="{{ item.portrait }}" referrerpolicy="no-referrer" style="{{ item.portrait|encuadre }}" alt="" loading="lazy">{% elif item.kind == 'narrador' %}✒{% else %}{{ item.name|initial }}{% endif %}</span>
-                    <span class="ultimo-mensaje-cuerpo">
-                        <span class="fila-s" style="justify-content:space-between;gap:4px 10px">
+            <div class="inicio-par">
+                {# The last message of the scenes: who wrote it (their picture and name), where, and what they said. #}
+                <article class="tarjeta inicio-escribir">
+                    <h2 class="rotulo">{% translate "En las escenas" %}</h2>
+                    {% if last_post %}
+                    {% with item=last_post %}
+                    <div class="ultimo-mensaje {{ item.kind }}">
+                        <span class="avatar" style="background:{% if item.kind == 'narrador' %}#5B3E96{% else %}{{ item.color_key|avatar_color }}{% endif %}" aria-hidden="true">{% if item.portrait %}<img src="{{ item.portrait }}" referrerpolicy="no-referrer" style="{{ item.portrait|encuadre }}" alt="" loading="lazy">{% elif item.kind == 'narrador' %}✒{% else %}{{ item.name|initial }}{% endif %}</span>
+                        <span class="ultimo-mensaje-cuerpo">
                             <b class="chat-nombre"{% if item.kind != 'narrador' %} style="color:{{ item.color_key|avatar_color }}"{% endif %}>{{ item.name }}</b>
                             <span class="pequeno atenuado"><span aria-hidden="true">#</span> {{ item.post.scene.title }} · <time datetime="{{ item.post.created_at|date:'c' }}">{{ item.post.created_at|date:"j M, H:i" }}</time></span>
+                            {% if item.whisper %}<span class="pastilla p-morado" style="align-self:flex-start">{{ item.whisper }}</span>{% endif %}
+                            {% if item.post.text %}<span class="texto">{% mensaje item.post.text %}</span>{% endif %}
+                            {% if item.post.roll %}<span class="tirada">{{ item.post.roll }}</span>{% endif %}
                         </span>
-                        {% if item.whisper %}<span class="pastilla p-morado" style="align-self:flex-start">{{ item.whisper }}</span>{% endif %}
-                        {% if item.post.text %}<span class="texto">{% mensaje item.post.text %}</span>{% endif %}
-                        {% if item.post.roll %}<span class="tirada">{{ item.post.roll }}</span>{% endif %}
+                    </div>
+                    {% with images=item.post.images.all %}{% if images %}
+                    <div class="chat-imagenes">{% for image in images %}<button type="button" class="chat-imagen" data-ver-imagen="{{ image.url }}" data-pie="{{ item.name }}" aria-label="{% translate 'Ver la imagen entera' %}"><img src="{{ image.url }}" referrerpolicy="no-referrer" alt="" loading="lazy" decoding="async"></button>{% endfor %}</div>
+                    {% endif %}{% endwith %}
+                    <span class="fila-s inicio-pie-tarjeta">
+                        <a class="btn{% if my_turn %} btn-principal{% endif %}" href="{% url 'diary_scene' campaign.pk item.post.scene_id %}">{% if my_turn %}{% translate "Responder" %}{% else %}{% translate "Ir a la escena" %}{% endif %}</a>
+                        {% for scene in awaiting %}<a class="pastilla p-acento" href="{% url 'diary_scene' campaign.pk scene.pk %}" title="{% translate 'Te esperan en esta escena' %}"># {{ scene.title }}</a>{% endfor %}
                     </span>
-                </div>
-                {% with images=item.post.images.all %}{% if images %}
-                <div class="chat-imagenes">{% for image in images %}<button type="button" class="chat-imagen" data-ver-imagen="{{ image.url }}" data-pie="{{ item.name }}" aria-label="{% translate 'Ver la imagen entera' %}"><img src="{{ image.url }}" referrerpolicy="no-referrer" alt="" loading="lazy" decoding="async"></button>{% endfor %}</div>
-                {% endif %}{% endwith %}
-                <span class="fila-s">
-                    <a class="btn{% if my_turn %} btn-principal{% endif %}" href="{% url 'diary_scene' campaign.pk item.post.scene_id %}">{% if my_turn %}{% translate "Responder" %}{% else %}{% translate "Ir a la escena" %}{% endif %}</a>
-                    {% for scene in awaiting %}<a class="pastilla p-acento" href="{% url 'diary_scene' campaign.pk scene.pk %}" title="{% translate 'Te esperan en esta escena' %}"># {{ scene.title }}</a>{% endfor %}
-                </span>
-                {% endwith %}
-                {% else %}
-                <p class="atenuado">{% translate "Todavía no hay mensajes en las escenas." %}</p>
-                {% endif %}
-            </article>
+                    {% endwith %}
+                    {% else %}
+                    <p class="atenuado">{% translate "Todavía no hay mensajes en las escenas." %}</p>
+                    {% endif %}
+                </article>
 
-            <article class="tarjeta inicio-sucesos">
-                <h2 class="rotulo">{% translate "Últimos sucesos" %}</h2>
-                <ul class="lista-limpia">
-                    {% for event in events %}
-                    <li class="suceso k-{{ event.kind }}"><span class="punto k-fondo" aria-hidden="true"></span>
-                        <span class="pila-s" style="gap:0"><b>{{ event.title }}</b><span class="pequeno atenuado">{{ event.get_kind_display }} · {{ event.world_day }}{% if event.session %} · {% translate "Sesión" %} {{ event.session.number }}{% endif %}</span></span></li>
-                    {% empty %}<li class="atenuado">{% translate "Todavía no hay sucesos." %}</li>{% endfor %}
-                </ul>
-                <a class="btn" style="align-self:flex-start" href="{% url 'diary_timeline' campaign.pk %}">{% translate "Ver la línea del tiempo" %}</a>
-            </article>
+                <article class="tarjeta inicio-sucesos">
+                    <h2 class="rotulo">{% translate "Últimos sucesos" %}</h2>
+                    <ol class="lista-limpia inicio-linea">
+                        {% for event in events %}
+                        <li class="suceso k-{{ event.kind }}"><span class="punto k-fondo" aria-hidden="true"></span>
+                            <span class="pila-s" style="gap:0"><b>{{ event.title }}</b><span class="pequeno atenuado">{{ event.get_kind_display }}{% if event.world_day %} · {{ event.world_day }}{% endif %}{% if event.session %} · {% translate "Sesión" %} {{ event.session.number }}{% endif %}</span></span></li>
+                        {% empty %}<li class="atenuado">{% translate "Todavía no hay sucesos." %}</li>{% endfor %}
+                    </ol>
+                    <a class="btn inicio-pie-tarjeta" style="align-self:flex-start" href="{% url 'diary_timeline' campaign.pk %}">{% translate "Ver la línea del tiempo" %}</a>
+                </article>
+            </div>
 
             {% if md %}
             <article class="tarjeta inicio-mapa">
                 <h2 class="rotulo">{% translate "El mapa" %} · {{ md.map.name }}</h2>
                 {% include "partials/map_canvas.html" with link_pins=True %}
                 <div class="fila-s" style="justify-content:space-between">
-                    <a class="btn" href="{% url 'map' campaign.pk %}">{% translate "Abrir el mapa" %}</a>
+                    <a class="btn" href="{% url 'map' campaign.pk %}">{% include "partials/icono.html" with nombre="mapa" tam=16 %} {% translate "Abrir el mapa" %}</a>
                     {% include "partials/map_places_filter.html" %}
                 </div>
             </article>
@@ -92,38 +128,34 @@
         </div>
 
         <aside class="lateral pila">
-            {% if encounter %}
-            <div class="destacado inicio-combate">
-                <span class="rotulo" style="color:var(--accent-soft-text)">{% translate "Combate en marcha" %}</span>
-                <b>{% translate "Ronda" %} {{ encounter.round }}{% if actor %} · {% translate "turno de" %} {{ actor.display_name }}{% endif %}</b>
-                <a class="btn btn-principal" href="{% url 'turns' campaign.pk %}">{% translate "Ir a los turnos" %}</a>
-            </div>
-            {% endif %}
-            {% if campaign.notice %}
-            <div class="aviso inicio-aviso"><span class="rotulo">{% translate "Aviso del máster" %}</span><span>{{ campaign.notice }}</span></div>
-            {% endif %}
             <div class="tarjeta compacta inicio-grupo">
-                <h2 class="rotulo">{% translate "El grupo" %}</h2>
-                {% for member in party %}
-                <a class="miembro" href="{% url 'sheet' campaign.pk member.pk %}">
-                    <span class="avatar" style="background:{{ member|avatar_color }}">{% if member.portrait %}<img src="{{ member.portrait }}" referrerpolicy="no-referrer" style="{{ member.portrait|encuadre }}" alt="">{% else %}{{ member.name|initial }}{% endif %}</span>
-                    <span class="miembro-datos">
-                        <span class="fila-s" style="justify-content:space-between;font-size:14px"><b>{{ member.name }}</b><span class="atenuado pequeno">{{ member.temp_hp }}/{{ member.hp }}</span></span>
-                        <span class="barra vida"><span style="width:{% pct member.temp_hp member.hp %}%"></span></span>
-                    </span>
-                </a>
-                {% empty %}<p class="atenuado">{% translate "El grupo todavía no tiene personajes." %}</p>{% endfor %}
+                <h2 class="rotulo inicio-titulo">{% translate "El grupo" %}{% if party %} <span class="inicio-cuenta">{{ party|length }}</span>{% endif %}</h2>
+                {% if party %}
+                <div class="inicio-miembros">
+                    {% for member in party %}
+                    <a class="miembro{% if member.temp_hp <= 0 %} caido{% endif %}" href="{% url 'sheet' campaign.pk member.pk %}" title="{{ member.name }}{% if member.race %} · {{ member.race }}{% endif %}{% if member.char_class %} · {{ member.char_class }}{% endif %}">
+                        <span class="avatar" style="background:{{ member|avatar_color }}">{% if member.portrait %}<img src="{{ member.portrait }}" referrerpolicy="no-referrer" style="{{ member.portrait|encuadre }}" alt="" loading="lazy">{% else %}{{ member.name|initial }}{% endif %}</span>
+                        <span class="miembro-datos">
+                            <b class="miembro-nombre">{{ member.name }}</b>
+                            <span class="barra vida" role="img" aria-label="{% translate 'Vida' %} {{ member.temp_hp }}/{{ member.hp }}"><span style="width:{% pct member.temp_hp member.hp %}%"></span></span>
+                            <span class="miembro-vida">{% if member.temp_hp <= 0 %}{% translate "Caído" %} · {% endif %}{{ member.temp_hp }}/{{ member.hp }}</span>
+                        </span>
+                    </a>
+                    {% endfor %}
+                </div>
+                {% else %}<p class="atenuado">{% translate "El grupo todavía no tiene personajes." %}</p>{% endif %}
             </div>
-            <div class="tarjeta compacta">
+            <div class="tarjeta compacta inicio-aventuras">
                 <h2 class="rotulo">{% translate "Aventuras en curso" %}</h2>
                 {% for q in quests %}
-                <div class="pila-s" style="gap:6px">
-                    <div class="fila-s" style="justify-content:space-between;font-size:14px"><b>{% if q.quest.shown_color %}<span class="punto-color" style="background:{{ q.quest.shown_color }}" aria-hidden="true"></span>{% endif %}{% if q.quest.parent %}<span class="atenuado" style="font-weight:400">{{ q.quest.parent.title }} › </span>{% endif %}{{ q.quest.title }}{% if q.quest.hidden %} <span class="pastilla p-morado" style="font-size:10px">{% translate "OCULTA" %}</span>{% endif %}</b><span class="atenuado">{{ q.done }} {% translate "de" %} {{ q.total }}</span></div>
+                {% ifchanged q.quest.parent_id %}{% if q.quest.parent %}<span class="inicio-arco">{{ q.quest.parent.title }}</span>{% endif %}{% endifchanged %}
+                <div class="aventura{% if q.quest.parent %} con-arco{% endif %}">
+                    <div class="aventura-cabeza"><b>{% if q.quest.shown_color %}<span class="punto-color" style="background:{{ q.quest.shown_color }}" aria-hidden="true"></span>{% endif %}{{ q.quest.title }}{% if q.quest.hidden %} <span class="pastilla p-morado" style="font-size:10px">{% translate "OCULTA" %}</span>{% endif %}</b><span class="atenuado pequeno">{{ q.done }}/{{ q.total }}</span></div>
                     <span class="barra"><span style="width:{% pct q.done q.total %}%"></span></span>
                 </div>
                 {% empty %}<p class="atenuado">{% translate "No hay aventuras en curso." %}</p>{% endfor %}
             </div>
-            <div class="tarjeta compacta">
+            <div class="tarjeta compacta inicio-reglas">
                 <h2 class="rotulo">{% translate "Reglamento" %}</h2>
                 {% if is_master %}
                 <form method="post" action="{% url 'campaign_ruleset' campaign.pk %}" class="pila-s">{% csrf_token %}

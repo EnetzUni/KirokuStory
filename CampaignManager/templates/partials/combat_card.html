@@ -49,16 +49,6 @@ two versions of the fight: a number that flies off the picture, a shake, a stamp
     </summary>
     <article class="carta-cuerpo" aria-labelledby="carta-nombre-{{ r.c.pk }}">
         <div class="carta-titulo">
-            {% if is_master %}
-            <form method="post" action="{{ act }}" data-ajax data-auto data-target="#turnos" class="carta-iniciativa">{% csrf_token %}
-                <input type="hidden" name="accion" value="iniciativa"><input type="hidden" name="combatiente" value="{{ r.c.pk }}">
-                <label class="sr-only" for="ini-{{ r.c.pk }}">{% blocktranslate with name=r.name %}Iniciativa de {{ name }}{% endblocktranslate %}</label>
-                <input id="ini-{{ r.c.pk }}" class="iniciativa" type="number" name="valor" value="{{ r.c.initiative|default_if_none:'' }}" inputmode="numeric" placeholder="ini" title="{% translate 'Iniciativa' %}{% if r.hint is not None %} · {% translate 'Modificador de Destreza' %} {{ r.hint|signed }}{% endif %}">
-                <button class="btn btn-pequeno sin-js">{% translate "Guardar" %}</button>
-            </form>
-            {% else %}
-            <span class="iniciativa" title="{% translate 'Iniciativa' %}">{{ r.c.initiative|default_if_none:"–" }}</span>
-            {% endif %}
             <span class="carta-titulo-texto">
                 <h3 id="carta-nombre-{{ r.c.pk }}" class="carta-nombre">{% if r.sheet %}<a href="{% url 'sheet' campaign.pk r.c.character_id %}">{{ r.name }}</a>{% else %}{{ r.name }}{% endif %}</h3>
                 <span class="carta-pastillas"><span class="pastilla{% if r.pc %} p-verde{% elif r.kind == 'Enemigo' %} p-coral{% endif %}">{% translate r.kind %}</span>{% if r.hidden and is_master %}<span class="pastilla p-morado" title="{% translate 'Los jugadores ven su silueta y «???»' %}">{% translate "Oculto" %}</span><a class="pastilla p-morado enlace-silueta" href="{% url 'character_silhouette' campaign.pk r.c.character_id %}?next={% url 'turns' campaign.pk %}" title="{% translate 'Trazar a mano su silueta, si la automática no acierta' %}"><span aria-hidden="true">✎</span> {% translate "Silueta" %}</a>{% endif %}{% if is_master and r.knowledge == "desconocido" %}<span class="pastilla" title="{% translate 'Los jugadores saben cómo es, pero no sus armas ni sus habilidades' %}">{% translate "Desconocido" %}</span>{% endif %}{% if r.instance and is_master %}<span class="pastilla" title="{% translate 'Uno de un PNJ genérico: vive solo en este combate, con su vida, su AP y sus estados; su ficha no cambia' %}">{% translate "Solo en este combate" %}</span>{% endif %}{% if r.partner %}<span class="pastilla p-pareja" title="{% translate 'Un solo turno: actúan a la vez, como si fueran uno' %}">{% blocktranslate with name=r.partner %}A la vez con {{ name }}{% endblocktranslate %}</span>{% endif %}</span>

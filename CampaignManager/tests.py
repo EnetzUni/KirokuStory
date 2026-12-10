@@ -2249,6 +2249,22 @@ class RumourTests(DemoData):
     def rumour(self, text):
         return Rumour.objects.get(campaign=self.corona, text__startswith=text)
 
+    def test_a_compact_list_to_search_and_filter(self):
+        import re
+        page = self.player().get(self.url("rumours")).content.decode()
+        self.assertIn('data-filtrar="#rumores"', page)
+        self.assertNotIn("data-rumores-verdad", page)  # which ones to see by their truth: only the master
+        self.assertFalse(re.search(r'data-verdad="[a-z]', page))  # nor the truth of each one
+        self.client.force_login(self.carlos)
+        page = self.client.get(self.url("rumours")).content.decode()
+        self.assertIn("data-rumores-verdad", page)
+        self.assertIn('data-verdad="medias"', page)
+        self.assertIn('data-estado="oculto"', page)
+        # Without JavaScript the search reloads with ?q=: by its words, without accents or capitals.
+        page = self.client.get(self.url("rumours") + "?q=MORWEN").content.decode()
+        self.assertIn("Lady Morwen paga", page)
+        self.assertNotIn("otra mitad de la corona", page)
+
     def test_players_see_the_published_ones_without_their_truth(self):
         page = self.player().get(self.url("rumours")).content.decode()
         self.assertIn("Dicen que Lady Morwen paga en oro antiguo", page)
@@ -2833,7 +2849,7 @@ class BattleTableTests(DemoData):
         self.assertIn('<summary class="carta-retrato', card)
         self.assertIn(f'<span class="carta-ficha-nombre">{self.orc.display_name}</span>', card)
         self.assertLess(card.index("</summary>"), card.index('value="dano"'))  # the actions, inside the card
-        self.assertIn('data-tamano-cartas hidden', page)  # shown by mesa.js
+        self.assertIn('data-tamano-cartas>', page)  # hidden without JS by the CSS, not by `hidden`: a refresh must not move the page
         for n in ("auto", "2", "3", "4", "5", "6"):
             self.assertIn(f'data-columnas="{n}"', page)
         self.assertRegex(page, r'data-recursos="/static/css/mesa\.css\?v=\d+ /static/js/mesa\.js\?v=\d+ '
@@ -3494,8 +3510,101 @@ class SilhouetteTests(DemoData):
         kaida.save()
         self.assertTrue(silueta.silhouette_of(kaida).endswith("#encuadre=40,10,1.2"))
 
+    def test_the_master_traces_it_by_hand_when_the_automatic_one_misses(self):
+        import base64
+        import io
+        from almacen.models import Objeto
+        from almacen.servicios import id_de_url
+        from PIL import Image, ImageDraw
+        from . import silueta
+        kaida = Character.objects.get(name="Kaida")
+        kaida.portrait = self.portrait() + "#encuadre=50,20,1"
+        kaida.save()
+        self.client.post(self.url("character_settings", kaida.pk), {"oculto": ["0", "1"]}, **AJAX)
+        editor = self.url("character_silhouette", kaida.pk)
+        figure = self.url("character_silhouette_figure", kaida.pk)
+        page = self.client.get(editor).content.decode()
+        self.assertIn("data-silueta", page)
+        self.assertIn(figure, page)
+        self.assertEqual(self.client.get(figure)["X-Figura"], "automatica")
+        # A figure where the automatic one is not: a box at the top left, white on black.
+        mask = Image.new("RGB", (300, 400), "black")
+        ImageDraw.Draw(mask).rectangle((20, 20, 100, 150), fill="white")
+        buffer = io.BytesIO()
+        mask.save(buffer, "PNG")
+        data = "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode()
+        back = self.url("turns")
+        response = self.client.post(editor, {"figura": data, "next": back})
+        self.assertRedirects(response, back, fetch_redirect_response=False)
+        kaida.refresh_from_db()
+        self.assertTrue(kaida.silhouette_source.startswith(silueta.TRACED))
+        self.assertTrue(silueta.is_traced(kaida))
+        self.assertTrue(kaida.silhouette.endswith("#encuadre=50,20,1"))
+        picture = Image.open(Objeto.objects.get(pk=id_de_url(kaida.silhouette)).ruta_absoluta)
+        self.assertEqual(picture.mode, "RGBA")
+        self.assertEqual(picture.getpixel((50, 60))[3], silueta.TRACED_ALPHA)  # the figure traced
+        self.assertEqual(picture.getpixel((150, 300))[3], 255)                 # not the automatic one
+        self.assertLess(picture.convert("L").getpixel((50, 60)), 30)
+        # The editor starts again from the one traced; the automatic one, if asked.
+        response = self.client.get(figure)
+        self.assertEqual(response["X-Figura"], "mano")
+        traced = Image.open(io.BytesIO(response.content)).convert("L")
+        self.assertEqual(traced.getpixel((50, 60)), 255)
+        self.assertEqual(traced.getpixel((150, 300)), 0)
+        self.assertEqual(self.client.get(figure + "?automatica=1")["X-Figura"], "automatica")
+        # Framed again, it stays, with the new framing; the players see it.
+        kaida.portrait = kaida.portrait.replace("#encuadre=50,20,1", "#encuadre=40,10,1.2")
+        kaida.save()
+        traced_url = kaida.silhouette.split("#")[0]
+        self.assertEqual(silueta.silhouette_of(kaida), traced_url + "#encuadre=40,10,1.2")
+        self.assertIn(traced_url, self.player().get(self.url("turns"), **AJAX).json()["html"])
+        # Not for the players: neither the editor nor the figure (its picture is the portrait).
+        self.assertEqual(self.client.get(editor).status_code, 403)
+        self.assertEqual(self.client.get(figure).status_code, 403)
+        self.assertEqual(self.client.post(editor, {"figura": data}).status_code, 403)
+        # Back to the automatic one.
+        self.client.force_login(self.carlos)
+        self.client.post(editor, {"accion": "automatica"})
+        kaida.refresh_from_db()
+        self.assertFalse(silueta.is_traced(kaida))
+        self.assertEqual(kaida.silhouette_source, kaida.portrait)
+        self.assertNotEqual(kaida.silhouette.split("#")[0], traced_url)
+        # Something that is not a figure: said, and nothing changes.
+        response = self.client.post(editor, {"figura": "data:image/png;base64,no-es-esto", "next": back}, follow=True)
+        self.assertContains(response, "No se pudo guardar la silueta")
+        kaida.refresh_from_db()
+        self.assertFalse(silueta.is_traced(kaida))
+
+    def test_a_new_picture_forgets_the_one_traced(self):
+        from . import silueta
+        kaida = Character.objects.get(name="Kaida")
+        kaida.portrait = self.portrait()
+        kaida.save()
+        self.client.post(self.url("character_settings", kaida.pk), {"oculto": ["0", "1"]}, **AJAX)
+        kaida.refresh_from_db()
+        silueta.trace(kaida, silueta.figure_png(kaida)[0])
+        kaida.refresh_from_db()
+        self.assertTrue(silueta.is_traced(kaida))
+        kaida.portrait = self.portrait()  # another picture
+        kaida.save()
+        self.assertTrue(silueta.silhouette_of(kaida))
+        kaida.refresh_from_db()
+        self.assertFalse(silueta.is_traced(kaida))
+        self.assertEqual(kaida.silhouette_source, kaida.portrait)
+
+    def test_the_link_to_trace_it_is_on_hidden_ones_for_the_master(self):
+        kaida = Character.objects.get(name="Kaida")
+        kaida.portrait = self.portrait()
+        kaida.save()
+        self.client.post(self.url("character_settings", kaida.pk), {"oculto": ["0", "1"]}, **AJAX)
+        editor = self.url("character_silhouette", kaida.pk)
+        self.assertIn(editor, self.client.get(self.url("characters")).content.decode())
+        self.assertIn(editor, self.client.get(self.url("turns"), **AJAX).json()["html"])
+        self.assertNotIn(editor, self.player().get(self.url("turns"), **AJAX).json()["html"])
+
 
 class PicturesRoutesWorldAndScenesTests(DemoData):
+
     """A character's subtitle and gallery (several portraits, each with its framing, and pictures of its story); an
     invisible stretch of the route; the places of the world menu by countries; writing in a scene as any of one's
     characters (a master, as anyone), Discord-like."""

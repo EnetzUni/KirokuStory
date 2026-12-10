@@ -136,8 +136,12 @@
 
   // Panels (<details>) that were open stay open when their part is replaced, and the boxes that scroll (.caja-scroll
   // with an id: the sheet's inventory, spells…) stay as far down as they were. A box out of the page does not scroll,
-  // so the call returns what puts them back: call it once the new part is in.
+  // so the call returns what puts them back: call it once the new part is in. The page itself never moves either: a
+  // press on a card, or a refresh, leaves the screen where it was (also after the next frames, when the cards are
+  // packed again).
   function keepOpen($old, $new) {
+    var pageX = window.scrollX, pageY = window.scrollY;
+    var pageBack = function () { if (window.scrollX !== pageX || window.scrollY !== pageY) { window.scrollTo(pageX, pageY); } };
     $old.find("details[open][id]").each(function () { $new.find("#" + this.id).prop("open", true); });
     // What was typed in a box that must outlive the refresh (the search of «Añadir combatientes»).
     $old.find("input[data-conservar][id]").each(function () {
@@ -154,6 +158,8 @@
         if (box) { box.scrollTop = s[1]; box.scrollLeft = s[2]; }
       });
       markOverflow(document);
+      pageBack();
+      window.requestAnimationFrame(function () { pageBack(); window.requestAnimationFrame(pageBack); });
     };
   }
 
@@ -1086,6 +1092,7 @@
         putBack();
         highlightChanges($new, before);
         $new.trigger("mesa:actualizado");
+        putBack();
         $sheetFrame.attr("data-version", data.version);
       });
     }, 6000);
@@ -1841,6 +1848,72 @@
   });
   $(document).on("mesa:actualizado", function (event) { foroStart(event.target); });
   foroStart(document);
+
+  // ---- Rumores: which ones the master sees, how many are left, and ↑ ↓ along the list ----
+  // The master's choice (published or not, how true) goes on .rumores-vista, outside the part AJAX replaces, and the CSS
+  // hides the rest; the tab keeps it while open. Only where the choices are there: a player (or the master's player view)
+  // never filters by a truth the page does not carry. The count says how many are shown, the search included.
+  var RUMOURS_KEY = "rumores:vista";
+  function rumoursSaved() {
+    var saved = {};
+    try { saved = JSON.parse(window.sessionStorage.getItem(RUMOURS_KEY) || "{}") || {}; } catch (e) { /* not kept */ }
+    return saved;
+  }
+  function rumoursCount() {
+    var view = document.querySelector(".rumores-vista");
+    if (!view) { return; }
+    var all = view.querySelectorAll(".foro-entrada"), shown = 0;
+    all.forEach(function (entry) { if (!entry.hidden && window.getComputedStyle(entry).display !== "none") { shown++; } });
+    var counter = document.querySelector("[data-rumores-cuenta]");
+    if (counter) {
+      counter.textContent = !all.length ? "" : shown === all.length ? all.length + (all.length === 1 ? " rumor" : " rumores")
+        : shown + " de " + all.length;
+    }
+    var empty = view.querySelector("[data-rumores-vacio]");
+    if (empty) { empty.hidden = shown > 0 || !all.length; }
+    // A block (published, unpublished) left with nothing by the search or the truth goes, heading and all.
+    view.querySelectorAll(".rumores-grupo").forEach(function (group) {
+      var entries = group.querySelectorAll(".foro-entrada"), left = 0;
+      entries.forEach(function (entry) { if (!entry.hidden && window.getComputedStyle(entry).display !== "none") { left++; } });
+      group.hidden = entries.length > 0 && left === 0;
+    });
+  }
+  function applyRumoursView() {
+    var view = document.querySelector(".rumores-vista");
+    if (!view) { return; }
+    var choosing = document.querySelector("[data-rumores-ver]") !== null;
+    var saved = choosing ? rumoursSaved() : {};
+    view.setAttribute("data-ver", saved.ver || "");
+    view.setAttribute("data-verdad", saved.verdad || "");
+    $("[data-rumores-ver]").each(function () { this.setAttribute("aria-pressed", String(this.getAttribute("data-rumores-ver") === (saved.ver || ""))); });
+    $("[data-rumores-verdad]").each(function () { this.setAttribute("aria-pressed", String(this.getAttribute("data-rumores-verdad") === (saved.verdad || ""))); });
+    rumoursCount();
+  }
+  $(document).on("click", "[data-rumores-ver], [data-rumores-verdad]", function () {
+    var saved = rumoursSaved();
+    if (this.hasAttribute("data-rumores-ver")) { saved.ver = this.getAttribute("data-rumores-ver"); }
+    else { saved.verdad = this.getAttribute("data-rumores-verdad"); }
+    try { window.sessionStorage.setItem(RUMOURS_KEY, JSON.stringify(saved)); } catch (e) { /* only now */ }
+    applyRumoursView();
+  });
+  $(document).on("input", ".rumores-buscar input[type=search]", rumoursCount);
+  $(document).on("mesa:actualizado", applyRumoursView);
+  applyRumoursView();
+  // ↑ and ↓ on a rumour open the one above or below that is shown; the list scrolls inside itself to keep it in view.
+  $(document).on("keydown", ".foro-compacta .foro-item", function (event) {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") { return; }
+    var list = $(this).closest(".foro-lista")[0];
+    var items = $(list).find(".foro-item").filter(function () {
+      var entry = $(this).closest(".foro-entrada")[0];
+      return !entry.hidden && window.getComputedStyle(entry).display !== "none";
+    }).get();
+    var next = items[items.indexOf(this) + (event.key === "ArrowDown" ? 1 : -1)];
+    if (!next) { return; }
+    event.preventDefault();
+    next.focus({ preventScroll: true });
+    next.scrollIntoView({ block: "nearest" }); // the list first; the page only if the list itself is not all in view
+    next.click();
+  });
 
   // ---- Turnos: the cards are tiles that unfold (<details>) ----
   // The order strip leads to a fighter's card: it unfolds it. On arriving, the card whose turn it is starts unfolded

@@ -11,6 +11,33 @@
         {% if is_master %}<a class="btn btn-principal" href="{% url 'rumours_new' campaign.pk %}{% if current_category and current_category != 'sin' %}?cat={{ current_category }}{% endif %}">+ {% translate "Nuevo rumor" %}</a>{% endif %}
     </div>
     <p id="mensaje-ajax" class="mensaje flotante" role="status" hidden></p>
+    {% comment %}A search and, for the master, which ones to see: published or not, and how true. Outside the part that
+    AJAX replaces, so what is typed and chosen stays after publishing one (mesa.js, «Rumores»). Without JavaScript the
+    search reloads the page with ?q=.{% endcomment %}
+    <div class="rumores-barra">
+        <form method="get" role="search" class="rumores-buscar" data-filtrar="#rumores">
+            <label class="sr-only" for="buscar-rumores">{% translate "Buscar rumores" %}</label>
+            <input id="buscar-rumores" class="entrada" type="search" name="q" value="{{ q }}" autocomplete="off"
+                   placeholder="{% translate 'Buscar: lo que dice, quién, dónde…' %}">
+        </form>
+        {% if is_master %}
+        <span class="chips-unidos" role="group" aria-label="{% translate 'Ver según si los jugadores los ven' %}">
+            <button type="button" class="chip" data-rumores-ver="" aria-pressed="true">{% translate "Todos" %}</button>
+            <button type="button" class="chip" data-rumores-ver="publicados" aria-pressed="false">{% translate "Publicados" %}</button>
+            <button type="button" class="chip" data-rumores-ver="ocultos" aria-pressed="false">{% translate "Sin publicar" %}</button>
+        </span>
+        <span class="chips-unidos" role="group" aria-label="{% translate 'Ver según su verdad (solo lo ves tú)' %}">
+            <button type="button" class="chip" data-rumores-verdad="" aria-pressed="true">{% translate "Cualquier verdad" %}</button>
+            <button type="button" class="chip" data-rumores-verdad="verdad" aria-pressed="false"><i class="punto-verdad p-verde" aria-hidden="true"></i>{% translate "Verdad" %}</button>
+            <button type="button" class="chip" data-rumores-verdad="medias" aria-pressed="false"><i class="punto-verdad p-ambar" aria-hidden="true"></i>{% translate "A medias" %}</button>
+            <button type="button" class="chip" data-rumores-verdad="mentira" aria-pressed="false"><i class="punto-verdad p-coral" aria-hidden="true"></i>{% translate "Mentira" %}</button>
+            <button type="button" class="chip" data-rumores-verdad="sin_decidir" aria-pressed="false"><i class="punto-verdad" aria-hidden="true"></i>{% translate "Sin decidir" %}</button>
+        </span>
+        {% endif %}
+        <span class="pequeno atenuado rumores-cuenta" data-rumores-cuenta aria-live="polite"></span>
+    </div>
+    <div class="rumores-vista" data-ver="" data-verdad="">
     {% include "partials/rumours_section.html" %}
+    </div>
 </section>
 {% endblock %}

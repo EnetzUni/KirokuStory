@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load i18n mesa %}
+{% load i18n mesa almacen %}
 {% block title %}{% blocktranslate with name=character.name %}Silueta de {{ name }}{% endblocktranslate %} · {{ block.super }}{% endblock %}
 {% block content %}
 {% comment %}The master traces by hand the figure of a hidden character's silhouette (silueta.py, views_characters.

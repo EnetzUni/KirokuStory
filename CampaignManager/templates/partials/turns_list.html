@@ -118,8 +118,10 @@
     {% endif %}
 
     {% if rows %}
-    {# How many cards a row each side shows: «Auto» fits them to the width. Each device remembers its own choice (mesa.js). #}
-    <div class="tamano-cartas" data-tamano-cartas hidden>
+    {# How many cards a row each side shows: «Auto» fits them to the width. Each device remembers its own choice (mesa.js).
+       Without JS it does nothing, so it is not there (html:not(.js), mesa.css); not `hidden`, which every refresh brought
+       back and mesa.js took away, moving the page. #}
+    <div class="tamano-cartas" data-tamano-cartas>
         <span class="pequeno atenuado" id="columnas-cartas">{% translate "Columnas por bando" %}</span>
         <span class="chips-unidos" role="group" aria-labelledby="columnas-cartas">
             <button type="button" class="chip" data-columnas="auto" aria-pressed="true">{% translate "Auto" %}</button>
