@@ -74,6 +74,19 @@
                         <button type="submit" name="accion" value="quitar" class="btn" style="color:var(--danger-text)">{% translate "Quitar de la pizarra" %}</button></form>
                     {% endif %}
                 </div>
+                {% if detail.can_edit and detail.linked %}
+                <div class="pila-s" style="border-top:1px solid var(--line);padding-top:8px;gap:6px">
+                    <span class="etiqueta">{% translate "Hilos rojos" %}</span>
+                    <ul class="lista-limpia fila-s" style="gap:6px">
+                        {% for l in detail.linked %}
+                        <li><form method="post" action="{% url 'diary_card_action' campaign.pk detail.card.pk %}" data-ajax data-target="#pizarra" class="chip" style="gap:6px;padding-right:4px">{% csrf_token %}
+                            <input type="hidden" name="accion" value="desunir"><input type="hidden" name="otra" value="{{ l.card.pk }}">
+                            {% if l.locked %}{% translate "Nota clasificada" %}{% else %}{{ l.card.title }}{% endif %}
+                            <button type="submit" class="btn btn-pequeno btn-texto" title="{% translate 'Quitar este hilo' %}" style="min-height:28px;color:var(--danger-text)"><span aria-hidden="true">✕</span><span class="sr-only">{% translate "Quitar este hilo" %}</span></button></form></li>
+                        {% endfor %}
+                    </ul>
+                </div>
+                {% endif %}
                 {% if detail.can_edit and detail.card.is_person %}
                 <div class="pila-s" style="border-top:1px solid var(--line);padding-top:8px;gap:8px">
                     <form method="post" action="{% url 'diary_card_action' campaign.pk detail.card.pk %}" data-ajax data-target="#pizarra" class="en-linea">{% csrf_token %}

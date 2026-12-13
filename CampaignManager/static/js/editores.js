@@ -230,6 +230,14 @@
       hitDie = parseInt($label.data("dado"), 10) || 0;
       if (!npcHp) { heroVida(); }
     });
+    // A subclass, and the names written for «Otra…» while they are typed.
+    $creator.on("change", "input[name=subclass]", function () {
+      heroSet("subclase", this.value ? " (" + $(this).closest("label").find("strong").first().text() + ")" : "");
+    });
+    $creator.on("input", "input[name=race_name]", function () { heroSet("raza", $.trim(this.value) || "Otra raza"); });
+    $creator.on("input", "input[name=subrace_name]", function () { heroSet("linaje", " (" + ($.trim(this.value) || "Otro linaje") + ")"); });
+    $creator.on("input", "input[name=class_name]", function () { heroSet("clase", $.trim(this.value) || "Otra clase"); });
+    $creator.on("input", "input[name=subclass_name]", function () { heroSet("subclase", " (" + ($.trim(this.value) || "Otra subclase") + ")"); });
     $creator.on("input", "input[name=name]", function () {
       var name = $.trim(this.value);
       heroSet("nombre", name || $hero.find("[data-vivo='nombre']").data("vacio"));

@@ -142,6 +142,18 @@ class SessionUpdateView(MasterRequiredMixin, SessionFormMixin, DiaryMixin, Updat
     pass
 
 
+@require_POST
+@campaign_member
+def session_delete(request, campaign, pk):
+    """The session goes; what happened in it stays, without a session: its events, the party's moves, its rumours and
+    the adventures that start or end in it."""
+    master_only(request)
+    session = get_object_or_404(Session, pk=pk, campaign=campaign)
+    number = session.number
+    session.delete()
+    return respond(request, redirect_to=reverse("diary", args=[campaign.pk]), msg=f"Sesión {number} borrada.")
+
+
 # ---------------------------------------------------------------------------
 # Línea del tiempo
 # ---------------------------------------------------------------------------
@@ -512,8 +524,12 @@ def board_context(request, campaign, is_master, selected=None, mode=None):
     detail = None
     if chosen is not None:
         locked = chosen.locked_for(is_master)
-        n_links = sum(1 for l in links if chosen.pk in (l.card_a_id, l.card_b_id))
-        detail = {"card": chosen, "locked": locked, "n_links": n_links,
+        # The notes its red threads go to (a classified one, without its title), each to be untied.
+        linked = [by_id[l.card_b_id if l.card_a_id == chosen.pk else l.card_a_id]
+                  for l in links if chosen.pk in (l.card_a_id, l.card_b_id)]
+        linked = [{"card": c, "locked": c.locked_for(is_master)} for c in linked]
+        n_links = len(linked)
+        detail = {"card": chosen, "locked": locked, "n_links": n_links, "linked": linked,
                   "page": chosen.page if (not locked and chosen.page_id in visible_page_ids) else None,
                   "can_edit": not locked, "can_delete": is_master or chosen.author_id == user.pk,
                   "targets": [c for c in cards if c.pk != chosen.pk]}
@@ -623,6 +639,13 @@ def card_action(request, campaign, pk):
         a, b = sorted([card.pk, other.pk])
         _, created = BoardLink.objects.get_or_create(card_a_id=a, card_b_id=b)
         return _board_response(request, campaign, "Hilo rojo añadido." if created else "Esas notas ya estaban unidas.", selected=other.pk)
+    if action == "desunir":
+        if locked:
+            raise PermissionDenied
+        other = get_object_or_404(BoardCard, pk=request.POST.get("otra"), campaign=campaign)
+        a, b = sorted([card.pk, other.pk])
+        BoardLink.objects.filter(card_a_id=a, card_b_id=b).delete()
+        return _board_response(request, campaign, "Hilo rojo quitado.", selected=card.pk)
     if action == "pagina":
         if locked:
             raise PermissionDenied
@@ -810,6 +833,46 @@ class SceneCreateView(MasterRequiredMixin, DiaryMixin, CreateView):
         return reverse("diary_scene", args=[self.campaign.pk, self.object.pk])
 
 
+class SceneUpdateView(MasterRequiredMixin, DiaryMixin, UpdateView):
+    """Its title, place and who takes part. Its messages are not touched here."""
+    model = Scene
+    form_class = SceneForm
+    template_name = "diary_scene_form.html"
+    tab = "diary_scenes"
+
+    def get_queryset(self):
+        return Scene.objects.filter(campaign=self.campaign)
+
+    def get_form_kwargs(self):
+        return {**super().get_form_kwargs(), "campaign": self.campaign}
+
+    def get_success_url(self):
+        return reverse("diary_scene", args=[self.campaign.pk, self.object.pk])
+
+
+@require_POST
+@campaign_member
+def scene_delete(request, campaign, pk):
+    """The scene goes with all its messages and their pictures (the image store frees them: almacen/signals.py).
+    If it was closed, its event stays in the timeline: that is deleted there."""
+    master_only(request)
+    scene = get_object_or_404(Scene, pk=pk, campaign=campaign)
+    title = scene.title
+    scene.delete()
+    return respond(request, redirect_to=reverse("diary_scenes", args=[campaign.pk]), msg=f"Escena «{title}» borrada.")
+
+
+@require_POST
+@campaign_member
+def post_delete(request, campaign, pk):
+    """One message of a scene, with its pictures: the master's, whoever wrote it."""
+    master_only(request)
+    post = get_object_or_404(Post, pk=pk, scene__campaign=campaign)
+    scene = post.scene
+    post.delete()
+    return _scene_response(request, campaign, scene, "Mensaje borrado.")
+
+
 def _scene_response(request, campaign, scene, msg="", error=False):
     context = {"campaign": campaign, "is_master": request.is_master,
                "wiki": WikiResolver(campaign, request.user, request.is_master),
@@ -949,6 +1012,17 @@ class QuestCreateView(MasterRequiredMixin, QuestFormMixin, DiaryMixin, CreateVie
 
 class QuestUpdateView(MasterRequiredMixin, QuestFormMixin, DiaryMixin, UpdateView):
     pass
+
+
+@require_POST
+@campaign_member
+def quest_delete(request, campaign, pk):
+    """The adventure (or mission) goes with its objectives; the missions inside an adventure stay, as adventures."""
+    master_only(request)
+    quest = get_object_or_404(Quest, pk=pk, campaign=campaign)
+    title = quest.title
+    quest.delete()
+    return respond(request, redirect_to=reverse("diary", args=[campaign.pk]), msg=f"«{title}» borrada.")
 
 
 @require_POST

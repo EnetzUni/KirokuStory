@@ -14,12 +14,12 @@ table (the weather, its reminder, weight and hunger, a day passing) and the way 
             <div class="mesa-efectos">
                 <ul>{% for effect in nav_strip.weather.effects %}<li>{% translate effect %}</li>{% endfor %}</ul>
                 <p class="ayuda">{% translate "Lo que el SRD dice de este clima; «(sugerencia)» es nuestro: el máster decide." %}</p>
-                {% if nav_strip.weather.draw %}<p class="ayuda">{% translate "Si tu sistema pide reducir el movimiento, el clima sale quieto: pulsa «Clima en movimiento» para verlo (se recuerda en este navegador)." %}</p>{% endif %}
+                {% if nav_strip.weather.draw %}<p class="ayuda">{% translate "Si tu sistema pide reducir el movimiento, el clima sale quieto: pulsa «Clima en movimiento» para verlo. Se guarda en tu configuración." %}</p>{% endif %}
             </div>
         </details>
         {% if nav_strip.weather.draw %}
         {# Moving weather follows the system's «reduce motion» until the reader chooses here, for this browser (mesa.js). #}
-        <button type="button" class="mesa-mover" data-clima-movimiento aria-pressed="true" title="{% translate 'Lluvia, nieve, escarcha… en movimiento o quietas (en este navegador)' %}"><span class="mesa-mover-icono" aria-hidden="true"></span>{% translate "Clima en movimiento" %}</button>
+        <button type="button" class="mesa-mover" data-clima-movimiento data-ajustes="{% url 'settings_quick' %}" aria-pressed="true" title="{% translate 'Lluvia, nieve, escarcha… en movimiento o quietas (se guarda en tu configuración)' %}"><span class="mesa-mover-icono" aria-hidden="true"></span>{% translate "Clima en movimiento" %}</button>
         {% endif %}
         {% endif %}
         {% if nav_strip.shared %}

@@ -1,0 +1,2 @@
+{% load mesa almacen %}{% comment %}A user's round avatar: their profile photo, framed as they chose (almacen/encuadre.py), or the initial of
+their name on their colour. `u`: the user; `clase`: grande, pequeno…{% endcomment %}<span class="avatar{% if clase %} {{ clase }}{% endif %}" style="background:{{ u|avatar_color }}" aria-hidden="true">{% if u.avatar %}<img src="{{ u.avatar }}" alt="" loading="lazy" style="{{ u.avatar|encuadre }}">{% else %}{{ u.display_name|initial }}{% endif %}</span>

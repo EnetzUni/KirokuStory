@@ -12,7 +12,7 @@
         </div>
     </div>
 
-    <form method="post" class="pila" novalidate>{% csrf_token %}
+    <form id="subir-nivel" method="post" class="pila" novalidate>{% csrf_token %}
         <input type="hidden" name="nivel" value="{{ plan.level }}">
         {% if form.non_field_errors %}<div class="aviso" role="alert">{{ form.non_field_errors }}</div>{% endif %}
 
@@ -63,7 +63,7 @@
         </div>
 
         {# ---- Subclase ---- #}
-        {% if subclasses %}
+        {% if plan.subclass_level %}
         <div class="tarjeta compacta">
             <fieldset class="pila-s" style="border:0;padding:0;margin:0">
                 <legend class="rotulo" style="padding:0">{% translate "Subclase" %}</legend>
@@ -71,12 +71,20 @@
                 {{ form.subclass.errors }}
                 <div class="rejilla-s" style="grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr))">
                     {% for s in subclasses %}
-                    <label class="eleccion"><input type="radio" name="subclass" value="{{ s.subclass.pk }}"{% if s.checked or subclasses|length == 1 %} checked{% endif %}>
+                    <label class="eleccion"><input type="radio" name="subclass" value="{{ s.subclass.pk }}"{% if s.checked or subclasses|length == 1 and not subclass_other %} checked{% endif %}>
                         <strong>{{ s.subclass.name }}</strong>
                         {% if s.subclass.description %}<span class="pequeno atenuado">{{ s.subclass.description|plain|truncatechars:180 }}</span>{% endif %}
                         {% if s.features %}<span class="pequeno">{% translate "Rasgos hasta este nivel" %}: {% for a in s.features %}{{ a.name }}{% if not forloop.last %} · {% endif %}{% endfor %}</span>{% endif %}
                     </label>
                     {% endfor %}
+                    {# «Otra subclase»: one not in the list, written by hand (its name can wait for the master). #}
+                    <label class="eleccion eleccion-otra"><input type="radio" name="subclass" value="{{ other }}"{% if subclass_other %} checked{% endif %}>
+                        <strong>{% translate "Otra subclase" %}</strong>
+                        <span class="pequeno atenuado">{% if is_master %}{% translate "Una que no está en la lista: escribe su nombre." %}{% else %}{% translate "Una que no está en la lista: escribe su nombre si lo tienes; el máster le pondrá sus rasgos." %}{% endif %}</span>
+                    </label>
+                </div>
+                <div class="otra-campos" data-otra-de="subclass"{% if subclass_other or form.subclass_name.errors %} data-abierta{% endif %}>
+                    <div style="max-width:420px">{% include "partials/field.html" with field=form.subclass_name %}</div>
                 </div>
             </fieldset>
         </div>

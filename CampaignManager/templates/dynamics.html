@@ -6,7 +6,7 @@
     <div class="cabeza-seccion">
         <h1 id="h-dinamicas"><span aria-hidden="true">✦</span> {% translate "Habilidades únicas" %}</h1>
         <span class="fila-s">
-            <a class="btn" href="{% url 'gimmick_bank' campaign.pk %}"><span aria-hidden="true">🎲</span> {% translate "Banco de gimmicks" %}</a>
+            {% if is_master %}<a class="btn" href="{% url 'gimmick_bank' campaign.pk %}"><span aria-hidden="true">🎲</span> {% translate "Banco de gimmicks" %}</a>{% endif %}
             <a class="btn" href="{% url 'characters' campaign.pk %}">← {% translate "Personajes" %}</a>
         </span>
     </div>

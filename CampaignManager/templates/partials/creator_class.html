@@ -1,0 +1,78 @@
+{% load i18n mesa %}{% comment %}
+The class as cards with «Otra clase», and the subclasses of the one chosen with «Todavía no» and «Otra subclase»: the
+creator's second step, and the page where a player corrects what the master rejected (character_answers.html). Needs
+`form` (a ClassStepForm), `class_groups`, `classes`, `chosen_class`, `chosen_subclass`, `subclass_level`, `other`, `npc`.
+{% endcomment %}
+{{ form.char_class.errors }}
+{% for title, group in class_groups %}
+<fieldset class="grupo-elecciones campo">
+    <legend class="sr-only">{% if title %}{% translate title %}{% else %}{% translate "Clase" %}{% endif %}</legend>
+    {% if title %}<h3 aria-hidden="true">{% translate title %} <span class="pastilla">{{ group|length }}</span></h3>{% endif %}
+    <div class="rejilla-elecciones{% if npc %} anchas{% endif %}">
+        {% for c in group %}
+        <label class="eleccion" data-dado="{{ c.die|default:'' }}"><input type="radio" name="char_class" value="{{ c.c.pk }}"{% if c.checked %} checked{% endif %}>
+            <span class="eleccion-cabeza"><span class="eleccion-icono" style="background:{{ c.c|avatar_color }}" aria-hidden="true">{{ c.c.name|initial }}</span>
+                <span class="pila-s" style="gap:0"><strong>{{ c.c.name }}{% if c.c.aegis_only %} <span class="pastilla p-teal">Aegis</span>{% endif %}</strong>
+                    {% if c.tier %}<span class="pequeno atenuado">{% blocktranslate count n=c.tier.n %}{{ n }} PNJ de la campaña{% plural %}{{ n }} PNJ de la campaña{% endblocktranslate %}</span>
+                    {% else %}<span class="pequeno atenuado">{% if c.c.primary_ability %}{{ c.c.primary_ability }}{% endif %}{% if c.die %} · d{{ c.die }}{% endif %}{% if c.c.magic == "combate" %} · {% translate "magia de combate" %}{% endif %}</span>{% endif %}</span></span>
+            {% if c.tier %}<span class="datos-rango">
+                <span>{% translate "Nivel" %} {{ c.tier.level }}</span><span>{% translate "Vida" %} {{ c.tier.hp }}</span>
+                <span>{% translate "CA" %} {{ c.tier.ac }}</span><span>AP {{ c.tier.ap }}</span></span>{% endif %}
+            {% if c.c.magic == "combate" and not c.tier %}<span class="pequeno atenuado">{% translate "Añadidos en vez de conjuros." %}</span>{% endif %}
+            {% if c.gifts %}<span class="eleccion-detalle"><b>{% translate "A nivel 1" %}:</b> {{ c.gifts|join:" · " }}</span>
+            {% elif c.tier %}<span class="eleccion-detalle">{% blocktranslate with level=c.tier.typical.level hp=c.tier.typical.hp ac=c.tier.typical.ac %}El típico: nivel {{ level }}, {{ hp }} de vida y CA {{ ac }}. Lo tendrás ya puesto en «Nombre, retrato y trasfondo».{% endblocktranslate %}</span>{% endif %}
+        </label>
+        {% endfor %}
+    </div>
+</fieldset>
+{% endfor %}
+{% comment %}«Otra clase»: one not in the list (for an NPC, a new tier), with its name (it can wait) and its magic.{% endcomment %}
+<fieldset class="grupo-elecciones campo">
+    <legend class="sr-only">{% translate "Otra clase" %}</legend>
+    <div class="rejilla-elecciones{% if npc %} anchas{% endif %}">
+        <label class="eleccion eleccion-otra" data-dado=""><input type="radio" name="char_class" value="{{ other }}"{% if chosen_class == other %} checked{% endif %} data-clase>
+            <span class="eleccion-cabeza"><span class="eleccion-icono claro" aria-hidden="true">{% include "partials/icono.html" with nombre="mas" tam=20 %}</span>
+                <span class="pila-s" style="gap:0"><strong>{% if npc %}{% translate "Otra clase (un rango nuevo)" %}{% else %}{% translate "Otra clase" %}{% endif %}</strong>
+                    <span class="pequeno atenuado">{% translate "No está en la lista, o aún no lo sabes" %}</span></span></span>
+            <span class="pequeno atenuado">{% if npc %}{% translate "Su magia decide los puntos de magia por nivel. Queda guardada para tus próximos PNJ." %}{% else %}{% translate "Escribe su nombre si lo tienes; el máster le pondrá sus reglas. Puedes dejarlo para luego." %}{% endif %}</span>
+        </label>
+    </div>
+</fieldset>
+<div class="otra-campos" data-otra-de="char_class"{% if chosen_class == other or form.class_name.errors or form.class_magic.errors %} data-abierta{% endif %}>
+    <div class="fila-s" style="align-items:flex-start">
+        <div style="flex:1 1 220px">{% include "partials/field.html" with field=form.class_name %}</div>
+        <div style="flex:0 1 220px">{% include "partials/field.html" with field=form.class_magic %}</div>
+    </div>
+</div>
+{% comment %}The subclass, if it is wanted already: those of the class chosen (mesa.js shows only them), «Todavía no»
+(it is chosen on reaching level 3) or «Otra subclase», written by hand.{% endcomment %}
+{{ form.subclass.errors }}
+{% for c in classes %}
+<fieldset class="grupo-elecciones campo subclase-grupo" data-de-clase="{{ c.c.pk }}">
+    <legend class="etiqueta">{% blocktranslate with c=c.c.name %}Subclase de {{ c }}{% endblocktranslate %} <span class="atenuado pequeno">· {% blocktranslate with n=subclass_level %}se suele elegir al llegar a nivel {{ n }}{% endblocktranslate %}</span></legend>
+    <div class="rejilla-elecciones">
+        <label class="eleccion compacta"><input type="radio" name="subclass" value=""{% if c.checked and not chosen_subclass %} checked{% endif %}>
+            <strong>{% translate "Todavía no" %}</strong><span class="pequeno atenuado">{% translate "La elegirás al subir de nivel." %}</span></label>
+        {% for sc in c.subclasses %}
+        <label class="eleccion compacta"><input type="radio" name="subclass" value="{{ sc.subclass.pk }}"{% if sc.checked %} checked{% endif %}>
+            <strong>{{ sc.subclass.name }}</strong>
+            {% if sc.subclass.description %}<span class="pequeno atenuado">{{ sc.subclass.description|plain|truncatechars:140 }}</span>{% endif %}
+        </label>
+        {% endfor %}
+        <label class="eleccion compacta eleccion-otra"><input type="radio" name="subclass" value="{{ other }}"{% if c.checked and chosen_subclass == other %} checked{% endif %}>
+            <strong>{% translate "Otra subclase" %}</strong><span class="pequeno atenuado">{% translate "Una que no está en la lista." %}</span></label>
+    </div>
+</fieldset>
+{% endfor %}
+<fieldset class="grupo-elecciones campo subclase-grupo" data-de-clase="{{ other }}">
+    <legend class="etiqueta">{% translate "Subclase de la clase nueva" %} <span class="atenuado pequeno">· {% translate "si ya la tiene" %}</span></legend>
+    <div class="rejilla-elecciones">
+        <label class="eleccion compacta"><input type="radio" name="subclass" value=""{% if chosen_class == other and chosen_subclass != other %} checked{% endif %}>
+            <strong>{% translate "Todavía no" %}</strong><span class="pequeno atenuado">{% translate "La elegirás al subir de nivel." %}</span></label>
+        <label class="eleccion compacta eleccion-otra"><input type="radio" name="subclass" value="{{ other }}"{% if chosen_class == other and chosen_subclass == other %} checked{% endif %}>
+            <strong>{% translate "Otra subclase" %}</strong><span class="pequeno atenuado">{% translate "Escribe su nombre, o déjalo para luego." %}</span></label>
+    </div>
+</fieldset>
+<div class="otra-campos" data-otra-de="subclass"{% if chosen_subclass == other or form.subclass_name.errors %} data-abierta{% endif %}>
+    <div style="max-width:420px">{% include "partials/field.html" with field=form.subclass_name %}</div>
+</div>

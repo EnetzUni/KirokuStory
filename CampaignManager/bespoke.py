@@ -1,5 +1,6 @@
-"""Pieces a master makes by hand for one character: a race, a class, a unique weapon
-or an armor of their own. Used by the NPC creator and by the master's sheet editor.
+"""Pieces made by hand for one character: a race, a lineage, a class, a subclass, a unique
+weapon or an armor of their own. Used by the creators (a player's «Otra raza», a master's
+NPC) and by the master's sheet editor.
 
 They are catalog entries marked `bespoke`, so players never see them in their lists;
 weapons and armor are templates the character carries a copy of, as the rules ask.
@@ -9,8 +10,10 @@ import re
 from django.db import transaction
 
 from . import rules
+from .catalog_images import name_key
 from .equipment import guess_category
-from .models import Armor, ArmorDamage, ArmorType, Attack, CharacterClass, DiceRoll, Inventory, Item, Race, Weapon
+from .models import (Armor, ArmorDamage, ArmorType, Attack, CharacterClass, DiceRoll, Inventory, Item, Race, Subclass, Subrace,
+                     Weapon)
 
 ARMOR_TYPE_NAMES = ["Ligera", "Media", "Pesada"]
 DICE = re.compile(r"^\s*(\d+)\s*d\s*(\d+)\s*$", re.IGNORECASE)
@@ -41,19 +44,57 @@ def parse_dice(text):
     return dice
 
 
-def race(name, speed):
-    """A race of the master's own, reused if one with that name was already made."""
-    existing = Race.objects.filter(bespoke=True, name__iexact=name.strip()).first()
-    return existing or Race.objects.create(name=name.strip(), speed=speed or 9, bespoke=True,
-                                           description="Raza creada por el máster.")
+# «Otra raza» chosen with no name yet: the character waits for it, and the master writes it later in the sheet editor.
+PENDING = "Por concretar"
 
 
-def char_class(name, magic):
-    existing = CharacterClass.objects.filter(bespoke=True, name__iexact=name.strip()).first()
+def _name(name):
+    return (name or "").strip() or PENDING
+
+
+def _same_name(queryset, name):
+    """The one of `queryset` with this name, whatever its capitals and accents («DRACONIDO» is «Dracónido»): the
+    catalog's own first, then one written before. None if there is none."""
+    key = name_key(name)
+    return next((row for row in queryset.order_by("bespoke", "pk") if name_key(row.name) == key), None)
+
+
+def race(name, speed, by_player=False):
+    """A race written by hand: the catalog's own if one has that name (a player who writes «Elfo»), else one made
+    before with it, else a new one, kept out of the players' lists."""
+    name = _name(name)
+    existing = _same_name(Race.objects.all(), name)
+    return existing or Race.objects.create(name=name, speed=speed or 9, bespoke=True,
+                                           description="Raza escrita por un jugador: el máster la concreta."
+                                           if by_player else "Raza creada por el máster.")
+
+
+def char_class(name, magic, by_player=False):
+    name = _name(name)
+    existing = _same_name(CharacterClass.objects.all(), name)
     if existing:
         return existing
-    return CharacterClass.objects.create(name=name.strip(), primary_ability="—", magic=magic or CharacterClass.Magic.NINGUNA,
-                                         bespoke=True, description="Clase creada por el máster.")
+    return CharacterClass.objects.create(name=name, primary_ability="—", magic=magic or CharacterClass.Magic.NINGUNA,
+                                         bespoke=True, description="Clase escrita por un jugador: el máster la concreta."
+                                         if by_player else "Clase creada por el máster.")
+
+
+def subrace(of_race, name, by_player=False):
+    """A lineage of `of_race` written by hand: the one of that race with that name, or a new one."""
+    name = _name(name)
+    existing = _same_name(of_race.subraces.all(), name)
+    return existing or Subrace.objects.create(race=of_race, name=name, bespoke=True,
+                                              description="Linaje escrito por un jugador: el máster lo concreta."
+                                              if by_player else "Linaje creado por el máster.")
+
+
+def subclass(of_class, name, by_player=False):
+    """A subclass of `of_class` written by hand: the one of that class with that name, or a new one."""
+    name = _name(name)
+    existing = _same_name(of_class.subclasses.all(), name)
+    return existing or Subclass.objects.create(char_class=of_class, name=name, bespoke=True,
+                                               description="Subclase escrita por un jugador: el máster la concreta."
+                                               if by_player else "Subclase creada por el máster.")
 
 
 def dice_rows(dice, per_extra_level=False):

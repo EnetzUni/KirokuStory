@@ -21,6 +21,8 @@
             <button type="submit" class="btn">{% translate "Guardar mapa" %}</button>
         </form>
         <a class="btn" href="?mapa={{ current_map.pk }}&amp;colocar=1" data-ajax-link>{% translate "Añadir lugar" %}</a>
+        <form method="post" action="{% url 'map_delete' campaign.pk current_map.pk %}" class="en-linea">{% csrf_token %}
+            <button type="submit" class="btn btn-texto enlace-borrar" data-confirmar="{% blocktranslate with name=current_map.name %}¿Borrar el mapa «{{ name }}» con sus lugares, la ruta del grupo y sus regiones de clima? Las páginas del Mundo de esos lugares se quedan. No se puede deshacer.{% endblocktranslate %}">{% translate "Borrar mapa" %}</button></form>
         {% endif %}
         <form method="post" action="{% url 'map_new' campaign.pk %}" class="en-linea">{% csrf_token %}<button type="submit" class="btn btn-discreto">+ {% translate "Nuevo mapa" %}</button></form>
     </div>

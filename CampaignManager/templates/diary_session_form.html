@@ -11,4 +11,8 @@
         <a class="btn" href="{% url 'diary' campaign.pk %}">{% translate "Cancelar" %}</a>
     </div>
 </form>
+{% if object %}{% url 'diary_session_delete' campaign.pk object.pk as url %}
+{% translate "Borrar la sesión" as titulo %}{% translate "Lo que pasó en ella se queda, sin sesión: sus sucesos de la línea del tiempo, los tramos del viaje, sus rumores y las aventuras que empiezan o acaban en ella." as texto %}
+{% blocktranslate with n=object.number asvar confirmar %}¿Borrar la sesión {{ n }}? No se puede deshacer.{% endblocktranslate %}
+{% include "partials/delete_zone.html" %}{% endif %}
 {% endblock %}

@@ -118,7 +118,7 @@ that appear one at a time; − and + on numbers; texts that grow; what is not sa
                 <ul id="personas" class="lista-personas">
                     {% for p in people %}
                     <li class="persona-mesa" data-buscar="{{ p.user.username }} {{ p.user.get_full_name }}">
-                        <span class="avatar" style="background:{{ p.user|avatar_color }}">{{ p.user.get_short_name|default:p.user.username|initial }}</span>
+                        {% include "partials/user_avatar.html" with u=p.user %}
                         <span class="persona-nombre"><b>{{ p.user.get_full_name|default:p.user.username }}</b>
                             <small>{{ p.user.username }}{% if p.user == request.user %} · {% translate "tú" %}{% endif %}</small></span>
                         <span class="rol-mesa" role="group" aria-label="{% blocktranslate with name=p.user.username %}Papel de {{ name }}{% endblocktranslate %}">

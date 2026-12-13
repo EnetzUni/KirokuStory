@@ -15,6 +15,7 @@ from unittest import mock
 
 from django.apps import apps as django_apps
 from django.core.cache import cache
+from django.db import IntegrityError, transaction
 from django.db.models import F
 from django.utils import timezone
 
@@ -34,7 +35,7 @@ from .models import (
     Rumour, RumourCategory, WeatherRegion,
     Ability, ActiveEffect, Armor, ArmorDamage, ArmorType, Attack, BoardCard, Campaign, Character, CharacterAbility, CharacterClass,
     ClassAbility, ClassAddon, Combatant, Counter, CounterValue, Effect, Encounter, Inventory, Item, Map, MapLocation, Page, PartyMove, Post, Quest, QuestObjective,
-    Race, Session, Spell, Subclass, SubclassAbility, Subrace, TimelineEvent, TimelineEventImage, UniqueSkill, User, Weapon,
+    Notification, Race, Session, Spell, Subclass, SubclassAbility, Subrace, TimelineEvent, TimelineEventImage, UniqueSkill, User, Weapon,
 )
 from .permissions import npc_templates_for, user_campaigns, visible_characters
 from .services import add_condition
@@ -367,12 +368,22 @@ class LevelUpTests(LevelUpData):
     def test_the_subclass_is_chosen_at_level_3(self):
         aria = self.mage(xp=900, level=2)
         response = self.level_up(aria)
-        self.assertContains(response, "Elige una subclase.")
+        self.assertContains(response, "Elige una subclase o «Otra subclase».")
         aria.refresh_from_db()
         self.assertEqual(aria.level, 2)
         self.level_up(aria, subclass=self.evoker.pk)
         aria.refresh_from_db()
         self.assertEqual((aria.level, aria.subclass), (3, self.evoker))
+
+    def test_another_subclass_written_on_levelling_up(self):
+        aria = self.mage(xp=900, level=2)
+        self.level_up(aria, subclass="otra", subclass_name="Cronomante")
+        aria.refresh_from_db()
+        self.assertEqual((aria.level, aria.subclass.name, aria.subclass.char_class, aria.subclass.bespoke),
+                         (3, "Cronomante", self.wizard, True))
+        # Written by its player: provisional, and the masters are told.
+        self.assertEqual(aria.answers_review, Character.AnswersReview.PENDIENTE)
+        self.assertTrue(Notification.objects.filter(campaign=self.campaign, text__contains="subclase «Cronomante»").exists())
 
     def test_ability_score_improvement_and_constitution_for_every_level(self):
         aria = self.mage(xp=2700, level=3, subclass=self.evoker, hp=20, temp_hp=20, intelligence=19)
@@ -1618,6 +1629,190 @@ def rules_last_step():
     return LAST_STEP
 
 
+class OtherAnswerTests(DemoData):
+    """Every creator and editor leaves room for an answer not in the lists: «Otra raza», «Otro linaje», «Otra clase»,
+    «Otra subclase», with a name or «Por concretar»; and the creator lets a subclass be chosen already. What a player
+    writes is kept out of the other players' catalog lists, but not out of their own sheet's links."""
+    SCORES = {"method": "estandar", "strength": 15, "dexterity": 14, "constitution": 13, "intelligence": 12, "wisdom": 10,
+              "charisma": 8}
+
+    def walk(self, steps, name="Nadie"):
+        url = self.url("creator")
+        for step, data in [*steps, (2, self.SCORES), (3, {"name": name}), (4, {}), (5, {})]:
+            response = self.client.post(url, {"paso": step, "ir": "siguiente", **data})
+            self.assertEqual(response.status_code, 302, (step, getattr(response, "context", None) and response.context["form"].errors))
+        self.client.post(url, {"paso": rules_last_step(), "ir": "enviar"})
+        return Character.objects.get(name=name)
+
+    def test_a_player_leaves_the_race_for_later_and_chooses_a_subclass(self):
+        self.player()
+        page = self.client.get(self.url("creator") + "?paso=1").content.decode()
+        self.assertIn('value="otra"', page)
+        wizard = CharacterClass.objects.filter(subclasses__isnull=False, bespoke=False).order_by("name").first()
+        subclass = wizard.subclasses.order_by("name").first()
+        self.assertIn(f'name="subclass" value="{subclass.pk}"', page)
+        hero = self.walk([(0, {"race": "otra", "race_name": ""}), (1, {"char_class": wizard.pk, "subclass": subclass.pk})], "Nadie")
+        self.assertEqual((hero.race.name, hero.race.bespoke, hero.char_class, hero.subclass, hero.status),
+                         ("Por concretar", True, wizard, subclass, Character.Status.PENDIENTE))
+
+    def test_a_player_writes_a_class_a_subclass_and_a_lineage(self):
+        self.player()
+        race = Race.objects.filter(subraces__isnull=False, bespoke=False).order_by("name").first()
+        hero = self.walk([(0, {"race": race.pk, "subrace": "otra", "subrace_name": "Del norte"}),
+                          (1, {"char_class": "otra", "class_name": "Danzarín de sombras", "class_magic": "media",
+                               "subclass": "otra", "subclass_name": "Velo"})], "Sombra")
+        self.assertEqual((hero.race, hero.subrace.name, hero.subrace.race, hero.subrace.bespoke), (race, "Del norte", race, True))
+        self.assertEqual((hero.char_class.name, hero.char_class.magic, hero.char_class.bespoke), ("Danzarín de sombras", "media", True))
+        self.assertEqual((hero.subclass.name, hero.subclass.char_class), ("Velo", hero.char_class))
+        # A name of the catalog is the catalog's own.
+        hero = self.walk([(0, {"race": "otra", "race_name": race.name.upper()}), (1, {"char_class": "otra", "class_name": ""})], "Otro")
+        self.assertEqual((hero.race, hero.char_class.name), (race, "Por concretar"))
+
+    def test_a_race_of_the_list_wins_over_a_name_left_written(self):
+        self.player()
+        race = Race.objects.filter(subraces__isnull=True, bespoke=False).order_by("name").first()
+        char_class = CharacterClass.objects.filter(bespoke=False, aegis_only=False).order_by("name").first()
+        hero = self.walk([(0, {"race": race.pk, "race_name": "Olvidada"}), (1, {"char_class": char_class.pk})], "Lista")
+        self.assertEqual((hero.race, hero.subclass), (race, None))
+        self.assertFalse(Race.objects.filter(name="Olvidada").exists())
+
+    def test_the_catalog_hides_what_others_wrote_but_not_ones_own(self):
+        char_class = CharacterClass.objects.filter(bespoke=False).order_by("name").first()
+        mine = Subclass.objects.create(char_class=char_class, name="La mía", bespoke=True)
+        theirs = Subclass.objects.create(char_class=char_class, name="La del PNJ", bespoke=True)
+        hero = Character.objects.filter(player=self.lucia).first()
+        Character.objects.filter(pk=hero.pk).update(char_class=char_class, subclass=mine)
+        self.player()
+        listed = self.client.get(reverse("subclass_list")).content.decode()
+        self.assertIn("La mía", listed)
+        self.assertNotIn("La del PNJ", listed)
+        self.assertEqual(self.client.get(reverse("subclass_detail", args=[theirs.pk])).status_code, 404)
+        self.assertEqual(self.client.get(reverse("subclass_detail", args=[mine.pk])).status_code, 200)
+        self.client.force_login(self.carlos)
+        self.assertContains(self.client.get(reverse("subclass_list")), "La del PNJ")
+
+    def test_the_master_editor_writes_a_lineage_and_a_subclass(self):
+        aria = Character.objects.get(name="Aria")
+        self.client.force_login(self.carlos)
+        url = self.url("character_edit", aria.pk)
+        context = self.client.get(url).context
+        form = context["form"]
+        data = {name: ("" if value is None else value) for name, value in form.initial.items() if name in form.fields}
+        if context["worn_form"] is not None:
+            data.update(context["worn_form"].initial)
+        data = {k: (v.pk if hasattr(v, "pk") else v) for k, v in data.items()}
+        data.update(new_subrace="De la marea", new_subclass="Cronomante")
+        data = {k: v for k, v in data.items() if v is not False}
+        self.client.post(url, data)
+        aria.refresh_from_db()
+        self.assertEqual((aria.subrace.name, aria.subrace.race_id, aria.subclass.name, aria.subclass.char_class_id),
+                         ("De la marea", aria.race_id, "Cronomante", aria.char_class_id))
+
+
+class ReviewNoticesTests(DemoData):
+    """What a player proposes (a unique skill, a race or class written by hand) reaches the masters as a notice; they
+    play with it meanwhile; rejected, the player is told to update the sheet; accepted, the sheet is final."""
+
+    SCORES, walk = OtherAnswerTests.SCORES, OtherAnswerTests.walk
+
+    def notices(self, user):
+        return list(Notification.objects.filter(recipient=user, campaign=self.corona).values_list("text", flat=True))
+
+    def test_hand_written_answers_are_reviewed_and_notified(self):
+        self.player()
+        hero = self.walk([(0, {"race": "otra", "race_name": "Hijo del cielo"}),
+                          (1, {"char_class": CharacterClass.objects.filter(bespoke=False, aegis_only=False).first().pk})], "Nube")
+        self.assertEqual(hero.answers_review, Character.AnswersReview.PENDIENTE)
+        [notice] = self.notices(self.carlos)
+        self.assertIn("ha creado a Nube", notice)
+        self.assertIn("raza «Hijo del cielo»", notice)
+        self.assertEqual(self.notices(self.lucia), [])  # not the one who did it
+        sheet = self.client.get(self.url("sheet", hero.pk)).content.decode()
+        self.assertIn("Ficha provisional", sheet)
+        # The master rejects it: the player is told to update it, and can.
+        self.client.force_login(self.carlos)
+        self.client.post(self.url("sheet_action", hero.pk), {"accion": "propias_rechazar", "nota": "Mejor un Aasimar."}, **AJAX)
+        hero.refresh_from_db()
+        self.assertEqual((hero.answers_review, hero.answers_note), (Character.AnswersReview.RECHAZADA, "Mejor un Aasimar."))
+        [notice] = self.notices(self.lucia)
+        self.assertIn("actualiza la ficha", notice)
+        self.assertIn("Mejor un Aasimar.", notice)
+        self.player()
+        race = Race.objects.filter(subraces__isnull=True, bespoke=False).order_by("name").first()
+        response = self.client.post(self.url("character_answers", hero.pk),
+                                    {"race": race.pk, "char_class": hero.char_class_id, "subclass": ""})
+        self.assertRedirects(response, self.url("sheet", hero.pk), fetch_redirect_response=False)
+        hero.refresh_from_db()
+        self.assertEqual((hero.race, hero.answers_review), (race, ""))  # from the list: final
+        self.assertIn("con las de la lista", self.notices(self.carlos)[0])
+        # Final: the player cannot change it any more (the master can, in the sheet editor).
+        self.assertRedirects(self.client.get(self.url("character_answers", hero.pk)), self.url("sheet", hero.pk),
+                             fetch_redirect_response=False)
+
+    def test_written_again_goes_back_to_the_master_who_accepts_it(self):
+        self.player()
+        race = Race.objects.filter(subraces__isnull=True, bespoke=False).order_by("name").first()
+        hero = self.walk([(0, {"race": race.pk}), (1, {"char_class": "otra", "class_name": "Tejedor"})], "Hilo")
+        self.client.post(self.url("character_answers", hero.pk),
+                         {"race": race.pk, "char_class": "otra", "class_name": "Tejedor de sueños", "subclass": ""})
+        hero.refresh_from_db()
+        self.assertEqual((hero.char_class.name, hero.answers_review), ("Tejedor de sueños", Character.AnswersReview.PENDIENTE))
+        self.assertIn("clase «Tejedor de sueños»", self.notices(self.carlos)[0])
+        self.client.force_login(self.carlos)
+        self.client.post(self.url("sheet_action", hero.pk), {"accion": "propias_aceptar"}, **AJAX)
+        hero.refresh_from_db()
+        self.assertEqual(hero.answers_review, "")
+        self.assertIn("la ficha ya es definitiva", self.notices(self.lucia)[0])
+
+    def test_players_neither_review_nor_correct_a_final_sheet(self):
+        hero = Character.objects.filter(player=self.lucia, campaigns=self.corona).first()
+        self.player()
+        self.assertTrue(self.client.post(self.url("sheet_action", hero.pk), {"accion": "propias_aceptar"}, **AJAX).status_code in (403, 400)
+                        or self.client.post(self.url("sheet_action", hero.pk), {"accion": "propias_aceptar"}, **AJAX).json().get("error"))
+        self.assertRedirects(self.client.get(self.url("character_answers", hero.pk)), self.url("sheet", hero.pk),
+                             fetch_redirect_response=False)
+
+    def test_a_unique_skill_proposed_is_usable_and_its_review_notified(self):
+        if not self.corona.is_aegis:
+            self.skipTest("Las habilidades únicas son de Aegis.")
+        hero = Character.objects.filter(player=self.lucia, campaigns=self.corona).first()
+        UniqueSkill.objects.filter(character=hero).delete()
+        self.player()
+        self.client.post(self.url("sheet_action", hero.pk), {"accion": "unica_proponer", "name": "Paso de sombra",
+                                                             "description": "Se mueve entre sombras."}, **AJAX)
+        self.assertIn("propone habilidad única para", self.notices(self.carlos)[0])
+        sheet = self.client.get(self.url("sheet", hero.pk) + "?tab=feats").content.decode()
+        self.assertIn("Provisional", sheet)
+        self.assertIn("Se mueve entre sombras.", sheet)
+        self.client.force_login(self.carlos)
+        self.client.post(self.url("sheet_action", hero.pk), {"accion": "unica_rechazar", "nota": "Demasiado fuerte."}, **AJAX)
+        self.assertIn("actualiza la ficha", self.notices(self.lucia)[0])
+        self.player()
+        self.client.post(self.url("sheet_action", hero.pk), {"accion": "unica_proponer", "name": "Paso corto",
+                                                             "description": "Se mueve 3 m entre sombras."}, **AJAX)
+        self.client.force_login(self.carlos)
+        self.client.post(self.url("sheet_action", hero.pk), {"accion": "unica_aprobar", "name": "Paso corto",
+                                                             "description": "Se mueve 3 m entre sombras."}, **AJAX)
+        self.assertIn("ya es definitiva", self.notices(self.lucia)[0])
+
+    def test_the_bell_lists_notices_and_opening_one_marks_it_read(self):
+        notice = Notification.objects.create(campaign=self.corona, recipient=self.lucia, text="Algo para ti",
+                                             url=self.url("characters"))
+        page = self.player().get(self.url("home")).content.decode()
+        self.assertIn("Algo para ti", page)
+        self.assertIn("Avisos: 1 sin leer", page)
+        self.assertRedirects(self.client.get(reverse("notification_open", args=[notice.pk])), self.url("characters"),
+                             fetch_redirect_response=False)
+        notice.refresh_from_db()
+        self.assertTrue(notice.read)
+        self.client.force_login(self.carlos)  # nobody else's
+        self.assertEqual(self.client.get(reverse("notification_open", args=[notice.pk])).status_code, 404)
+        other = Notification.objects.create(campaign=self.corona, recipient=self.lucia, text="Otro")
+        self.player().post(reverse("notifications_read"))
+        other.refresh_from_db()
+        self.assertTrue(other.read)
+
+
 class EditorsTests(DemoData):
     """The creators and editors, made easy to use: what the server gives them to show (the ticks and counts of the
     assistant's tabs, the NPC tiers of a campaign, the lineages of each race, one bestiary for a fight, a start for
@@ -2260,6 +2455,8 @@ class RumourTests(DemoData):
         self.assertIn("data-rumores-verdad", page)
         self.assertIn('data-verdad="medias"', page)
         self.assertIn('data-estado="oculto"', page)
+        self.assertIn('id="rumores-grupo-oculto"', page)  # the master's blocks fold, remembered
+        self.assertIn("data-rumores-pasos", page)  # ‹ › over the one open
         # Without JavaScript the search reloads with ?q=: by its words, without accents or capitals.
         page = self.client.get(self.url("rumours") + "?q=MORWEN").content.decode()
         self.assertIn("Lady Morwen paga", page)
@@ -4599,6 +4796,137 @@ class GenericInstancesTests(DemoData):
         self.assertTrue(Combatant.objects.filter(encounter=self.encounter, character=self.orc, hp_max__isnull=False).exists())
 
 
+class SmithAndGoldTests(DemoData):
+    """Game rule 26 by the players: they upgrade their own weapons (up to 5 handling and 5 damage) and armor (+1 AP or
+    +1 magic AP each), and the campaign's masters are told each time. Gold is always in the inventory, and the master
+    moves it in quick steps."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        from .equipment import normalize_weapons
+        normalize_weapons()
+
+    def setUp(self):
+        self.aria = Character.objects.get(name="Aria")
+        self.katana = Item.objects.get(name="Katana", template__isnull=True)
+        self.sheet_url = self.url("sheet_action", self.aria.pk)
+
+    def row_of(self, item):
+        return Inventory.objects.get(character=self.aria, item=item)
+
+    def post(self, action, **data):
+        return self.client.post(self.sheet_url, {"accion": action, **data}, **AJAX).json()
+
+    def test_a_player_upgrades_her_weapon_and_the_master_is_told(self):
+        copy = bespoke.give(self.aria, self.katana)
+        row = self.row_of(copy)
+        self.player()
+        answer = self.post("mejora_golpe_mas", valor=row.pk)
+        self.assertFalse(answer["error"])
+        self.assertIn("El máster ya lo sabe", answer["msg"])
+        notice = Notification.objects.get(recipient=self.carlos)
+        self.assertIn("ha mejorado la maniobrabilidad de Katana (Aria)", notice.text)
+        self.assertIn("?tab=act", notice.url)
+        self.assertFalse(Notification.objects.filter(recipient=self.lucia).exists())
+        # Up to 5 damage upgrades.
+        for _ in range(rules.MAX_DAMAGE_UPGRADES):
+            self.assertFalse(self.post("mejora_dano_mas", valor=row.pk)["error"])
+        answer = self.post("mejora_dano_mas", valor=row.pk)
+        self.assertTrue(answer["error"])
+        self.assertIn("el máximo", answer["msg"])
+        self.assertEqual(Weapon.objects.get(item=copy).damage_upgrades, 5)
+        self.assertEqual(Notification.objects.filter(recipient=self.carlos).count(), 1 + 5)
+        self.post("mejora_dano_menos", valor=row.pk)
+        self.assertIn("ha quitado una mejora del daño", Notification.objects.filter(recipient=self.carlos).first().text)
+        page = self.client.get(self.url("sheet", self.aria.pk) + "?tab=act").content.decode()
+        self.assertIn("Daño 4/5 · +", page)
+        self.assertIn('title="Mejoras de daño">4/5</span>', page)
+        self.assertIn("Cada mejora avisa al máster.", page)
+        # The master's own upgrades tell no one.
+        self.client.force_login(self.carlos)
+        before = Notification.objects.count()
+        self.assertNotIn("El máster ya lo sabe", self.post("mejora_golpe_mas", valor=row.pk)["msg"])
+        self.assertEqual(Notification.objects.count(), before)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Weapon.objects.filter(item=copy).update(damage_upgrades=6)
+
+    def wear(self):
+        template = Armor.objects.filter(item__template__isnull=True, ap__gte=1).select_related("item").first().item
+        copy = bespoke.give(self.aria, template)
+        Armor.objects.filter(item__inventory__character=self.aria).update(equipped=False)
+        Armor.objects.filter(item=copy).update(equipped=True)
+        aria = Character.objects.get(pk=self.aria.pk)
+        Character.objects.filter(pk=aria.pk).update(temp_ap=aria.max_ap)
+        return copy
+
+    def test_armor_upgrades(self):
+        copy = self.wear()
+        row = self.row_of(copy)
+        aria = Character.objects.get(pk=self.aria.pk)
+        ap, magic = aria.max_ap, aria.max_magic_ap
+        self.player()
+        answer = self.post("mejora_ap_mas", valor=row.pk)
+        self.assertIn("1 mejora de AP", answer["msg"])
+        self.post("mejora_map_mas", valor=row.pk)
+        self.post("mejora_map_mas", valor=row.pk)
+        aria.refresh_from_db()
+        self.assertEqual((aria.max_ap, aria.max_magic_ap), (ap + 1, magic + 2))
+        self.assertEqual(aria.temp_ap, ap + 1)  # the new point, at once
+        armor = Armor.objects.get(item=copy)
+        self.assertEqual((armor.ap_upgrades, armor.magic_ap_upgrades), (1, 2))
+        texts = list(Notification.objects.filter(recipient=self.carlos).values_list("text", flat=True))
+        self.assertEqual(len(texts), 3)
+        self.assertTrue(any("ha mejorado el AP mágico" in t for t in texts))
+        self.assertIn("(+1 de mejoras)", self.client.get(self.url("sheet", self.aria.pk)).content.decode())
+        page = self.client.get(self.url("sheet", self.aria.pk) + "?tab=inv").content.decode()
+        self.assertIn("AP 1 · +1", page)
+        self.assertIn("AP mágico 2 · +2", page)
+        self.assertIn('title="Mejoras de AP mágico">2</span>', page)
+        self.assertIn('value="mejora_map_mas"', page)
+        # Taken back: only the upgrades, and the current AP follow.
+        self.post("mejora_ap_menos", valor=row.pk)
+        self.assertTrue(self.post("mejora_ap_menos", valor=row.pk)["error"])
+        aria.refresh_from_db()
+        self.assertEqual((aria.max_ap, aria.temp_ap), (ap, ap))
+        # A copy of the piece keeps them; a copy of the template starts without.
+        copy = Item.objects.get(pk=copy.pk)
+        self.assertEqual(copy.make_copy().armor.magic_ap_upgrades, 2)
+        self.assertEqual(copy.template.make_copy().armor.magic_ap_upgrades, 0)
+
+    def test_gold_is_always_in_the_inventory(self):
+        Inventory.objects.filter(character=self.aria, item__name="Pieza de oro (po)").delete()
+        self.player()
+        page = self.client.get(self.url("sheet", self.aria.pk) + "?tab=inv").content.decode()
+        self.assertIn('id="oro"', page)
+        self.assertIn('<span data-valor="oro">0</span> po', page)
+        self.assertNotIn("oro_mas:", page)  # the quick steps are the master's
+        self.assertEqual(self.client.post(self.sheet_url, {"accion": "oro_mas:100"}, **AJAX).status_code, 403)
+        self.client.force_login(self.carlos)
+        page = self.client.get(self.url("sheet", self.aria.pk) + "?tab=inv").content.decode()
+        self.assertIn('value="oro_mas:100"', page)
+        self.assertIn('value="oro_menos:10"', page)
+        self.assertIn("Oro de Aria: 0 → 100 po.", self.post("oro_mas:100")["msg"])
+        self.post("oro_mas:10")
+        self.post("oro_menos:1")
+        self.assertEqual(self.row_of(Item.objects.get(name="Pieza de oro (po)", template__isnull=True)).quantity, 109)
+        self.assertIn("109 → 9 po", self.post("oro_menos:100")["msg"])
+        self.assertIn("9 → 0 po", self.post("oro_menos:100")["msg"])  # never below 0
+        self.assertTrue(self.post("oro_mas:7")["error"])
+
+    def test_gold_is_made_if_the_catalog_lacks_it(self):
+        Item.objects.filter(name="Pieza de oro (po)").delete()
+        self.player()
+        self.assertIn("Tiene 30 po", self.post("recibir", cantidad=30)["msg"])
+
+    def test_unread_notices_are_told_on_logging_in(self):
+        Notification.objects.create(campaign=self.corona, recipient=self.carlos, text="Aria ha mejorado su Katana")
+        self.carlos.set_password("clave-de-prueba")
+        self.carlos.save()
+        page = self.client.post(reverse("login"), {"username": "carlos", "password": "clave-de-prueba"}, follow=True)
+        self.assertIn("Tienes 1 aviso sin leer", " ".join(str(m) for m in page.context["messages"]))
+
+
 class WeaponUpgradeTests(DemoData):
     """Game rule 26: a weapon template's numbers are every copy's; a named character's weapon adds its own upgrades,
     handling (+1 to hit, up to +5) and damage (the weapon's step from the table, each)."""
@@ -4641,12 +4969,14 @@ class WeaponUpgradeTests(DemoData):
         self.assertEqual(weapon.damage_text(attack, self.aria), attack.damage_text(self.aria, plus=6))
         self.assertTrue(weapon.damage_text(attack, self.aria).endswith(f"+ {damage + 6}"))
         page = self.client.get(self.url("sheet", self.aria.pk) + "?tab=act").content.decode()
-        self.assertIn("Maniobrabilidad +5 de 5", page)
+        self.assertIn("Golpe 5/5 · +5", page)
+        self.assertIn("Daño 2/5 · +6", page)
         self.assertIn(f"+ {damage + 6}", page)
         self.client.post(url, {"accion": "mejora_dano_menos", "valor": row.pk}, **AJAX)
         weapon.refresh_from_db()
         self.assertEqual(weapon.damage_upgrades, 1)
-        # Only the master upgrades.
+        # Her player upgrades them too (SmithAndGoldTests); someone else's player does not.
+        Character.objects.filter(pk=self.aria.pk).update(player=self.carlos)
         self.assertEqual(self.player().post(url, {"accion": "mejora_golpe_menos", "valor": row.pk}, **AJAX).status_code, 403)
 
     def test_a_generic_npc_carries_the_catalog_weapon(self):
@@ -5585,8 +5915,8 @@ class GimmickTests(DemoData):
         page = self.client.get(self.url("gimmick_bank")).content.decode()
         self.assertIn(f'id="gimmick-{first["key"]}"', page)
         self.assertIn('form="dar-gimmick"', page)
-        # The players read it, but give nothing.
-        self.assertNotIn('id="dar-gimmick"', self.player().get(self.url("gimmick_bank")).content.decode())
+        # Only for masters: a player can neither read it nor give anything.
+        self.assertEqual(self.player().get(self.url("gimmick_bank")).status_code, 403)
         give = {"gimmick": first["key"], "personaje": character.pk}
         self.assertEqual(self.player().post(self.url("gimmick_give"), give).status_code, 403)
         # The master gives one to an enemy: one more gimmick (not unique) on its sheet.
@@ -5601,8 +5931,8 @@ class GimmickTests(DemoData):
         client = self.player()
         client.post(self.url("creator"), {"paso": 5, "ir": "siguiente", **self.PARTS})
         page = client.get(self.url("creator") + "?paso=5").content.decode()
-        self.assertIn("data-banco-gimmicks", page)
-        self.assertIn('id="banco-gimmicks-datos"', page)
+        self.assertNotIn("data-banco-gimmicks", page)  # the bank is the master's
+        self.assertNotIn('id="banco-gimmicks-datos"', page)
         self.assertIn('value="eliges a quién atacas"', page)
         self.assertIn("una ficha junto a cada soldado.", page)
         summary = client.get(self.url("creator") + f"?paso={rules_last_step()}").content.decode()
@@ -6330,3 +6660,283 @@ class TimelineEditingTests(DemoData):
                                       {"accion": "imagen", "imagen": "https://example.com/una-mas.jpg"}, **AJAX)
         self.assertTrue(response.json()["error"])
         self.assertEqual(crown.images.count(), TimelineEventImage.MAX)
+
+# «Configuración»: each user's own settings behind the gear (preferences.py, views_settings.py), and the campaign's,
+# for its masters.
+class SettingsTests(DemoData):
+
+    @staticmethod
+    def form_data(form):
+        """What a form sends untouched: the value of each of its fields, with its prefix."""
+        data = {}
+        for name, field in form.fields.items():
+            value = form[name].value()
+            if isinstance(value, bool):
+                if value:
+                    data[form.add_prefix(name)] = "on"
+            elif value is not None:
+                data[form.add_prefix(name)] = value
+        return data
+
+    def settings_data(self, user, **changes):
+        from .forms import UserSettingsForm
+        data = self.form_data(UserSettingsForm(instance=user, prefix="ajustes"))
+        data.update({f"ajustes-{k}": v for k, v in changes.items()})
+        return {k: v for k, v in data.items() if v is not False}
+
+    def test_the_gear_is_in_the_header(self):
+        page = self.player().get(self.url("home")).content.decode()
+        self.assertIn("ajustes-menu", page)
+        self.assertIn(reverse("settings"), page)
+        self.assertIn(reverse("settings_quick"), page)
+        self.assertNotIn(self.url("campaign_config"), page)  # a player: not the campaign's
+        self.client.force_login(self.carlos)
+        page = self.client.get(self.url("home")).content.decode()
+        self.assertIn(self.url("campaign_config"), page)
+        self.assertIn(self.url("table_settings"), page)
+        # The footer's language form is for those not logged in: the others have it in their settings.
+        self.assertNotIn('action="/i18n/setlang/"', page)
+        self.client.logout()
+        self.assertIn('action="/i18n/setlang/"', self.client.get(reverse("login")).content.decode())
+
+    def test_saving_the_settings(self):
+        self.player()
+        self.assertEqual(self.client.get(reverse("settings")).status_code, 200)
+        response = self.client.post(reverse("settings"), self.settings_data(
+            self.lucia, text_size="grande", high_contrast="on", motion="no", first_name="Lu", sheet_view="ficha"))
+        self.assertRedirects(response, reverse("settings"), fetch_redirect_response=False)
+        self.lucia.refresh_from_db()
+        self.assertEqual((self.lucia.text_size, self.lucia.high_contrast, self.lucia.motion, self.lucia.first_name,
+                          self.lucia.sheet_view), ("grande", True, "no", "Lu", "ficha"))
+        html = self.client.get(self.url("home")).content.decode()
+        classes = re.search(r'<html[^>]*class="([^"]*)"', html).group(1).split()
+        for name in ("letra-grande", "contraste-alto", "clima-mov-no", "menos-movimiento"):
+            self.assertIn(name, classes)
+        # Without the backdrop, no layer of weather either.
+        self.client.post(reverse("settings"), self.settings_data(self.lucia, show_backdrop=False))
+        self.lucia.refresh_from_db()
+        self.assertFalse(self.lucia.show_backdrop)
+        self.assertNotIn("con-fondo", self.client.get(self.url("home")).content.decode())
+
+    def test_the_language_follows_the_account(self):
+        self.player()
+        response = self.client.post(reverse("settings"), self.settings_data(self.lucia, language="en"))
+        self.assertRedirects(response, "/en" + reverse("settings"), fetch_redirect_response=False)
+        # Any page asked for in Spanish goes to the same one in English, and it is in English.
+        home = self.url("home")
+        self.assertRedirects(self.client.get(home), "/en" + home, fetch_redirect_response=False)
+        page = self.client.get("/en" + reverse("settings")).content.decode()
+        self.assertIn("Settings", page)
+        self.assertIn("Text size", page)
+        # Not what is sent, nor AJAX.
+        self.assertEqual(self.client.get(home, **AJAX).status_code, 200)
+        # Back to Spanish from the gear, on the same page.
+        response = self.client.post("/en" + reverse("settings_quick"), {"ajuste": "idioma", "valor": "es", "next": "/en" + home})
+        self.assertRedirects(response, home, fetch_redirect_response=False)
+        self.assertEqual(self.client.get(home).status_code, 200)
+        self.assertEqual(self.client.post(reverse("settings_quick"), {"ajuste": "idioma", "valor": "xx"}).status_code, 404)
+
+    def test_the_gear_changes_text_and_motion_at_once(self):
+        self.player()
+        quick = reverse("settings_quick")
+        answer = self.client.post(quick, {"ajuste": "letra", "valor": "mas"}, **AJAX).json()
+        self.assertEqual(answer["text_size"], "grande")
+        self.assertIn("letra-grande", answer["classes"])
+        self.client.post(quick, {"ajuste": "letra", "valor": "mas"}, **AJAX)
+        self.assertEqual(self.client.post(quick, {"ajuste": "letra", "valor": "mas"}, **AJAX).json()["text_size"], "enorme")
+        for _ in range(5):
+            self.client.post(quick, {"ajuste": "letra", "valor": "menos"}, **AJAX)
+        self.lucia.refresh_from_db()
+        self.assertEqual(self.lucia.text_size, "pequena")  # never below the smallest
+        response = self.client.post(quick, {"ajuste": "movimiento", "valor": "si", "next": self.url("home")})
+        self.assertRedirects(response, self.url("home"), fetch_redirect_response=False)
+        self.lucia.refresh_from_db()
+        self.assertEqual(self.lucia.motion, "si")
+        # Never back to another site.
+        response = self.client.post(quick, {"ajuste": "movimiento", "valor": "", "next": "https://example.com/"})
+        self.assertRedirects(response, reverse("start"), fetch_redirect_response=False)
+        self.assertEqual(self.client.post(quick, {"ajuste": "otra"}).status_code, 404)
+        self.assertEqual(self.client.get(quick).status_code, 405)
+
+    def test_changing_the_password_keeps_one_logged_in(self):
+        self.lucia.set_password("vieja-clave-1")
+        self.lucia.save()
+        self.player()
+        response = self.client.post(reverse("settings"), {
+            "parte": "contrasena", "clave-old_password": "vieja-clave-1",
+            "clave-new_password1": "Nueva-clave-larga-9", "clave-new_password2": "Nueva-clave-larga-9"})
+        self.assertRedirects(response, reverse("settings") + "#contrasena", fetch_redirect_response=False)
+        self.lucia.refresh_from_db()
+        self.assertTrue(self.lucia.check_password("Nueva-clave-larga-9"))
+        self.assertEqual(self.client.get(reverse("settings")).status_code, 200)  # still in
+        wrong = self.client.post(reverse("settings"), {"parte": "contrasena", "clave-old_password": "no",
+                                                      "clave-new_password1": "a", "clave-new_password2": "a"})
+        self.assertEqual(wrong.status_code, 200)
+        self.assertTrue(wrong.context["password_form"].errors)
+
+    def test_the_notice_on_logging_in_can_be_turned_off(self):
+        Notification.objects.create(campaign=self.corona, recipient=self.lucia, text="Algo para ti")
+        self.lucia.set_password("x-clave-1")
+        self.lucia.save()
+
+        def said():
+            page = self.client.post(reverse("login"), {"username": "lucia", "password": "x-clave-1"}, follow=True)
+            self.client.logout()
+            return " ".join(str(m) for m in page.context["messages"])
+
+        self.assertIn("Tienes 1 aviso sin leer", said())
+        User.objects.filter(pk=self.lucia.pk).update(login_notice=False)
+        self.assertNotIn("aviso", said())
+
+    def test_the_profile_photo_name_and_bio(self):
+        self.player()
+        photo = "https://example.com/lucia.jpg#encuadre=40,30,1.5"
+        response = self.client.post(reverse("settings"), self.settings_data(
+            self.lucia, avatar=photo, first_name="Lucía", bio="Juego a **Aria**.\n<script>alert(1)</script>"))
+        self.assertEqual(response.status_code, 302)
+        self.lucia.refresh_from_db()
+        self.assertEqual((self.lucia.avatar, self.lucia.display_name), (photo, "Lucía"))
+        page = self.client.get(reverse("profile", args=["lucia"])).content.decode()
+        self.assertIn('src="https://example.com/lucia.jpg#encuadre=40,30,1.5"', page)
+        self.assertIn("object-position:40% 30%", page)  # framed as chosen
+        self.assertIn("<b>Aria</b>", page)
+        self.assertNotIn("<script>alert(1)</script>", page)
+        self.assertIn(reverse("settings") + "#perfil", page)  # one's own: to edit it
+        # Their photo in the gear, and in the campaign's people for its masters, with a link to the profile.
+        self.assertIn('src="https://example.com/lucia.jpg', self.client.get(self.url("home")).content.decode())
+        self.client.force_login(self.carlos)
+        config = self.client.get(self.url("campaign_config")).content.decode()
+        self.assertIn(reverse("profile", args=["lucia"]), config)
+        self.assertIn('src="https://example.com/lucia.jpg', config)
+        # A bio too long, or a photo that is not a web address, is not saved.
+        self.player()
+        response = self.client.post(reverse("settings"), self.settings_data(self.lucia, bio="x" * (User.BIO_MAX + 1)))
+        self.assertTrue(response.context["form"].errors["bio"])
+        response = self.client.post(reverse("settings"), self.settings_data(self.lucia, avatar="C:\\fotos\\yo.jpg"))
+        self.assertTrue(response.context["form"].errors["avatar"])
+
+    def test_a_profile_is_for_those_who_share_a_table(self):
+        self.lucia.email = "lucia@example.com"
+        self.lucia.bio = "Hola"
+        self.lucia.save()
+        stranger = User.objects.create_user("forastero", password="x")
+        profile = reverse("profile", args=["lucia"])
+        self.client.force_login(self.carlos)  # her master
+        page = self.client.get(profile)
+        self.assertEqual(page.status_code, 200)
+        html = page.content.decode()
+        self.assertIn("Hola", html)
+        self.assertIn(self.corona.name, html)
+        self.assertNotIn("lucia@example.com", html)  # her e-mail, only for her
+        self.assertNotIn(reverse("settings") + "#perfil", html)
+        self.assertIn("lucia@example.com", self.player().get(profile).content.decode())
+        self.client.force_login(stranger)
+        self.assertEqual(self.client.get(profile).status_code, 404)
+        self.assertEqual(self.client.get(reverse("profile", args=["forastero"])).status_code, 200)  # one's own
+        self.assertEqual(self.client.get(reverse("profile", args=["nadie"])).status_code, 404)
+        self.client.logout()
+        self.assertEqual(self.client.get(profile).status_code, 302)  # to log in
+
+    def test_the_campaign_settings_are_for_its_masters(self):
+        from .forms import CampaignConfigForm
+        config = self.url("campaign_config")
+        self.assertEqual(self.player().get(config).status_code, 403)
+        self.assertEqual(self.player().post(config, {}).status_code, 403)
+        self.client.force_login(self.carlos)
+        page = self.client.get(config).content.decode()
+        for anchor in ("general", "mesa", "contenido", "ambiente", "reglas", "contadores", "vista", "peligro"):
+            self.assertIn(f'id="{anchor}"', page)
+        self.assertIn(self.url("campaign_delete"), page)
+        self.assertIn(self.url("campaign_setup") + "?paso=", page)
+        data = self.form_data(CampaignConfigForm(instance=self.corona, prefix="campana"))
+        data.update({"campana-notice": "Próxima sesión: el sábado.", "campana-world_day": "12"})
+        response = self.client.post(config, data)
+        self.assertRedirects(response, config + "#general", fetch_redirect_response=False)
+        self.corona.refresh_from_db()
+        self.assertEqual((self.corona.notice, self.corona.world_day), ("Próxima sesión: el sábado.", "12"))
+        # The optional rules come back to their part of the page.
+        response = self.client.post(self.url("table_rules"), {"regla": "hambre", "valor": "1", "next": config + "#reglas"})
+        self.assertRedirects(response, config + "#reglas", fetch_redirect_response=False)
+        self.corona.refresh_from_db()
+        self.assertTrue(self.corona.track_hunger)
+
+
+# The master removes anything of their campaign: a scene or one of its messages, a session, an adventure, a map, a
+# red thread of the board… Players cannot.
+class MasterDeletesTests(DemoData):
+
+    def master(self):
+        self.client.force_login(self.carlos)
+        return self.client
+
+    def test_scenes_and_their_messages(self):
+        from .models import Scene
+        scene = Scene.objects.create(campaign=self.corona, title="Taberna")
+        first = Post.objects.create(scene=scene, author=self.lucia, text="Hola")
+        Post.objects.create(scene=scene, author=self.carlos, text="Bienvenida")
+        # A player cannot delete a message (not even theirs) nor the scene.
+        self.assertEqual(self.player().post(self.url("diary_post_delete", first.pk)).status_code, 403)
+        self.assertEqual(self.player().post(self.url("diary_scene_delete", scene.pk)).status_code, 403)
+        self.assertEqual(self.player().get(self.url("diary_scene_edit", scene.pk)).status_code, 403)
+        # The master: one message, by AJAX, and the thread comes back without it.
+        page = self.master().get(self.url("diary_scene", scene.pk)).content.decode()
+        self.assertIn(self.url("diary_post_delete", first.pk), page)
+        self.assertIn(self.url("diary_scene_delete", scene.pk), page)
+        response = self.master().post(self.url("diary_post_delete", first.pk), **AJAX)
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Post.objects.filter(pk=first.pk).exists())
+        self.assertEqual(scene.posts.count(), 1)
+        # Renamed, then deleted with all it had.
+        edit = self.url("diary_scene_edit", scene.pk)
+        self.assertEqual(self.client.get(edit).status_code, 200)
+        response = self.client.post(edit, {"title": "La taberna del puerto", "is_open": "on"})
+        self.assertRedirects(response, self.url("diary_scene", scene.pk), fetch_redirect_response=False)
+        scene.refresh_from_db()
+        self.assertEqual(scene.title, "La taberna del puerto")
+        self.assertIn(self.url("diary_scene_delete", scene.pk), self.client.get(edit).content.decode())
+        response = self.client.post(self.url("diary_scene_delete", scene.pk))
+        self.assertRedirects(response, self.url("diary_scenes"), fetch_redirect_response=False)
+        self.assertFalse(Scene.objects.filter(pk=scene.pk).exists())
+        self.assertFalse(Post.objects.filter(scene_id=scene.pk).exists())
+
+    def test_sessions_adventures_and_maps(self):
+        from .models import Map
+        session = Session.objects.create(campaign=self.corona, number=99, title="Una de más")
+        event = TimelineEvent.objects.create(campaign=self.corona, session=session, title="Pasó algo")
+        arc = Quest.objects.create(campaign=self.corona, title="El arco", start_session=session)
+        mission = Quest.objects.create(campaign=self.corona, title="La misión", parent=arc)
+        map_ = Map.objects.create(campaign=self.corona, name="Borrador")
+        MapLocation.objects.create(map=map_, name="Aquí", x=10, y=10)
+        for url in (self.url("diary_session_delete", session.pk), self.url("diary_quest_delete", arc.pk),
+                    self.url("map_delete", map_.pk)):
+            self.assertEqual(self.player().post(url).status_code, 403)
+        self.master()
+        self.assertIn(self.url("diary_session_delete", session.pk),
+                      self.client.get(self.url("diary_session_edit", session.pk)).content.decode())
+        self.assertIn(self.url("diary_quest_delete", arc.pk),
+                      self.client.get(self.url("diary_quest_edit", arc.pk)).content.decode())
+        self.assertIn(self.url("map_delete", map_.pk), self.client.get(self.url("map") + f"?mapa={map_.pk}").content.decode())
+        self.assertRedirects(self.client.post(self.url("diary_session_delete", session.pk)), self.url("diary"),
+                             fetch_redirect_response=False)
+        self.assertFalse(Session.objects.filter(pk=session.pk).exists())
+        event.refresh_from_db()
+        self.assertIsNone(event.session)  # what happened stays, without its session
+        self.client.post(self.url("diary_quest_delete", arc.pk))
+        self.assertFalse(Quest.objects.filter(pk=arc.pk).exists())
+        mission.refresh_from_db()
+        self.assertIsNone(mission.parent)  # its missions stay, loose
+        self.client.post(self.url("map_delete", map_.pk))
+        self.assertFalse(Map.objects.filter(pk=map_.pk).exists())
+        self.assertFalse(MapLocation.objects.filter(map_id=map_.pk).exists())
+
+    def test_untying_a_red_thread(self):
+        from .models import BoardLink
+        a = BoardCard.objects.create(campaign=self.corona, title="El cuchillo")
+        b = BoardCard.objects.create(campaign=self.corona, title="El mayordomo", x=10, y=10)
+        BoardLink.objects.create(card_a=a, card_b=b)
+        action = self.url("diary_card_action", a.pk)
+        page = self.master().get(self.url("diary_board") + f"?nota={a.pk}").content.decode()
+        self.assertIn('value="desunir"', page)
+        self.client.post(action, {"accion": "desunir", "otra": b.pk}, **AJAX)
+        self.assertFalse(BoardLink.objects.filter(card_a=a, card_b=b).exists())
+        self.assertEqual(BoardCard.objects.filter(pk__in=[a.pk, b.pk]).count(), 2)  # the notes stay

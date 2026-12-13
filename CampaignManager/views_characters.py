@@ -8,7 +8,7 @@ import secrets
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.db.models import Count, F, Q
+from django.db.models import Count, F, Prefetch, Q
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
@@ -22,26 +22,26 @@ from django.utils.translation import gettext_noop
 
 from almacen.fields import ImagenURLFormField
 
-from . import bespoke, counters, rules, silueta
+from . import bespoke, counters, notifications, rules, silueta
 from .ajax import is_ajax, respond
 from .catalog_images import name_key
 from .dynamics import bank, bank_kinds, is_dynamic, is_named_enemy, skill_fields, skill_parts
 from .factions import by_faction, campaign_factions
 from .forms import (
     BespokeArmorFields, BespokeWeaponFields, CharacterMasterForm, ClassStepForm, EquipmentStepForm, EquippedArmorForm,
-    IdentityStepForm, LevelUpForm, RaceStepForm, ScoresStepForm, UniqueSkillForm, UniqueSkillStepForm,
+    IdentityStepForm, LevelUpForm, OTHER, RaceStepForm, ScoresStepForm, UniqueSkillForm, UniqueSkillStepForm,
 )
 from .models import (
     Ability, ActiveEffect, Armor, ArmorDamage, ArmorType, Character, CharacterAbility, CharacterClass, CharacterImage,
     ClassAbility, ClassAddon, Counter,
     Effect, Inventory,
-    Item, Page, Race, RaceAbility, Spell, SubclassAbility, Subrace, SubraceAbility, UniqueSkill, User, Weapon,
-    unique_ability_conflicts,
+    Item, Page, Race, RaceAbility, Spell, Subclass, SubclassAbility, Subrace, SubraceAbility, UniqueSkill, User, Weapon,
+    armor_max_ap, unique_ability_conflicts,
 )
 from .silueta import silhouette_of
 from .permissions import (
     CampaignMemberMixin, campaign_member, can_change_piece, can_edit_character, character_in_campaign,
-    character_in_use_elsewhere, master_only, npc_templates_for,
+    character_in_use_elsewhere, master_only, npc_templates_for, MasterRequiredMixin,
 )
 from .services import (
     active_encounter, add_condition, condition_text, copy_into_fight, current_combatant, knowledge_of, magic_drained,
@@ -49,6 +49,23 @@ from .services import (
 )
 
 GOLD = "Pieza de oro (po)"
+# The master's quick steps of gold on a sheet: «−100», «+10»…
+GOLD_STEPS = (1, 10, 100)
+
+
+def gold_item(create=False):
+    """The gold of every inventory: the catalog's «Pieza de oro (po)», made if it is missing and `create`."""
+    gold = Item.objects.filter(name=GOLD, template__isnull=True).order_by("pk").first()
+    if gold is None and create:
+        gold = Item.objects.create(name=GOLD, description="Monedas de oro: la moneda de cuenta. 1 po cada una.")
+    return gold
+
+
+def gold_row(character):
+    """The character's gold in its inventory, put there with 0 if it had none (locks it for update)."""
+    row, _ = Inventory.objects.select_for_update().get_or_create(character=character, item=gold_item(create=True),
+                                                                 defaults={"quantity": 0})
+    return row
 BACKGROUND_MAX = 10000
 SHEET_TABS = [("res", gettext_noop("Resumen")), ("act", gettext_noop("Acciones")), ("spells", gettext_noop("Conjuros")), ("inv", gettext_noop("Inventario")),
               ("feats", gettext_noop("Rasgos")), ("bio", gettext_noop("Biografía"))]
@@ -113,6 +130,11 @@ class CharacterListView(CampaignMemberMixin, TemplateView):
                 .distinct().order_by("updated_at"))
             for pending in context["skill_requests"]:
                 pending.prefix = f"unica-{pending.pk}"  # the ids of its form's fields
+        if self.is_master:
+            # Races, classes… its players wrote by hand, waiting for the master (they play with them meanwhile).
+            context["answer_requests"] = list(in_campaign.filter(answers_review=Character.AnswersReview.PENDIENTE).order_by("name"))
+            for pending in context["answer_requests"]:
+                pending.answers = notifications.answers_text(notifications.own_answers(pending))
             # XP for the party: an NPC with it only for a while starts unticked.
             context["xp_party"] = [c for c in pcs if c.status == Character.Status.APROBADO]
             for character in context["xp_party"]:
@@ -196,10 +218,17 @@ def character_review(request, campaign, pk):
     master_only(request)
     character = get_object_or_404(Character, pk=pk, campaigns=campaign, status=Character.Status.PENDIENTE)
     if request.POST.get("accion") == "aprobar":
+        # Approving the character accepts what its player wrote by hand too: the sheet is final.
         character.status = Character.Status.APROBADO
-        character.save(update_fields=["status"])
+        character.answers_review, character.answers_note = Character.AnswersReview.DEFINITIVA, ""
+        character.save(update_fields=["status", "answers_review", "answers_note"])
+        notifications.notify_player(campaign, character, f"El máster ha aprobado a {character.name}: ya forma parte del "
+                                                         "grupo y su ficha es definitiva.",
+                                    notifications.sheet_url(campaign, character))
         msg = f"{character.name} ya forma parte del grupo."
     else:
+        notifications.notify_player(campaign, character, f"El máster ha rechazado a {character.name}. Puedes crear otro "
+                                                         "personaje.", reverse("creator", args=[campaign.pk]))
         msg = f"Has rechazado a {character.name}."
         character.delete()
     return respond(request, redirect_to=reverse("characters", args=[campaign.pk]), msg=msg)
@@ -458,25 +487,60 @@ def propose_unique_skill(request, character, data):
         except ValidationError as error:
             raise SheetError(" ".join(error.messages))
         return f"{character.name} tiene la habilidad única {name}."
+    again = skill.pk is not None and skill.status == UniqueSkill.Status.PENDIENTE
     skill.propose(name, description)
     skill.save()
-    return f"Propuesta enviada: el máster aprobará, cambiará o rechazará {name}."
+    # The masters are told; the player can use it meanwhile (it shows on the sheet as provisional).
+    who = request.user.get_short_name() or request.user.username
+    notifications.notify_masters(
+        request.campaign, f"{who} {'ha cambiado su propuesta de' if again else 'propone'} habilidad única para "
+                          f"{character.name}: «{name}». Apruébala, cámbiala o recházala.",
+        notifications.sheet_url(request.campaign, character, "habilidad-unica"), but=request.user)
+    return f"Propuesta enviada: puedes usar {name} mientras el máster la aprueba, la cambia o la rechaza."
 
 
-def review_unique_skill(skill, action, data):
-    """A master approves the proposal (with their changes, if any) or rejects it. Returns the message."""
+def review_unique_skill(skill, action, data, campaign):
+    """A master approves the proposal (with their changes, if any) or rejects it; its player is told (rejected, they
+    must update the sheet). Returns the message."""
     note = (data.get("nota") or "").strip()[:2000]
-    who = skill.character.name
+    character = skill.character
+    who, url = character.name, notifications.sheet_url(campaign, character, "habilidad-unica")
+    noted = f" Nota del máster: {note}" if note else ""
     if action == "rechazar":
         skill.reject(note)
-        return f"Has rechazado la habilidad única de {who}." + (" Verá tu nota." if note else "")
+        notifications.notify_player(campaign, character, f"El máster ha rechazado la habilidad única «{skill.name}» de {who}: "
+                                                         f"actualiza la ficha (corrígela o propón otra).{noted}", url)
+        return f"Has rechazado la habilidad única de {who}. Se lo hemos avisado" + (", con tu nota." if note else ".")
     name, description = _skill_text(data)
     changed = (name, description) != (skill.name, skill.description)
     try:
         skill.approve(name, description, note)
     except ValidationError as error:
         raise SheetError(" ".join(error.messages))
+    notifications.notify_player(campaign, character, f"El máster ha aprobado la habilidad única «{name}» de {who}"
+                                                     + (", con cambios" if changed else "") + f": ya es definitiva.{noted}", url)
     return f"{who} tiene la habilidad única {name}" + (", con tus cambios." if changed else ".")
+
+
+def review_answers(request, character, accept, data):
+    """A master accepts what the player wrote by hand (race, lineage, class, subclass): the sheet is final; or rejects
+    it, with a note: the player is told to update it (character_answers). Returns the message."""
+    if not request.is_master:
+        raise PermissionDenied("Solo el máster revisa lo que el jugador escribió a mano.")
+    if not character.answers_review:
+        raise SheetError(f"{character.name} no tiene nada escrito a mano por revisar.")
+    campaign, answers = request.campaign, notifications.answers_text(notifications.own_answers(character)) or "lo escrito a mano"
+    if accept:
+        character.answers_review, character.answers_note = Character.AnswersReview.DEFINITIVA, ""
+        notifications.notify_player(campaign, character, f"El máster ha aceptado {answers} de {character.name}: "
+                                                         "la ficha ya es definitiva.", notifications.sheet_url(campaign, character))
+        return f"Aceptado: {answers}. La ficha de {character.name} es definitiva."
+    note = (data.get("nota") or "").strip()[:2000]
+    character.answers_review, character.answers_note = Character.AnswersReview.RECHAZADA, note
+    notifications.notify_player(campaign, character, f"El máster ha rechazado {answers} de {character.name}: actualiza la "
+                                                     "ficha." + (f" Nota del máster: {note}" if note else ""),
+                                reverse("character_answers", args=[campaign.pk, character.pk]))
+    return f"Rechazado: {answers}. Le hemos avisado para que actualice la ficha" + (", con tu nota." if note else ".")
 
 
 def change_unique_skill(request, character, action, data):
@@ -542,9 +606,10 @@ def change_gimmick(request, character, action, data):
     return f"{character.name} tiene un gimmick más: {name}."
 
 
-class GimmickBankView(CampaignMemberMixin, TemplateView):
+class GimmickBankView(MasterRequiredMixin, TemplateView):
     """«Banco de gimmicks»: a hundred boss gimmicks by kind (data/gimmicks.json), each as a card, to start a unique
-    skill or a boss's dynamic from. The master gives one to a character from here, as one more gimmick to adapt."""
+    skill or a boss's dynamic from. The master gives one to a character from here, as one more gimmick to adapt. Only
+    for masters: the players write their own unique skills."""
     template_name = "gimmick_bank.html"
 
     def get_context_data(self, **kwargs):
@@ -590,7 +655,7 @@ def unique_skill_review(request, campaign, pk):
     back = reverse("characters", args=[campaign.pk])
     try:
         with transaction.atomic():
-            msg = review_unique_skill(skill, request.POST.get("accion"), request.POST)
+            msg = review_unique_skill(skill, request.POST.get("accion"), request.POST, campaign)
     except SheetError as error:
         return respond(request, redirect_to=back, error=True, msg=str(error))
     return respond(request, redirect_to=back, msg=msg)
@@ -626,6 +691,24 @@ def granted_sources(character):
     return [source for source in sources if source[3] is not None]
 
 
+def upgrade_counts(character, weapon=None, armor=None):
+    """How many upgrades of each kind a named character's weapon or armor has (game rule 26), to keep count of them:
+    [{"key", "label", "n", "max" (None: no limit), "plus" (what they add)}]. [] for a generic NPC's piece."""
+    if not character.named:
+        return []
+    if weapon is not None:
+        counts = [{"key": "golpe", "label": "Golpe", "n": weapon.handling_upgrades, "max": rules.MAX_HANDLING_UPGRADES,
+                   "plus": weapon.handling_upgrades}]
+        if weapon.damage_per_upgrade or weapon.damage_upgrades:
+            counts.append({"key": "dano", "label": "Daño", "n": weapon.damage_upgrades, "max": rules.MAX_DAMAGE_UPGRADES,
+                           "plus": weapon.damage_plus(character)})
+        return counts
+    if armor is not None:
+        return [{"key": "ap", "label": "AP", "n": armor.ap_upgrades, "max": None, "plus": armor.ap_upgrades},
+                {"key": "map", "label": "AP mágico", "n": armor.magic_ap_upgrades, "max": None, "plus": armor.magic_ap_upgrades}]
+    return []
+
+
 def sheet_context(request, campaign, character):
     user = request.user
     is_master = campaign.is_master(user)
@@ -649,9 +732,6 @@ def sheet_context(request, campaign, character):
         weapon, armor_row = getattr(item, "weapon", None), getattr(item, "armor", None)
         if weapon:
             kind, desc = gettext_noop("Arma"), f"Golpe {weapon.to_hit}"
-            handling, damage_ups = weapon.upgrades_for(character)
-            if handling or damage_ups:  # a named character's upgrades (game rule 26)
-                desc += f" · mejoras: +{handling} golpe, +{weapon.damage_plus(character)} daño"
         elif armor_row:
             kind = gettext_noop("Armadura")
             desc = (f"{armor_row.armor_type.type} · AP {armor_row.ap + armor_row.armor_type.ap}"
@@ -663,7 +743,8 @@ def sheet_context(request, campaign, character):
         template = item.template if item.template_id else item
         rows.append({"row": row, "item": item, "kind": kind, "desc": desc,
                      "weight": counters.item_weight(item) if weighing else None,
-                     "equipment": equipment, "equipped": bool(equipment and equipment.equipped),
+                     "equipment": equipment, "equipped": bool(equipment and equipment.equipped), "armor": armor_row,
+                     "ups": upgrade_counts(character, weapon, armor_row),
                      "edit_url": reverse("catalog_pieza_edit", args=[campaign.pk, template.pk])
                      if is_master and can_change_piece(user, campaign, template) else ""})
         if weapon and weapon.equipped:
@@ -686,6 +767,7 @@ def sheet_context(request, campaign, character):
             weapons.append({"item": item, "weapon": weapon, "to_hit": to_hit, "traits": traits, "attacks": attacks,
                             "row": row, "handling": handling, "damage_ups": damage_ups,
                             "damage_plus": weapon.damage_plus(character), "max_handling": rules.MAX_HANDLING_UPGRADES,
+                            "max_damage": rules.MAX_DAMAGE_UPGRADES, "ups": rows[-1]["ups"],
                             "edit_url": rows[-1]["edit_url"]})
 
     max_slot = rules.max_spell_slot(level)
@@ -739,7 +821,8 @@ def sheet_context(request, campaign, character):
         "stats": [{"abbr": rules.ABILITY_ABBR[key], "score": getattr(character, key),
                    "mod": rules.ability_modifier(getattr(character, key))} for key in rules.ABILITY_KEYS],
         "armor": armor, "max_ap": character.max_ap, "max_magic_ap": character.max_magic_ap,
-        "armor_source": (f"{armor.item.name} {armor.ap} + {armor.armor_type.type} {armor.armor_type.ap}" if armor else "Sin armadura")
+        "armor_source": (f"{armor.item.name} {armor.ap}" + (f" (+{armor.ap_upgrades} de mejoras)" if armor.ap_upgrades else "")
+                         + f" + {armor.armor_type.type} {armor.armor_type.ap}" if armor else "Sin armadura")
                         + (f" · ajuste del máster {character.ap_bonus:+d}" if character.ap_bonus else ""),
         # Knocked down / dead (house rule): how far it is from dying, and whether a second fall in this fight kills it.
         "knocked_down": character.knocked_down, "death_hp": character.death_hp,
@@ -755,17 +838,22 @@ def sheet_context(request, campaign, character):
         "own_abilities": [a for a in abilities if not (skill and a.ability_id == skill.ability_id) and not a.gimmick],
         "extra_dynamics": [a for a in abilities if a.gimmick and not (skill and a.ability_id == skill.ability_id)],
         "unique_skill": skill,
+        # What its player wrote by hand (race, class…) and whether a master has reviewed it.
+        "own_answers": notifications.answers_text(notifications.own_answers(character)) if character.answers_review else "",
         # A boss's unique skill is its dynamic: the master is told what it lacks to make its fight unique.
         "enemy_dynamic": is_master and is_named_enemy(character),
         "can_propose_skill": campaign.is_aegis and can_edit and (skill is None or skill.status != UniqueSkill.Status.APROBADA),
         "weapons": weapons, "spell_groups": sorted(spell_groups.items()), "max_slot": max_slot,
         "addon_groups": addons, "addon_dc": character.addon_save_dc if addons else None,
         "inventory": rows, "gold": gold.quantity if gold else 0,
+        # Gold is always in the inventory, with 0 if it has none: its row is made the first time it changes.
+        "gold_item": gold.item if gold else gold_item(), "gold_steps": GOLD_STEPS,
         # The master's own pieces (bespoke) and the hidden ones (game rule 28) are not offered to players.
         "catalog": (Item.objects.filter(template__isnull=True, **({} if is_master else {"bespoke": False, "hidden": False}))
                     .for_campaign(campaign).order_by("name") if can_edit else []),
-        # Weapon upgrades: only a named character's weapons take them (game rule 26), and the master gives them.
-        "upgradable": is_master and character.named,
+        # Weapon and armor upgrades: only a named character's take them (game rule 26). Its player upgrades them too,
+        # and the masters are told.
+        "upgradable": can_edit and character.named,
         "granted": granted,
         "history": history.select_related("session").order_by("session__number", "id"),
         # Its gallery: the portraits it can wear (the one it wears first) and the pictures of its story.
@@ -997,22 +1085,43 @@ def _equip(character, row):
     return f"{row.item.name}: {'puesta' if armor.equipped else 'quitada'}. AP {character.temp_ap}."
 
 
-UPGRADE_ACTIONS = ("mejora_golpe_mas", "mejora_golpe_menos", "mejora_dano_mas", "mejora_dano_menos")
+UPGRADE_ACTIONS = ("mejora_golpe_mas", "mejora_golpe_menos", "mejora_dano_mas", "mejora_dano_menos",
+                   "mejora_ap_mas", "mejora_ap_menos", "mejora_map_mas", "mejora_map_menos")
 
 
 def _upgrade(request, character, action):
-    """A weapon upgrade at the smith, or one taken back (game rule 26): handling, +1 to hit each up to +5; damage, the
-    weapon's damage per upgrade to all its attacks each. Only the master, and only a named character's weapon."""
-    if not request.is_master:
-        raise PermissionDenied("Solo el máster mejora las armas.")
+    """A weapon or armor upgrade at the smith, or one taken back (game rule 26). A weapon: handling, +1 to hit each up
+    to +5; damage, its damage per upgrade to all its attacks each, up to 5. An armor: +1 AP or +1 magic AP each. Only a
+    named character's pieces. The master gives them, or the character's player, and then the campaign's masters are
+    told: they see it in their notices, now or the next time they come in."""
     if not character.named:
         raise SheetError(f"{character.name} es un PNJ genérico: lleva las armas del catálogo, sin mejoras. "
                          "Márcalo como persona única si quieres mejorarlas.")
-    weapon = get_object_or_404(Weapon.objects.select_related("item"), item__inventory__pk=request.POST.get("valor"),
-                               item__inventory__character=character)
-    name = weapon.item.name
+    row = get_object_or_404(Inventory.objects.select_related("item"), pk=request.POST.get("valor"), character=character)
     step = 1 if action.endswith("_mas") else -1
-    if action.startswith("mejora_golpe"):
+    if action.startswith(("mejora_golpe", "mejora_dano")):
+        weapon = get_object_or_404(Weapon.objects.select_related("item"), item=row.item)
+        kind, msg = _upgrade_weapon(weapon, character, action.startswith("mejora_golpe"), step)
+        tab = "act"
+    else:
+        armor = get_object_or_404(Armor.objects.select_related("item", "armor_type"), item=row.item)
+        kind, msg = _upgrade_armor(armor, character, action.startswith("mejora_ap"), step)
+        tab = "inv"
+    if not request.is_master:
+        who = request.user.get_short_name() or request.user.username
+        of = f"del {kind[3:]}" if kind.startswith("el ") else f"de {kind}"
+        done = f"ha mejorado {kind}" if step > 0 else f"ha quitado una mejora {of}"
+        notifications.notify_masters(
+            request.campaign, f"{who} {done} de {row.item.name} ({character.name}). {msg}",
+            reverse("sheet", args=[request.campaign.pk, character.pk]) + f"?tab={tab}", but=request.user)
+        msg += " El máster ya lo sabe."
+    return msg
+
+
+def _upgrade_weapon(weapon, character, handling, step):
+    """One handling (`handling`) or damage upgrade more (`step` 1) or less (-1): (what it upgrades, the message)."""
+    name = weapon.item.name
+    if handling:
         value = weapon.handling_upgrades + step
         if value > rules.MAX_HANDLING_UPGRADES:
             raise SheetError(f"{name} ya tiene +{rules.MAX_HANDLING_UPGRADES} de maniobrabilidad, el máximo.")
@@ -1020,18 +1129,39 @@ def _upgrade(request, character, action):
             raise SheetError(f"{name} no tiene mejoras de maniobrabilidad.")
         weapon.handling_upgrades = value
         weapon.save(update_fields=["handling_upgrades"])
-        return f"{name}: maniobrabilidad +{value}, golpe {weapon.to_hit_bonus(character):+d}."
+        return "la maniobrabilidad", f"{name}: maniobrabilidad +{value}, golpe {weapon.to_hit_bonus(character):+d}."
     value = weapon.damage_upgrades + step
     if step > 0 and not weapon.damage_per_upgrade:
-        raise SheetError(f"{name} no tiene daño por mejora: ponlo en su ficha del catálogo.")
+        raise SheetError(f"{name} no tiene daño por mejora: el máster lo pone en su ficha del catálogo.")
     if value > rules.MAX_DAMAGE_UPGRADES:
-        raise SheetError(f"{name} ya tiene {rules.MAX_DAMAGE_UPGRADES} mejoras de daño.")
+        raise SheetError(f"{name} ya tiene {rules.MAX_DAMAGE_UPGRADES} mejoras de daño, el máximo.")
     if value < 0:
         raise SheetError(f"{name} no tiene mejoras de daño.")
     weapon.damage_upgrades = value
     weapon.save(update_fields=["damage_upgrades"])
     word = "mejora" if value == 1 else "mejoras"
-    return f"{name}: {value} {word} de daño, +{weapon.damage_plus(character)} al daño de cada ataque."
+    return "el daño", f"{name}: {value} {word} de daño, +{weapon.damage_plus(character)} al daño de cada ataque."
+
+
+def _upgrade_armor(armor, character, plain, step):
+    """One AP (`plain`) or magic AP upgrade more (`step` 1) or less (-1): (what it upgrades, the message). The point
+    is added to the piece's own AP; worn, the character has it at once, and loses it if it is taken back."""
+    name = armor.item.name
+    field, counter, label = ("ap", "ap_upgrades", "AP") if plain else ("magic_ap", "magic_ap_upgrades", "AP mágico")
+    value = getattr(armor, counter) + step
+    if value > rules.MAX_ARMOR_UPGRADES:
+        raise SheetError(f"{name} ya tiene {rules.MAX_ARMOR_UPGRADES} mejoras de {label}.")
+    if value < 0:
+        raise SheetError(f"{name} no tiene mejoras de {label}.")
+    setattr(armor, counter, value)
+    setattr(armor, field, getattr(armor, field) + step)
+    armor.save(update_fields=[counter, field])
+    if plain and armor.equipped:
+        maximum = armor_max_ap(armor, character.ap_bonus)
+        character.temp_ap = max(0, min(character.temp_ap + step, maximum)) if step > 0 else min(character.temp_ap, maximum)
+    total = getattr(armor, field) + getattr(armor.armor_type, field)
+    word = "mejora" if value == 1 else "mejoras"
+    return f"el {label}", f"{name}: {label} {total} ({value} {word} de {label})."
 
 
 def _apply(request, character, action, arg):
@@ -1117,7 +1247,9 @@ def _apply(request, character, action, arg):
         if not request.is_master:
             raise PermissionDenied("Solo el máster revisa las habilidades únicas.")
         skill = get_object_or_404(UniqueSkill, character=character, status=UniqueSkill.Status.PENDIENTE)
-        return review_unique_skill(skill, "rechazar" if action == "unica_rechazar" else "aprobar", post)
+        return review_unique_skill(skill, "rechazar" if action == "unica_rechazar" else "aprobar", post, request.campaign)
+    if action in ("propias_aceptar", "propias_rechazar"):
+        return review_answers(request, character, action == "propias_aceptar", post)
     if action in ("conjuro_ensenar", "conjuro_olvidar"):
         # Spells are given by the master (bought, learnt in the story...), not chosen when levelling up.
         if not request.is_master:
@@ -1221,14 +1353,22 @@ def _apply(request, character, action, arg):
                 row.quantity += quantity
                 row.save(update_fields=["quantity"])
         return f"{template.name}, al inventario."
+    if action in ("oro_mas", "oro_menos"):
+        # The master's quick steps (GOLD_STEPS): up or down at once, never below 0.
+        if not request.is_master:
+            raise PermissionDenied("Solo el máster sube o baja el oro de golpe: paga o recibe.")
+        if arg not in GOLD_STEPS:
+            raise SheetError("Ese paso de oro no existe.")
+        row = gold_row(character)
+        before = row.quantity
+        row.quantity = before + arg if action == "oro_mas" else max(0, before - arg)
+        row.save(update_fields=["quantity"])
+        return f"Oro de {name}: {before} → {row.quantity} po."
     if action in ("pagar", "recibir"):
         amount = _positive(post.get("cantidad"))
         if amount is None:
             raise SheetError("Escribe cuánto oro.")
-        gold = Item.objects.filter(name=GOLD, template__isnull=True).first()
-        if gold is None:
-            raise SheetError("El catálogo no tiene la pieza de oro.")
-        row, _ = Inventory.objects.get_or_create(character=character, item=gold, defaults={"quantity": 0})
+        row = gold_row(character)
         if action == "pagar" and row.quantity < amount:
             raise SheetError(f"{name} solo tiene {row.quantity} po.")
         row.quantity += amount if action == "recibir" else -amount
@@ -1479,8 +1619,8 @@ def character_edit(request, campaign, pk):
         "stats": [{"field": form[key], "abbr": rules.ABILITY_ABBR[key],
                    "mod": rules.ability_modifier(score(key)) if score(key) is not None else 0} for key in rules.ABILITY_KEYS],
         "score_max": rules.MASTER_MAX_SCORE,
-        "new_race_open": bool(form["new_race"].value() or form["new_race"].errors),
-        "new_class_open": bool(form["new_class"].value() or form["new_class"].errors),
+        "new_race_open": bool(form["new_race"].value() or form["new_race"].errors or form["new_subrace"].value()),
+        "new_class_open": bool(form["new_class"].value() or form["new_class"].errors or form["new_subclass"].value()),
         "weapon_open": bool(weapon_form.is_bound and (weapon_form.errors or weapon_form.data.get("weapon_name"))),
         "armor_open": bool(armor_form.is_bound and (armor_form.errors or armor_form.data.get("armor_name"))),
     })
@@ -1541,9 +1681,13 @@ def _new_draft(npc=False):
 
 def _initial(draft, step):
     if step == 0:
-        return {"race": draft.get("race"), "subrace": draft.get("subrace"), **(draft.get("race_custom") or {})}
+        return {"race": OTHER if draft.get("race_custom") is not None else draft.get("race"),
+                "subrace": OTHER if draft.get("subrace_custom") is not None else draft.get("subrace"),
+                **(draft.get("race_custom") or {}), "subrace_name": draft.get("subrace_custom") or ""}
     if step == 1:
-        return {"char_class": draft.get("char_class"), **(draft.get("class_custom") or {})}
+        return {"char_class": OTHER if draft.get("class_custom") is not None else draft.get("char_class"),
+                "subclass": OTHER if draft.get("subclass_custom") is not None else draft.get("subclass"),
+                **(draft.get("class_custom") or {}), "subclass_name": draft.get("subclass_custom") or ""}
     if step == 2:
         return {"method": draft.get("method", "puntos"), **draft.get("scores", {})}
     if step == 3:
@@ -1567,15 +1711,19 @@ def _keep_portrait(draft, form):
 
 def _store(draft, step, form):
     data = form.cleaned_data
+    # «Otra…»: its name (maybe empty, «Por concretar») instead of a choice of the catalog; None when one was chosen.
     if step == 0:
         draft["race"] = data["race"].pk if data.get("race") else None
         draft["subrace"] = data["subrace"].pk if data.get("subrace") else None
-        name = (data.get("race_name") or "").strip()
-        draft["race_custom"] = {"race_name": name, "race_speed": data.get("race_speed")} if name else None
+        draft["race_custom"] = ({"race_name": (data.get("race_name") or "").strip(), "race_speed": data.get("race_speed")}
+                                if data.get("other_race") else None)
+        draft["subrace_custom"] = (data.get("subrace_name") or "").strip() if data.get("other_subrace") else None
     elif step == 1:
         draft["char_class"] = data["char_class"].pk if data.get("char_class") else None
-        name = (data.get("class_name") or "").strip()
-        draft["class_custom"] = {"class_name": name, "class_magic": data.get("class_magic")} if name else None
+        draft["subclass"] = data["subclass"].pk if data.get("subclass") else None
+        draft["class_custom"] = ({"class_name": (data.get("class_name") or "").strip(), "class_magic": data.get("class_magic")}
+                                 if data.get("other_class") else None)
+        draft["subclass_custom"] = (data.get("subclass_name") or "").strip() if data.get("other_subclass") else None
     elif step == 2:
         draft["method"], draft["scores"] = data["method"], form.scores()
         draft["scores_done"] = True  # chosen, not only the start (the guide's tick)
@@ -1637,7 +1785,8 @@ def standard_order(char_class):
 def step_done(draft, npc=False):
     """Whether each step of the creator has what it needs, for the ticks of the guide."""
     scores_ok = bool(draft.get("scores_done")) and ScoresStepForm(_initial(draft, 2), free=npc).is_valid()
-    return [bool(draft.get("race") or draft.get("race_custom")), bool(draft.get("char_class") or draft.get("class_custom")),
+    return [bool(draft.get("race") or draft.get("race_custom") is not None),
+            bool(draft.get("char_class") or draft.get("class_custom") is not None),
             scores_ok, bool(draft.get("name")),
             bool(draft.get("weapons") or draft.get("armor") or draft.get("bespoke_weapon") or draft.get("bespoke_armor")),
             bool(draft.get("skill_name")), False]
@@ -1682,6 +1831,127 @@ def _target_step(going, step, skipped):
     if target in skipped:
         target += -1 if going == "atras" else 1
     return target
+
+
+def choice_cards(campaign, npc, chosen_race="", chosen_subrace="", chosen_class="", chosen_subclass=""):
+    """The races (with their lineages) and the classes (with their subclasses) as the creator's cards, the chosen ones
+    checked: for the creator and for a player correcting what the master rejected (character_answers)."""
+    catalog = {} if npc else {"bespoke": False}
+    # Races and classes as cards, with what they give at level 1 (shown when chosen). A master's NPC sees first the
+    # races and classes made for this campaign's NPCs (its kinds and its tiers), with how its NPCs use them.
+    race_list = list(Race.objects.filter(**catalog).prefetch_related(
+        Prefetch("subraces", queryset=Subrace.objects.filter(**catalog).order_by("name"))).order_by("name"))
+    class_list = list(CharacterClass.objects.filter(**catalog, **({} if campaign.is_aegis else {"aegis_only": False}))
+                      .prefetch_related(Prefetch("subclasses", queryset=Subclass.objects.filter(**catalog).order_by("name")))
+                      .order_by("name"))
+    race_gifts, class_gifts = {}, {}
+    for t in RaceAbility.objects.filter(race__in=race_list, level_required__lte=1).select_related("ability"):
+        race_gifts.setdefault(t.race_id, []).append(t.ability.name)
+    for t in ClassAbility.objects.filter(char_class__in=class_list, level_required__lte=1).select_related("ability"):
+        class_gifts.setdefault(t.char_class_id, []).append(t.ability.name)
+    npcs_by_race = {}
+    tiers = npc_tiers(campaign) if npc else {}
+    if npc:
+        npcs_by_race = dict(Character.objects.filter(campaigns=campaign, is_npc=True, template__isnull=True)
+                            .values_list("race").annotate(n=Count("id")).order_by())
+    races = [{"race": r, "checked": str(r.pk) == chosen_race, "gifts": race_gifts.get(r.pk, []), "npcs": npcs_by_race.get(r.pk, 0),
+              "subraces": [{"subrace": s, "checked": str(s.pk) == chosen_subrace} for s in r.subraces.all()]} for r in race_list]
+    classes = [{"c": c, "die": hit_die(c), "checked": str(c.pk) == chosen_class, "gifts": class_gifts.get(c.pk, []),
+                "tier": tiers.get(c.pk),
+                "subclasses": [{"subclass": sc, "checked": str(sc.pk) == chosen_subclass} for sc in c.subclasses.all()]}
+               for c in class_list]
+    if npc:
+        # The campaign's kinds and tiers first: the ones its NPCs use, the most used first.
+        own_races = sorted((r for r in races if r["race"].bespoke or r["npcs"]), key=lambda r: -r["npcs"])
+        race_groups = [g for g in [(gettext_noop("Los de tus PNJ"), own_races),
+                                   (gettext_noop("Razas del reglamento"), [r for r in races if r not in own_races])] if g[1]]
+        own_classes = sorted((c for c in classes if c["c"].bespoke or c["tier"]),
+                             key=lambda c: (c["tier"] or {}).get("typical", {}).get("level", 99))
+        class_groups = [g for g in [(gettext_noop("Los rangos de tus PNJ"), own_classes),
+                                    (gettext_noop("Clases del reglamento"), [c for c in classes if c not in own_classes])] if g[1]]
+    else:
+        race_groups, class_groups = [("", races)], [("", classes)]
+    return {"races": races, "race_groups": race_groups, "classes": classes, "class_groups": class_groups, "tiers": tiers}
+
+
+def _answer_initial(character):
+    """The character's race, lineage, class and subclass as the creator's forms take them: one written by hand is
+    «otra» with its name."""
+    initial = {}
+    for field, name_field in (("race", "race_name"), ("subrace", "subrace_name"), ("char_class", "class_name"),
+                              ("subclass", "subclass_name")):
+        part = getattr(character, field)
+        if part is None:
+            initial[field] = ""
+        elif part.bespoke:
+            initial[field], initial[name_field] = OTHER, part.name
+        else:
+            initial[field] = str(part.pk)
+    initial["race_speed"] = character.race.speed
+    initial["class_magic"] = character.char_class.magic
+    return initial
+
+
+@campaign_member
+def character_answers(request, campaign, pk):
+    """Its player changes the race, lineage, class and subclass of their character, with the creator's cards and its
+    «Otra…»: after a master rejected what they wrote by hand, or while it waits. Something written by hand again goes
+    to the masters to review; only choices of the list make the sheet final."""
+    character = get_object_or_404(Character.objects.select_related("race", "subrace", "char_class", "subclass"),
+                                  pk=pk, campaigns=campaign)
+    if not can_edit_character(request.user, character, campaign):
+        raise PermissionDenied("Esta ficha no es tuya.")
+    if not (request.is_master or character.answers_review):
+        messages.info(request, f"La raza y la clase de {character.name} ya son definitivas: pídele al máster si quieres cambiarlas.")
+        return redirect("sheet", campaign_id=campaign.pk, pk=character.pk)
+    data = request.POST if request.method == "POST" else _answer_initial(character)
+    race_form, class_form = RaceStepForm(data), ClassStepForm(data, aegis=campaign.is_aegis)
+    if request.method == "POST" and race_form.is_valid() and class_form.is_valid():
+        by_player = not request.is_master
+        r, c = race_form.cleaned_data, class_form.cleaned_data
+        with transaction.atomic():
+            if r["other_race"]:
+                character.race = bespoke.race(r.get("race_name"), r.get("race_speed"), by_player)
+            else:
+                character.race = r["race"]
+            if r["other_subrace"]:
+                character.subrace = bespoke.subrace(character.race, r.get("subrace_name"), by_player)
+            else:
+                character.subrace = r.get("subrace")
+            if c["other_class"]:
+                character.char_class = bespoke.char_class(c.get("class_name"), c.get("class_magic"), by_player)
+            else:
+                character.char_class = c["char_class"]
+            if c["other_subclass"]:
+                character.subclass = bespoke.subclass(character.char_class, c.get("subclass_name"), by_player)
+            else:
+                character.subclass = c.get("subclass")
+            character.save(update_fields=["race", "subrace", "char_class", "subclass"])
+            if by_player and notifications.own_answers(character):
+                notifications.ask_review_of_answers(campaign, character, request.user, "al actualizar su ficha")
+                messages.success(request, f"Ficha de {character.name} actualizada: el máster revisará lo que has escrito a mano.")
+            else:
+                character.answers_review, character.answers_note = Character.AnswersReview.DEFINITIVA, ""
+                character.save(update_fields=["answers_review", "answers_note"])
+                if by_player:
+                    who = request.user.get_short_name() or request.user.username
+                    notifications.notify_masters(campaign, f"{who} ha actualizado la raza y la clase de {character.name} con "
+                                                           "las de la lista.", notifications.sheet_url(campaign, character),
+                                                 but=request.user)
+                messages.success(request, f"Ficha de {character.name} actualizada.")
+        return redirect("sheet", campaign_id=campaign.pk, pk=character.pk)
+
+    def picked(form, name):
+        return OTHER if name in form.other else str(form.data.get(name, "") or "")
+    chosen = {"chosen_race": picked(race_form, "race"), "chosen_subrace": picked(race_form, "subrace"),
+              "chosen_class": picked(class_form, "char_class"), "chosen_subclass": picked(class_form, "subclass")}
+    cards = choice_cards(campaign, False, chosen["chosen_race"], chosen["chosen_subrace"], chosen["chosen_class"],
+                         chosen["chosen_subclass"])
+    return render(request, "character_answers.html", {
+        "campaign": campaign, "character": character, "is_master": request.is_master, "npc": False,
+        "race_form": race_form, "class_form": class_form, "other": OTHER, "subclass_level": rules.SUBCLASS_LEVEL,
+        "answers": notifications.answers_text(notifications.own_answers(character)), **chosen, **cards,
+    })
 
 
 @campaign_member
@@ -1764,9 +2034,14 @@ def _creator_context(request, campaign, draft, step, form, is_master, npc=False)
         for key in rules.ABILITY_KEYS:
             if str(form.data.get(key, "")).isdigit():
                 scores[key] = int(form.data[key])
-    chosen_race = str(form.data.get("race", "")) if bound and step == 0 else str(draft.get("race") or "")
-    chosen_subrace = str(form.data.get("subrace", "")) if bound and step == 0 else str(draft.get("subrace") or "")
-    chosen_class = str(form.data.get("char_class", "")) if bound and step == 1 else str(draft.get("char_class") or "")
+    # What is checked: the data sent back with its errors, or the draft («otra» for a race or class written by hand).
+    initial0, initial1 = _initial(draft, 0), _initial(draft, 1)
+    def picked(name, initial, at_step):
+        if bound and step == at_step:
+            return OTHER if name in getattr(form, "other", ()) else str(form.data.get(name, ""))
+        return str(initial.get(name) or "")
+    chosen_race, chosen_subrace = picked("race", initial0, 0), picked("subrace", initial0, 0)
+    chosen_class, chosen_subclass = picked("char_class", initial1, 1), picked("subclass", initial1, 1)
     chosen_weapons = [str(pk) for pk in (form.data.getlist("weapons") if bound and step == 4 else draft.get("weapons", []))]
     chosen_armor = str(form.data.get("armor", "")) if bound and step == 4 else str(draft.get("armor") or "")
     armor = Item.objects.filter(pk=draft.get("armor")).select_related("armor__armor_type").first()
@@ -1796,37 +2071,11 @@ def _creator_context(request, campaign, draft, step, form, is_master, npc=False)
     steps = [{"n": i, "num": num, "label": label, "current": i == step, "icon": STEP_ICONS[i], "done": done[i]}
              for num, (i, label) in enumerate(((i, label) for i, label in enumerate(STEPS)
                                                if campaign.is_aegis or i != UNIQUE_SKILL_STEP), start=1)]
-    # Races and classes as cards, with what they give at level 1 (shown when chosen). A master's NPC sees first the
-    # races and classes made for this campaign's NPCs (its kinds and its tiers), with how its NPCs use them.
-    race_list = list(Race.objects.filter(**catalog).prefetch_related("subraces").order_by("name"))
-    class_list = list(CharacterClass.objects.filter(**catalog, **({} if campaign.is_aegis else {"aegis_only": False}))
-                      .order_by("name"))
-    race_gifts, class_gifts = {}, {}
-    for t in RaceAbility.objects.filter(race__in=race_list, level_required__lte=1).select_related("ability"):
-        race_gifts.setdefault(t.race_id, []).append(t.ability.name)
-    for t in ClassAbility.objects.filter(char_class__in=class_list, level_required__lte=1).select_related("ability"):
-        class_gifts.setdefault(t.char_class_id, []).append(t.ability.name)
-    npcs_by_race = {}
-    tiers = npc_tiers(campaign) if npc else {}
-    if npc:
-        npcs_by_race = dict(Character.objects.filter(campaigns=campaign, is_npc=True, template__isnull=True)
-                            .values_list("race").annotate(n=Count("id")).order_by())
-    races = [{"race": r, "checked": str(r.pk) == chosen_race, "gifts": race_gifts.get(r.pk, []), "npcs": npcs_by_race.get(r.pk, 0),
-              "subraces": [{"subrace": s, "checked": str(s.pk) == chosen_subrace} for s in r.subraces.all()]} for r in race_list]
-    classes = [{"c": c, "die": hit_die(c), "checked": str(c.pk) == chosen_class, "gifts": class_gifts.get(c.pk, []),
-                "tier": tiers.get(c.pk)} for c in class_list]
-    if npc:
-        # The campaign's kinds and tiers first: the ones its NPCs use, the most used first.
-        own_races = sorted((r for r in races if r["race"].bespoke or r["npcs"]), key=lambda r: -r["npcs"])
-        race_groups = [g for g in [(gettext_noop("Los de tus PNJ"), own_races),
-                                   (gettext_noop("Razas del reglamento"), [r for r in races if r not in own_races])] if g[1]]
-        own_classes = sorted((c for c in classes if c["c"].bespoke or c["tier"]),
-                             key=lambda c: (c["tier"] or {}).get("typical", {}).get("level", 99))
-        class_groups = [g for g in [(gettext_noop("Los rangos de tus PNJ"), own_classes),
-                                    (gettext_noop("Clases del reglamento"), [c for c in classes if c not in own_classes])] if g[1]]
-    else:
-        race_groups, class_groups = [("", races)], [("", classes)]
+    cards = choice_cards(campaign, npc, chosen_race, chosen_subrace, chosen_class, chosen_subclass)
+    races, race_groups, classes, class_groups, tiers = (cards[k] for k in ("races", "race_groups", "classes", "class_groups", "tiers"))
     tier = tiers.get(char_class.pk) if char_class else None
+    subclass = Subclass.objects.filter(pk=draft.get("subclass")).first()
+    race_custom, class_custom = draft.get("race_custom"), draft.get("class_custom")
     return {
         "campaign": campaign, "is_master": is_master, "step": step, "form": form, "draft": draft, "npc": npc,
         "steps": steps, "current_step": next(s for s in steps if s["current"]), "intro": STEP_INTROS[step],
@@ -1835,12 +2084,18 @@ def _creator_context(request, campaign, draft, step, form, is_master, npc=False)
         "races": races, "race_groups": race_groups, "class_groups": class_groups, "tier": tier,
         "standard_order": ",".join(standard_order(char_class)),
         "race": race, "subrace": subrace,
-        "race_custom": (draft.get("race_custom") or {}).get("race_name", "") if npc else "",
+        # «Otra…»: its name, or «Por concretar» while it has none; "" when one of the list was chosen.
+        "race_custom": (race_custom.get("race_name") or bespoke.PENDING) if race_custom is not None else "",
+        "subrace_custom": (draft.get("subrace_custom") or bespoke.PENDING) if draft.get("subrace_custom") is not None else "",
+        "chosen_race": chosen_race, "chosen_subrace": chosen_subrace, "chosen_class": chosen_class,
+        "chosen_subclass": chosen_subclass, "other": OTHER, "subclass_level": rules.SUBCLASS_LEVEL,
         "race_traits": RaceAbility.objects.filter(race=race, level_required__lte=1).select_related("ability") if race else [],
         "subrace_traits": SubraceAbility.objects.filter(subrace=subrace, level_required__lte=1).select_related("ability") if subrace else [],
         "classes": classes,
         "char_class": char_class, "hit_die": hit_die(char_class),
-        "class_custom": (draft.get("class_custom") or {}).get("class_name", "") if npc else "",
+        "class_custom": (class_custom.get("class_name") or bespoke.PENDING) if class_custom is not None else "",
+        "subclass": subclass,
+        "subclass_custom": (draft.get("subclass_custom") or bespoke.PENDING) if draft.get("subclass_custom") is not None else "",
         "class_traits": ClassAbility.objects.filter(char_class=char_class, level_required__lte=1).select_related("ability") if char_class else [],
         "method": method,
         "stats": [{"key": key, "abbr": rules.ABILITY_ABBR[key], "label": ScoresStepForm.base_fields[key].label,
@@ -1871,12 +2126,21 @@ def _creator_context(request, campaign, draft, step, form, is_master, npc=False)
 @transaction.atomic
 def _create_character(request, campaign, draft, npc=False):
     is_master = campaign.is_master(request.user)
-    race_custom = (draft.get("race_custom") or {}) if npc else {}
-    class_custom = (draft.get("class_custom") or {}) if npc else {}
-    race = (bespoke.race(race_custom["race_name"], race_custom.get("race_speed")) if race_custom
+    # A race, lineage, class or subclass written by hand («Otra…»): made now, kept out of the players' lists. A player's
+    # waits for the master to give it its rules (and its name, if it had none: «Por concretar»).
+    race_custom, class_custom, by_player = draft.get("race_custom"), draft.get("class_custom"), not is_master
+    race = (bespoke.race(race_custom.get("race_name"), race_custom.get("race_speed"), by_player) if race_custom is not None
             else Race.objects.get(pk=draft["race"]))
-    char_class = (bespoke.char_class(class_custom["class_name"], class_custom.get("class_magic")) if class_custom
-                  else CharacterClass.objects.get(pk=draft["char_class"]))
+    char_class = (bespoke.char_class(class_custom.get("class_name"), class_custom.get("class_magic"), by_player)
+                  if class_custom is not None else CharacterClass.objects.get(pk=draft["char_class"]))
+    if draft.get("subrace_custom") is not None:
+        subrace_id = bespoke.subrace(race, draft["subrace_custom"], by_player).pk
+    else:
+        subrace_id = None if race_custom is not None else draft.get("subrace")
+    if draft.get("subclass_custom") is not None:
+        subclass_id = bespoke.subclass(char_class, draft["subclass_custom"], by_player).pk
+    else:
+        subclass_id = None if class_custom is not None else draft.get("subclass")
     scores = draft["scores"]
     level = (draft.get("level") or 1) if npc else 1
     if npc:
@@ -1888,7 +2152,7 @@ def _create_character(request, campaign, draft, npc=False):
         hp = first_level_hp(char_class, scores["constitution"]) or 1
         ac = 10 + rules.ability_modifier(scores["dexterity"])
     character = Character.objects.create(
-        name=draft["name"], race=race, subrace_id=None if race_custom else draft.get("subrace"), char_class=char_class,
+        name=draft["name"], race=race, subrace_id=subrace_id, char_class=char_class, subclass_id=subclass_id,
         player=player, is_npc=npc, level=level, xp=rules.XP_THRESHOLDS[level - 1],
         status=Character.Status.APROBADO if is_master else Character.Status.PENDIENTE,
         hp=hp, temp_hp=hp, ac=ac, unique_person=bool(npc and draft.get("unique_person")),
@@ -1914,7 +2178,22 @@ def _create_character(request, campaign, draft, npc=False):
         bespoke.give(character, bespoke.armor(draft["bespoke_armor"], campaign))  # worn instead of a catalog armor
     character.temp_ap = character.max_ap
     character.magic_points = character.magic_points_max  # what the class gives at its level, full
-    character.save(update_fields=["temp_ap", "magic_points"])
+    fields = ["temp_ap", "magic_points"]
+    if not is_master:
+        # A player's: the masters are told, with what was written by hand and the unique skill proposed. What was
+        # written by hand is provisional (they play with it) until a master reviews it.
+        answers = notifications.own_answers(character)
+        if answers:
+            character.answers_review = Character.AnswersReview.PENDIENTE
+            fields.append("answers_review")
+        who = request.user.get_short_name() or request.user.username
+        text = [f"{who} ha creado a {character.name}: espera tu aprobación."]
+        if answers:
+            text.append(f"Ha escrito a mano {notifications.answers_text(answers)}.")
+        if draft.get("skill_name") and campaign.is_aegis:
+            text.append(f"Propone la habilidad única «{draft['skill_name']}».")
+        notifications.notify_masters(campaign, " ".join(text), notifications.sheet_url(campaign, character), but=request.user)
+    character.save(update_fields=fields)
     return character
 
 
@@ -1940,8 +2219,10 @@ def level_up_plan(character, campaign):
         for link in link_model.objects.filter(**{field: source}, level_required=level).select_related("ability"):
             features.append({"source": f"{label} · {source.name}", "ability": link.ability})
     subclasses = []
-    if level >= rules.SUBCLASS_LEVEL and character.subclass_id is None:
-        for subclass in character.char_class.subclasses.order_by("name"):
+    # From level 3 without one: the class's subclasses, or «Otra subclase» written by hand (even a class with none).
+    subclass_level = level >= rules.SUBCLASS_LEVEL and character.subclass_id is None
+    if subclass_level:
+        for subclass in character.char_class.subclasses.filter(bespoke=False).order_by("name"):
             links = SubclassAbility.objects.filter(subclass=subclass, level_required__lte=level).select_related("ability")
             subclasses.append({"subclass": subclass, "features": [link.ability for link in links.order_by("level_required", "ability__name")]})
     feat_level = rules.is_feat_level(level, ruleset, char_class.name)
@@ -1968,7 +2249,7 @@ def level_up_plan(character, campaign):
         "level": level, "ruleset": ruleset, "aegis": aegis, "con": character.modifier("con"),
         # Aegis: the 1d4 typed by the player. SRD: the class hit die (None if its description does not say).
         "die": rules.LEVEL_UP_HIT_DIE if aegis else hit_die(char_class),
-        "features": features, "subclasses": subclasses, "feat_level": feat_level, "feats": feats,
+        "features": features, "subclasses": subclasses, "subclass_level": subclass_level, "feat_level": feat_level, "feats": feats,
         "magic_before": character.magic_points_max, "magic_after": magic,
         "spells": spells, "new_cantrips": new_cantrips, "new_spells": new_spells, "max_slot": max_slot,
     }
@@ -1992,6 +2273,9 @@ def apply_level_up(character_pk, level, form):
         done.append(f"dote {feat.name}")
     if data.get("subclass"):
         character.subclass = data["subclass"]
+        done.append(f"subclase {character.subclass.name}")
+    elif form.other_subclass() is not None:
+        character.subclass = bespoke.subclass(character.char_class, form.other_subclass(), getattr(form, "by_player", False))
         done.append(f"subclase {character.subclass.name}")
     magic_before = character.magic_points_max
     character.level = level
@@ -2057,6 +2341,7 @@ def level_up(request, campaign, pk):
         return redirect(sheet_url)
     plan = level_up_plan(character, campaign)
     form = LevelUpForm(request.POST if request.method == "POST" else None, character=character, plan=plan)
+    form.by_player = not request.is_master  # a subclass written by hand waits for the master
     if request.method == "POST":
         # The choices were made for one level: if it is done already (sent twice), do not repeat them.
         if request.POST.get("nivel") != str(plan["level"]):
@@ -2068,6 +2353,9 @@ def level_up(request, campaign, pk):
             except LevelUpError as error:
                 form.add_error(None, str(error))
             else:
+                if form.by_player and form.other_subclass() is not None:
+                    character.refresh_from_db()
+                    notifications.ask_review_of_answers(campaign, character, request.user, f"al subir al nivel {plan['level']}")
                 messages.success(request, msg)
                 return redirect(sheet_url)
     return render(request, "level_up.html", _level_up_context(request, campaign, character, plan, form))
@@ -2096,6 +2384,9 @@ def _level_up_context(request, campaign, character, plan, form):
         "asi_first": form.data.get("asi_first", "") if bound else "",
         "asi_second": form.data.get("asi_second", "") if bound else "",
         "subclasses": [{**option, "checked": str(option["subclass"].pk) == chosen_subclass} for option in plan["subclasses"]],
+        # «Otra subclase»: chosen before, or the only card when the class has none in the catalog.
+        "subclass_other": (bound and "subclass" in getattr(form, "other", ())) or (plan["subclass_level"] and not plan["subclasses"]),
+        "other": OTHER,
         "improvement_checked": choice == LevelUpForm.IMPROVEMENT,
         "feats": [{"feat": feat, "checked": str(feat.pk) == choice} for feat in plan["feats"]],
     }

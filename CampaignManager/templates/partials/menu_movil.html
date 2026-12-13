@@ -31,9 +31,12 @@ opens and closes without JavaScript; with it, mesa.js closes it on tapping outsi
                 </section>
                 {% endif %}
                 <section class="menu-movil-grupo" aria-labelledby="menu-movil-cuenta">
-                    <h2 id="menu-movil-cuenta" class="rotulo">{{ user.get_short_name|default:user.username }}</h2>
+                    <h2 id="menu-movil-cuenta" class="rotulo">{{ user.display_name }}</h2>
+                    <a href="{% url 'profile' user.username %}"><span>{% translate "Tu perfil" %}</span><small>{% translate "Foto, nombre y lo que cuentas de ti" %}</small></a>
+                    <a href="{% url 'settings' %}"><span>{% translate "Configuración" %}</span><small>{% translate "Perfil, apariencia, idioma, fichas, avisos y cuenta" %}</small></a>
+                    {% if nav_is_master %}<a href="{% url 'campaign_config' nav_campaign.pk %}"><span>{% translate "Configuración de la campaña" %}</span></a>
+                    <a href="{% url 'table_settings' nav_campaign.pk %}"><span>{% translate "Ajustes de la mesa" %}</span></a>{% endif %}
                     {% if user.is_staff %}<a href="{% url 'admin:index' %}"><span>{% translate "Administración" %}</span></a>{% endif %}
-                    {% if nav_is_master %}<a href="{% url 'table_settings' nav_campaign.pk %}"><span>{% translate "Ajustes de la mesa" %}</span></a>{% endif %}
                     <a href="{% url 'index' %}"><span>{% translate "Reglas" %}</span></a>
                     <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit"><span>{% translate "Cerrar sesión" %}</span></button></form>
                 </section>

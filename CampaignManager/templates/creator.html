@@ -50,83 +50,10 @@ and tiers of the campaign's own NPCs, each with its usual numbers, and can start
             {% if form.non_field_errors %}<div class="aviso">{{ form.non_field_errors }}</div>{% endif %}
 
             {% if step == 0 %}
-            {{ form.race.errors }}
-            {% for title, group in race_groups %}
-            <fieldset class="grupo-elecciones campo">
-                <legend class="sr-only">{% if title %}{% translate title %}{% else %}{% translate "Raza" %}{% endif %}</legend>
-                {% if title %}<h3 aria-hidden="true">{% translate title %} <span class="pastilla">{{ group|length }}</span></h3>{% endif %}
-                <div class="rejilla-elecciones">
-                    {% for r in group %}
-                    <label class="eleccion"><input type="radio" name="race" value="{{ r.race.pk }}"{% if r.checked %} checked{% endif %} data-raza>
-                        <span class="eleccion-cabeza"><span class="eleccion-icono" style="background:{{ r.race|avatar_color }}" aria-hidden="true">{{ r.race.name|initial }}</span>
-                            <span class="pila-s" style="gap:0"><strong>{{ r.race.name }}</strong>
-                                <span class="pequeno atenuado">{% translate "Velocidad" %} {{ r.race.speed }} m{% if r.subraces %} · {% blocktranslate count n=r.subraces|length %}{{ n }} linaje{% plural %}{{ n }} linajes{% endblocktranslate %}{% endif %}{% if r.npcs %} · {% blocktranslate count n=r.npcs %}{{ n }} PNJ{% plural %}{{ n }} PNJ{% endblocktranslate %}{% endif %}</span></span></span>
-                        {% if not r.race.bespoke %}<span class="pequeno atenuado">{{ r.race.description|plain|truncatechars:140 }}</span>{% endif %}
-                        {% if r.gifts %}<span class="eleccion-detalle"><b>{% translate "A nivel 1" %}:</b> {{ r.gifts|join:" · " }}</span>{% endif %}
-                    </label>
-                    {% endfor %}
-                </div>
-            </fieldset>
-            {% endfor %}
-            {{ form.subrace.errors }}
-            {% for r in races %}{% if r.subraces %}
-            <fieldset class="grupo-elecciones campo linaje-grupo" data-de-raza="{{ r.race.pk }}">
-                <legend class="etiqueta">{% blocktranslate with race=r.race.name %}Linaje de {{ race }}{% endblocktranslate %}</legend>
-                <div class="rejilla-elecciones">
-                    {% for s in r.subraces %}
-                    <label class="eleccion"><input type="radio" name="subrace" value="{{ s.subrace.pk }}"{% if s.checked %} checked{% endif %}>
-                        <strong>{{ s.subrace.name }}</strong>
-                        <span class="pequeno atenuado">{{ s.subrace.description|plain|truncatechars:150 }}</span>
-                    </label>
-                    {% endfor %}
-                </div>
-            </fieldset>
-            {% endif %}{% endfor %}
-            {% if npc %}
-            <details class="desplegable-extra"{% if form.race_name.value or form.race_name.errors %} open{% endif %}>
-                <summary>{% include "partials/icono.html" with nombre="mas" tam=18 %} {% translate "O una raza nueva" %}</summary>
-                <p class="ayuda">{% translate "Si la escribes, el PNJ será de esta raza y no de la elegida arriba. Queda guardada para tus próximos PNJ; los jugadores no la ven." %}</p>
-                <div class="fila-s" style="align-items:flex-start">
-                    <div style="flex:1 1 220px">{% include "partials/field.html" with field=form.race_name %}</div>
-                    <div style="flex:0 1 160px">{% include "partials/field.html" with field=form.race_speed %}</div>
-                </div>
-            </details>
-            {% endif %}
+            {% include "partials/creator_race.html" %}
 
             {% elif step == 1 %}
-            {{ form.char_class.errors }}
-            {% for title, group in class_groups %}
-            <fieldset class="grupo-elecciones campo">
-                <legend class="sr-only">{% if title %}{% translate title %}{% else %}{% translate "Clase" %}{% endif %}</legend>
-                {% if title %}<h3 aria-hidden="true">{% translate title %} <span class="pastilla">{{ group|length }}</span></h3>{% endif %}
-                <div class="rejilla-elecciones{% if npc %} anchas{% endif %}">
-                    {% for c in group %}
-                    <label class="eleccion" data-dado="{{ c.die|default:'' }}"><input type="radio" name="char_class" value="{{ c.c.pk }}"{% if c.checked %} checked{% endif %}>
-                        <span class="eleccion-cabeza"><span class="eleccion-icono" style="background:{{ c.c|avatar_color }}" aria-hidden="true">{{ c.c.name|initial }}</span>
-                            <span class="pila-s" style="gap:0"><strong>{{ c.c.name }}{% if c.c.aegis_only %} <span class="pastilla p-teal">Aegis</span>{% endif %}</strong>
-                                {% if c.tier %}<span class="pequeno atenuado">{% blocktranslate count n=c.tier.n %}{{ n }} PNJ de la campaña{% plural %}{{ n }} PNJ de la campaña{% endblocktranslate %}</span>
-                                {% else %}<span class="pequeno atenuado">{% if c.c.primary_ability %}{{ c.c.primary_ability }}{% endif %}{% if c.die %} · d{{ c.die }}{% endif %}{% if c.c.magic == "combate" %} · {% translate "magia de combate" %}{% endif %}</span>{% endif %}</span></span>
-                        {% if c.tier %}<span class="datos-rango">
-                            <span>{% translate "Nivel" %} {{ c.tier.level }}</span><span>{% translate "Vida" %} {{ c.tier.hp }}</span>
-                            <span>{% translate "CA" %} {{ c.tier.ac }}</span><span>AP {{ c.tier.ap }}</span></span>{% endif %}
-                        {% if c.c.magic == "combate" and not c.tier %}<span class="pequeno atenuado">{% translate "Añadidos en vez de conjuros." %}</span>{% endif %}
-                        {% if c.gifts %}<span class="eleccion-detalle"><b>{% translate "A nivel 1" %}:</b> {{ c.gifts|join:" · " }}</span>
-                        {% elif c.tier %}<span class="eleccion-detalle">{% blocktranslate with level=c.tier.typical.level hp=c.tier.typical.hp ac=c.tier.typical.ac %}El típico: nivel {{ level }}, {{ hp }} de vida y CA {{ ac }}. Lo tendrás ya puesto en «Nombre, retrato y trasfondo».{% endblocktranslate %}</span>{% endif %}
-                    </label>
-                    {% endfor %}
-                </div>
-            </fieldset>
-            {% endfor %}
-            {% if npc %}
-            <details class="desplegable-extra"{% if form.class_name.value or form.class_name.errors %} open{% endif %}>
-                <summary>{% include "partials/icono.html" with nombre="mas" tam=18 %} {% translate "O una clase nueva (un rango nuevo)" %}</summary>
-                <p class="ayuda">{% translate "Si la escribes, el PNJ será de esta clase. Su magia decide los puntos de magia por nivel." %}</p>
-                <div class="fila-s" style="align-items:flex-start">
-                    <div style="flex:1 1 220px">{% include "partials/field.html" with field=form.class_name %}</div>
-                    <div style="flex:0 1 220px">{% include "partials/field.html" with field=form.class_magic %}</div>
-                </div>
-            </details>
-            {% endif %}
+            {% include "partials/creator_class.html" %}
 
             {% elif step == 2 %}
             <div class="pila" data-reparto-caja data-metodo="{{ method }}" data-total="{{ points_total }}" data-estandar="{{ standard|join:',' }}"
@@ -286,7 +213,7 @@ and tiers of the campaign's own NPCs, each with its usual numbers, and can start
                 <p class="ayuda">{% if is_master %}{% translate "La habilidad que solo tiene este personaje en la campaña. Como la escribes tú, queda aprobada." %}{% else %}{% translate "La habilidad que solo tiene tu personaje en la campaña. El máster la aprobará, la cambiará o la rechazará. Puedes dejarla en blanco y proponerla más tarde desde la ficha." %}{% endif %}</p>
                 <p class="ayuda">{% translate "Mejor si es un gimmick: algo que cambie cómo se juega el combate (una regla del juego que rompe), con números concretos y que se pueda llevar a mano en la mesa. Solo hacen falta el nombre y qué hace; lo demás, si lo tienes." %}</p>
                 <div class="pila-s campos-gimmick" data-campos-gimmick>
-                    {% include "partials/gimmick_bank_picker.html" with prefix="creador" %}
+                    {% if is_master %}{% include "partials/gimmick_bank_picker.html" with prefix="creador" %}{% endif %}
                     {% include "partials/field.html" with field=form.name %}
                     {% include "partials/field.html" with field=form.rule %}
                     {% include "partials/field.html" with field=form.description %}
@@ -295,7 +222,7 @@ and tiers of the campaign's own NPCs, each with its usual numbers, and can start
                     {% include "partials/field.html" with field=form.table %}
                     {% include "partials/field.html" with field=form.counter %}
                 </div>
-                {% gimmick_bank_json %}
+                {% if is_master %}{% gimmick_bank_json %}{% endif %}
             </div>
 
             {% else %}
@@ -307,10 +234,10 @@ and tiers of the campaign's own NPCs, each with its usual numbers, and can start
             <div class="resumen-partes">
                 <button type="submit" class="parte{% if race or race_custom %} lista{% else %} vacia{% endif %}" name="ir" value="paso-0" formnovalidate>
                     <span class="parte-cabeza">{% include "partials/icono.html" with nombre="raza" %}{% translate "Raza" %}</span>
-                    <span>{% if race_custom %}{{ race_custom }}{% else %}{{ race.name|default:"—" }}{% if subrace %} ({{ subrace.name }}){% endif %}{% endif %}</span></button>
+                    <span>{% if race_custom %}{{ race_custom }}{% else %}{{ race.name|default:"—" }}{% if subrace_custom %} ({{ subrace_custom }}){% elif subrace %} ({{ subrace.name }}){% endif %}{% endif %}</span></button>
                 <button type="submit" class="parte{% if char_class or class_custom %} lista{% else %} vacia{% endif %}" name="ir" value="paso-1" formnovalidate>
                     <span class="parte-cabeza">{% include "partials/icono.html" with nombre="clase" %}{% translate "Clase" %}</span>
-                    <span>{% if class_custom %}{{ class_custom }}{% else %}{{ char_class.name|default:"—" }}{% endif %} · {% translate "nivel" %} {{ level }}</span></button>
+                    <span>{% if class_custom %}{{ class_custom }}{% else %}{{ char_class.name|default:"—" }}{% endif %}{% if subclass_custom %} ({{ subclass_custom }}){% elif subclass and not class_custom %} ({{ subclass.name }}){% endif %} · {% translate "nivel" %} {{ level }}</span></button>
                 <button type="submit" class="parte lista" name="ir" value="paso-4" formnovalidate>
                     <span class="parte-cabeza">{% include "partials/icono.html" with nombre="equipo" %}{% translate "Equipo" %}</span>
                     <span class="pequeno" style="color:var(--text)">{% for w in weapons %}{{ w.name }}, {% endfor %}{% if bespoke_weapon %}{{ bespoke_weapon.name }} ({% translate "arma única" %}), {% endif %}{% if bespoke_armor %}{{ bespoke_armor.name }} ({{ bespoke_armor.type }}, AP {{ bespoke_armor.ap }}){% else %}{{ armor.name|default:_("sin armadura") }}{% endif %}</span></button>
@@ -344,8 +271,8 @@ and tiers of the campaign's own NPCs, each with its usual numbers, and can start
                 <div class="carta-viva-retrato" style="background:{{ draft.name|default:'?'|avatar_color }}">{% if portrait_url %}<img src="{{ portrait_url }}" alt="" referrerpolicy="no-referrer" style="{{ portrait_url|encuadre }}">{% else %}<span data-vivo="inicial">{{ draft.name|initial }}</span>{% endif %}</div>
                 <div class="carta-viva-cuerpo">
                     <span class="carta-viva-nombre{% if not draft.name %} vacio{% endif %}" data-vivo="nombre" data-vacio="{% translate 'Sin nombre' %}">{{ draft.name|default:_("Sin nombre") }}</span>
-                    <span class="carta-viva-sub"><span data-vivo="raza">{% if race_custom %}{{ race_custom }}{% else %}{{ race.name|default:"—" }}{% endif %}</span><span data-vivo="linaje">{% if subrace and not race_custom %} ({{ subrace.name }}){% endif %}</span>
-                        · <span data-vivo="clase">{% if class_custom %}{{ class_custom }}{% else %}{{ char_class.name|default:"—" }}{% endif %}</span>
+                    <span class="carta-viva-sub"><span data-vivo="raza">{% if race_custom %}{{ race_custom }}{% else %}{{ race.name|default:"—" }}{% endif %}</span><span data-vivo="linaje">{% if subrace_custom %} ({{ subrace_custom }}){% elif subrace and not race_custom %} ({{ subrace.name }}){% endif %}</span>
+                        · <span data-vivo="clase">{% if class_custom %}{{ class_custom }}{% else %}{{ char_class.name|default:"—" }}{% endif %}</span><span data-vivo="subclase">{% if subclass_custom %} ({{ subclass_custom }}){% elif subclass and not class_custom %} ({{ subclass.name }}){% endif %}</span>
                         · {% translate "nivel" %} <span data-vivo="nivel">{{ level }}</span>{% if player %} · {{ player.username }}{% endif %}</span>
                     <div class="mini-stats">{% for s in stats %}<div data-stat="{{ s.key }}"><small>{{ s.abbr }}</small><b>{{ s.value }}</b><span>{{ s.mod|signed }}</span></div>{% endfor %}</div>
                     <div class="mini-datos">

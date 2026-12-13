@@ -2,6 +2,8 @@
 from django import forms
 from django.db.models import Exists, OuterRef, Q
 from django.forms import inlineformset_factory
+from django.utils import translation
+from django.utils.translation import gettext, gettext_lazy as _l
 
 from almacen.fields import ImagenURLFormField
 from almacen.widgets import SelectorImagen
@@ -330,63 +332,109 @@ class LocationForm(forms.ModelForm):
 # (as primary keys) in the session until the last step.
 # ---------------------------------------------------------------------------
 
+# The card «Otra…» of a creator's step: a race, lineage, class or subclass not in the list, written by hand (its name
+# can wait: the master writes it later).
+OTHER = "otra"
+
+
+def _take_other(form, *names):
+    """The fields whose radio says «Otra…»: emptied in the form's data (not a choice of the catalog) and returned."""
+    chosen = set()
+    if form.is_bound:
+        data = form.data.copy()
+        for name in names:
+            if data.get(name) == OTHER:
+                data[name] = ""
+                chosen.add(name)
+        form.data = data
+    return chosen
+
+
 class RaceStepForm(forms.Form):
+    """The race and its lineage, from the catalog or written by hand («Otra raza», «Otro linaje»). A player's are kept
+    out of the catalog lists and the master gives them their rules later; a master's NPC may use the master's own races."""
     race = forms.ModelChoiceField(Race.objects.filter(bespoke=False).order_by("name"), label="Raza", widget=forms.RadioSelect,
-                                  error_messages={"required": "Elige una raza."})
-    subrace = forms.ModelChoiceField(Subrace.objects.order_by("name"), label="Linaje", required=False, widget=forms.RadioSelect)
-    # NPCs only: a race the master writes (an immortal, a beast...). It takes the place of the one chosen.
-    race_name = forms.CharField(label="O una raza nueva", required=False, max_length=100)
+                                  required=False)
+    subrace = forms.ModelChoiceField(Subrace.objects.filter(bespoke=False).order_by("name"), label="Linaje", required=False,
+                                     widget=forms.RadioSelect)
+    race_name = forms.CharField(label="Nombre de la raza", required=False, max_length=100,
+                                help_text="Si aún no lo sabes, déjalo vacío: queda «Por concretar».")
     race_speed = forms.IntegerField(label="Velocidad (m)", required=False, min_value=0, max_value=200, initial=9)
+    subrace_name = forms.CharField(label="Nombre del linaje", required=False, max_length=100,
+                                   help_text="Vacío: queda «Por concretar».")
 
     def __init__(self, *args, npc=False, **kwargs):
         super().__init__(*args, **kwargs)
+        self.other = _take_other(self, "race", "subrace")
         if npc:
             self.fields["race"].queryset = Race.objects.order_by("name")  # the master's own races too
-            self.fields["race"].required = False
-        else:
-            del self.fields["race_name"], self.fields["race_speed"]
+            self.fields["subrace"].queryset = Subrace.objects.order_by("name")
 
     def clean(self):
         cleaned = super().clean()
-        if (cleaned.get("race_name") or "").strip():
-            cleaned["race"], cleaned["subrace"] = None, None
-            return cleaned
         race, subrace = cleaned.get("race"), cleaned.get("subrace")
-        if race is None:
-            if "race_name" in self.fields and not self.has_error("race"):
-                self.add_error("race", "Elige una raza o escribe una nueva.")
+        # A race of the list wins over a name left written; with none chosen, a name is a race of its own (or «Otra»).
+        if race is None and ("race" in self.other or (cleaned.get("race_name") or "").strip()):
+            cleaned["other_race"], cleaned["race"], cleaned["subrace"] = True, None, None
+            cleaned["other_subrace"], cleaned["subrace_name"] = False, ""
             return cleaned
+        cleaned["other_race"], cleaned["race_name"] = False, ""
+        if race is None:
+            if not self.has_error("race"):
+                self.add_error("race", "Elige una raza o «Otra raza».")
+            return cleaned
+        if subrace is None and ("subrace" in self.other or (cleaned.get("subrace_name") or "").strip()):
+            cleaned["other_subrace"] = True
+            return cleaned
+        cleaned["other_subrace"], cleaned["subrace_name"] = False, ""
         if subrace is not None and subrace.race_id != race.pk:
             self.add_error("subrace", f"{subrace} es un linaje de {subrace.race}, no de {race}.")
-        elif subrace is None and race.subraces.exists():
-            self.add_error("subrace", f"Elige el linaje de {race}.")
+        elif subrace is None and race.subraces.filter(pk__in=self.fields["subrace"].queryset).exists():
+            self.add_error("subrace", f"Elige el linaje de {race} o «Otro linaje».")
         return cleaned
 
 
 class ClassStepForm(forms.Form):
+    """The class and, if wanted already, its subclass: from the catalog or written by hand («Otra clase», «Otra
+    subclase»). The subclass can wait: it is chosen on going up to level 3."""
     char_class = forms.ModelChoiceField(CharacterClass.objects.filter(bespoke=False).order_by("name"), label="Clase",
-                                        widget=forms.RadioSelect, error_messages={"required": "Elige una clase."})
-    # NPCs only: a class the master writes, with the magic it gives.
-    class_name = forms.CharField(label="O una clase nueva", required=False, max_length=100)
+                                        widget=forms.RadioSelect, required=False)
+    subclass = forms.ModelChoiceField(Subclass.objects.filter(bespoke=False).order_by("name"), label="Subclase", required=False,
+                                      widget=forms.RadioSelect)
+    class_name = forms.CharField(label="Nombre de la clase", required=False, max_length=100,
+                                 help_text="Si aún no lo sabes, déjalo vacío: queda «Por concretar».")
     class_magic = forms.ChoiceField(label="Su magia", required=False, choices=CharacterClass.Magic.choices,
                                     initial=CharacterClass.Magic.NINGUNA)
+    subclass_name = forms.CharField(label="Nombre de la subclase", required=False, max_length=100,
+                                    help_text="Vacío: queda «Por concretar».")
 
     def __init__(self, *args, npc=False, aegis=True, **kwargs):
         super().__init__(*args, **kwargs)
+        self.other = _take_other(self, "char_class", "subclass")
         if npc:
             self.fields["char_class"].queryset = CharacterClass.objects.order_by("name")
-            self.fields["char_class"].required = False
-        else:
-            del self.fields["class_name"], self.fields["class_magic"]
+            self.fields["subclass"].queryset = Subclass.objects.order_by("name")
         if not aegis:  # a campaign with the standard SRD: not our own classes
             self.fields["char_class"].queryset = self.fields["char_class"].queryset.filter(aegis_only=False)
 
     def clean(self):
         cleaned = super().clean()
-        if (cleaned.get("class_name") or "").strip():
-            cleaned["char_class"] = None
-        elif "class_name" in self.fields and cleaned.get("char_class") is None and not self.has_error("char_class"):
-            self.add_error("char_class", "Elige una clase o escribe una nueva.")
+        char_class, subclass = cleaned.get("char_class"), cleaned.get("subclass")
+        if char_class is None and ("char_class" in self.other or (cleaned.get("class_name") or "").strip()):
+            cleaned["other_class"], cleaned["char_class"] = True, None
+        else:
+            cleaned["other_class"], cleaned["class_name"] = False, ""
+            if char_class is None:
+                if not self.has_error("char_class"):
+                    self.add_error("char_class", "Elige una clase o «Otra clase».")
+                return cleaned
+        if subclass is None and ("subclass" in self.other or (cleaned.get("subclass_name") or "").strip()):
+            cleaned["other_subclass"], cleaned["subclass"] = True, None
+            return cleaned
+        cleaned["other_subclass"], cleaned["subclass_name"] = False, ""
+        if subclass is not None and (char_class is None or subclass.char_class_id != char_class.pk):
+            self.add_error("subclass", f"{subclass} es una subclase de {subclass.char_class}"
+                                       f"{f', no de {char_class}' if char_class else ''}.")
         return cleaned
 
 
@@ -562,6 +610,10 @@ class CharacterMasterForm(forms.ModelForm):
     new_class = forms.CharField(label="O una clase nueva", required=False, max_length=100)
     new_class_magic = forms.ChoiceField(label="Su magia", required=False, choices=CharacterClass.Magic.choices,
                                         initial=CharacterClass.Magic.NINGUNA)
+    new_subrace = forms.CharField(label="O un linaje nuevo", required=False, max_length=100,
+                                  help_text="De la raza elegida (o de la nueva).")
+    new_subclass = forms.CharField(label="O una subclase nueva", required=False, max_length=100,
+                                   help_text="De la clase elegida (o de la nueva).")
 
     class Meta:
         model = Character
@@ -661,6 +713,11 @@ class CharacterMasterForm(forms.ModelForm):
             cleaned["subclass"] = None
         elif cleaned.get("char_class") is None:
             self.add_error("char_class", "Elige una clase o escribe una nueva.")
+        # A lineage or a subclass written anew, of the race and class it ends up with.
+        if (cleaned.get("new_subrace") or "").strip() and cleaned.get("race"):
+            cleaned["subrace"] = bespoke.subrace(cleaned["race"], cleaned["new_subrace"])
+        if (cleaned.get("new_subclass") or "").strip() and cleaned.get("char_class"):
+            cleaned["subclass"] = bespoke.subclass(cleaned["char_class"], cleaned["new_subclass"])
         race, subrace = cleaned.get("race"), cleaned.get("subrace")
         if race and subrace and subrace.race_id != race.pk:
             self.add_error("subrace", f"{subrace.name} es un linaje de {subrace.race}, no de {race}.")
@@ -767,8 +824,10 @@ class LevelUpForm(forms.Form):
     # SRD: the class hit die, fixed or rolled; typed when the class does not say which die it uses.
     hp_method = forms.ChoiceField(choices=HP_METHODS, initial="fijo", label="Puntos de golpe", widget=forms.RadioSelect)
     hp_gain = forms.IntegerField(min_value=1, max_value=99, label="Puntos de golpe ganados")
-    subclass = forms.ModelChoiceField(Subclass.objects.none(), label="Subclase", widget=forms.RadioSelect,
-                                      error_messages={"required": "Elige una subclase."})
+    subclass = forms.ModelChoiceField(Subclass.objects.none(), label="Subclase", widget=forms.RadioSelect, required=False)
+    # «Otra subclase»: one not in the list, written by hand (its name can wait for the master).
+    subclass_name = forms.CharField(label="Nombre de la subclase", required=False, max_length=100,
+                                    help_text="Vacío: queda «Por concretar».")
     spells = forms.ModelMultipleChoiceField(Spell.objects.none(), required=False, label="Conjuros nuevos",
                                             widget=forms.CheckboxSelectMultiple)
     # At a feat level with feats to choose: "caracteristica" or the pk of a feat.
@@ -789,10 +848,11 @@ class LevelUpForm(forms.Form):
             self.fields["spells"].queryset = Spell.objects.filter(pk__in=[spell.pk for spell in plan["spells"]])
         else:
             del self.fields["spells"]
-        if plan["subclasses"]:
-            self.fields["subclass"].queryset = character.char_class.subclasses.all()
+        self.other = _take_other(self, "subclass")
+        if plan["subclass_level"]:
+            self.fields["subclass"].queryset = Subclass.objects.filter(pk__in=[s["subclass"].pk for s in plan["subclasses"]])
         else:
-            del self.fields["subclass"]
+            del self.fields["subclass"], self.fields["subclass_name"]
         if not plan["feat_level"]:
             del self.fields["choice"], self.fields["asi_first"], self.fields["asi_second"]
         elif plan["feats"]:
@@ -830,8 +890,18 @@ class LevelUpForm(forms.Form):
                 points[key] = points.get(key, 0) + 1
         return points
 
+    def other_subclass(self):
+        """«Otra subclase» chosen (or a name written with none of the list): the name, maybe empty; else None."""
+        if "subclass" not in self.fields or self.cleaned_data.get("subclass") is not None:
+            return None
+        name = (self.cleaned_data.get("subclass_name") or "").strip()
+        return name if ("subclass" in self.other or name) else None
+
     def clean(self):
         cleaned = super().clean()
+        if "subclass" in self.fields and cleaned.get("subclass") is None and self.other_subclass() is None \
+                and not self.has_error("subclass"):
+            self.add_error("subclass", "Elige una subclase o «Otra subclase».")
         if not self.plan["feat_level"] or self.feat() is not None or self.errors.get("choice"):
             return cleaned
         for name in ("asi_first", "asi_second"):
@@ -867,6 +937,68 @@ class CampaignBasicsForm(forms.ModelForm):
                    # As big as the title it will be (editores.css).
                    "name": forms.TextInput(attrs={"class": "entrada-titulo", "placeholder": "Nombre de la campaña",
                                                   "autocomplete": "off"})}
+
+
+class CampaignConfigForm(forms.ModelForm):
+    """«Configuración de la campaña», its general part: the first tab of the assistant (CampaignBasicsForm), its
+    clock in the world and the master's notice, in one form."""
+
+    class Meta:
+        model = Campaign
+        fields = ["name", "description", "start_date", "ruleset", "status", "notice", "world_year", "world_day", "time_zone"]
+        labels = {**CampaignBasicsForm.Meta.labels, "notice": "Aviso del máster", "world_year": "Año en el mundo",
+                  "world_day": "Día en el mundo", "time_zone": "Zona horaria"}
+        help_texts = {**CampaignBasicsForm.Meta.help_texts,
+                      "ruleset": "Aegis es nuestra variante del SRD (vida 1d4 por nivel, habilidades únicas...). "
+                                 "Cuenta desde la próxima subida de nivel, personaje o habilidad única.",
+                      "notice": "Sale en la portada de la campaña: la próxima sesión, qué traer...",
+                      "world_year": "El año en curso dentro del mundo, como lo contéis: «2401-2402 dk».",
+                      "world_day": "El día en el mundo, p. ej. «3 de Brumario». Vacío: no se dice.",
+                      "time_zone": "El reloj que comparte todo el mundo de la campaña (la capa del tiempo del mapa lo muestra)."}
+        widgets = {**CampaignBasicsForm.Meta.widgets, "notice": forms.Textarea(attrs={"rows": 3})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["time_zone"].widget = forms.Select(choices=time_zone_choices())
+
+
+class UserSettingsForm(forms.ModelForm):
+    """«Configuración»: what each user sets for themselves (preferences.py)."""
+    language = forms.ChoiceField(label=_l("Idioma"),
+                                 help_text=_l("El de las páginas, entres desde donde entres. También está en el engranaje."))
+
+    class Meta:
+        model = User
+        fields = ["avatar", "first_name", "bio", "email", "language", "text_size", "high_contrast", "motion",
+                  "show_backdrop", "sheet_view", "login_notice"]
+        labels = {"avatar": _l("Foto de perfil"), "bio": _l("Sobre ti"), "first_name": _l("Nombre que ven los demás"), "email": _l("Correo electrónico"),
+                  "text_size": _l("Tamaño de la letra"), "high_contrast": _l("Contraste alto"),
+                  "motion": _l("Animaciones y clima en movimiento"), "show_backdrop": _l("Fondo y clima de la campaña"),
+                  "sheet_view": _l("Cómo abrir las fichas"), "login_notice": _l("Avisos al entrar")}
+        help_texts = {"avatar": _l("Sube una (o arrástrala, o pega su enlace) y elige qué parte se ve. Sale en tu perfil, en el engranaje y donde aparezcas en las mesas."),
+                      "bio": _l("Lo que quieras contar: quién eres, a qué te gusta jugar, tus personajes favoritos… Admite **negrita**, *cursiva*, _subrayado_ y -tachado-."),
+                      "first_name": _l("En la cabecera, en los avisos y en la mesa. Vacío: tu usuario."),
+                      "email": _l("Solo para ti y los administradores: no lo ve nadie más."),
+                      "text_size": _l("Agranda o achica toda la página, letra y botones."),
+                      "high_contrast": _l("Texto más oscuro y líneas más marcadas."),
+                      "motion": _l("Reducido: sin animaciones, y la lluvia, la nieve o la niebla quietas."),
+                      "show_backdrop": _l("La imagen difuminada detrás de las páginas y la lluvia, nieve… dibujadas encima."),
+                      "sheet_view": _l("La vista con la que se abre cualquier ficha. Se cambia también en cada ficha."),
+                      "login_notice": _l("Al entrar, te dice cuántos avisos tienes sin leer.")}
+        widgets = {"text_size": forms.RadioSelect, "motion": forms.RadioSelect, "sheet_view": forms.RadioSelect,
+                   "first_name": forms.TextInput(attrs={"autocomplete": "given-name", "maxlength": 150}),
+                   "email": forms.EmailInput(attrs={"autocomplete": "email"}),
+                   "bio": forms.Textarea(attrs={"rows": 6, "maxlength": User.BIO_MAX})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        from django.conf import settings
+        self.fields["language"].choices = list(settings.LANGUAGES)
+        self.fields["avatar"].widget.nombre = self.instance.display_name  # the name on the preview of the framing
+        for name in ("text_size", "motion", "sheet_view"):  # the model's labels, in the page's language
+            self.fields[name].choices = [(value, gettext(label)) for value, label in self.fields[name].choices]
+        if not self.instance.language:  # never chosen: the one the pages are in now
+            self.initial["language"] = translation.get_language()
 
 
 class CampaignTableForm(forms.ModelForm):

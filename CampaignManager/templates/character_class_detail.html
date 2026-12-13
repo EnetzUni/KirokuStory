@@ -33,7 +33,7 @@
         </ul>
     </div>
     <h2 class="rotulo">{% translate "Subclases" %}</h2>
-    {% for subclass in character_class.subclasses.all %}
+    {% for subclass in subclasses %}
     <div class="tarjeta compacta">
         <h3><a href="{% url 'subclass_detail' subclass.pk %}">{{ subclass.name }}</a></h3>
         {% if subclass.description %}<div class="pequeno">{{ subclass.description|linebreaks }}</div>{% endif %}

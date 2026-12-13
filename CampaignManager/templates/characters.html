@@ -45,6 +45,17 @@
     </div>
     {% endif %}
 
+    {% if answer_requests %}
+    <h2 class="rotulo">{% translate "Razas y clases escritas a mano por revisar" %}</h2>
+    <p class="ayuda">{% translate "Sus jugadores juegan con ellas mientras tanto. Acéptalas (la ficha queda definitiva) o recházalas desde su ficha: les llegará un aviso." %}</p>
+    <ul class="lista-limpia pila-s">
+        {% for c in answer_requests %}
+        <li class="tarjeta compacta fila-s" style="justify-content:space-between"><span><b>{{ c.name }}</b> <span class="pequeno atenuado">· {{ c.player.username|default:"" }}</span><br><span class="pequeno">{{ c.answers }}</span></span>
+            <a class="btn btn-pequeno" href="{% url 'sheet' campaign.pk c.pk %}#respuestas-propias">{% translate "Revisar en su ficha" %}</a></li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+
     <div class="pila-s lista-filtrada" data-filtro-grupo>
     {# Beside «El grupo», the button that opens «Fallecidos» (mesa.js, [data-alternar]); without JavaScript it reloads #}
     {# the page with ?fallecidos=1. #}

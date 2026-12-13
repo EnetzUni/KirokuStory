@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% load i18n mesa almacen %}
+{% block title %}{{ person.display_name }} · Kiroku Story{% endblock %}
+{% block content %}
+{% comment %}
+A user's profile (views_settings.profile): their photo, name and what they tell about themselves, the tables they
+share with the reader and their characters there that the reader may see. Their e-mail only for themselves.
+{% endcomment %}
+<section class="pila perfil" aria-labelledby="h-perfil">
+    <nav class="migas" aria-label="{% translate 'Ruta' %}">
+        <a href="{% url 'start' %}">{% translate "Tus campañas" %}</a> <span aria-hidden="true">›</span> <span>{% translate "Perfil" %}</span>
+    </nav>
+
+    <div class="tarjeta perfil-cabeza">
+        {% include "partials/user_avatar.html" with u=person clase="grande" %}
+        <div class="pila-s perfil-nombre">
+            <h1 id="h-perfil">{{ person.display_name }}</h1>
+            <span class="atenuado">@{{ person.username }}{% if is_me %} · {% translate "tú" %}{% endif %}</span>
+            {% if is_me and person.email %}<span class="pequeno">{{ person.email }} <span class="atenuado">({% translate "solo lo ves tú" %})</span></span>{% endif %}
+        </div>
+        {% if is_me %}<a class="btn" href="{% url 'settings' %}#perfil">{% include "partials/icono.html" with nombre="engranaje" tam=16 %} {% translate "Editar el perfil" %}</a>{% endif %}
+    </div>
+
+    <section class="tarjeta pila" aria-labelledby="h-bio">
+        <h2 id="h-bio">{% translate "Sobre mí" %}</h2>
+        {% if person.bio %}<div class="perfil-bio">{% mensaje person.bio %}</div>
+        {% elif is_me %}<p class="atenuado">{% translate "Aún no has contado nada de ti." %} <a href="{% url 'settings' %}#perfil">{% translate "Escribir algo" %}</a></p>
+        {% else %}<p class="atenuado">{% translate "Aún no ha contado nada." %}</p>{% endif %}
+    </section>
+
+    <section class="tarjeta pila" aria-labelledby="h-mesas">
+        <h2 id="h-mesas">{% if is_me %}{% translate "Tus mesas" %}{% else %}{% translate "Mesas que compartís" %}{% endif %}</h2>
+        {% if tables %}
+        <ul class="lista-limpia pila-s">
+            {% for t in tables %}
+            <li class="perfil-mesa">
+                <div class="fila-s">
+                    <a href="{% url 'home' t.campaign.pk %}"><b>{{ t.campaign.name }}</b></a>
+                    <span class="pastilla{% if t.is_master %} p-acento{% endif %}">{% if t.is_master %}{% translate "Máster" %}{% else %}{% translate "Jugador" %}{% endif %}</span>
+                </div>
+                {% if t.characters %}
+                <ul class="lista-limpia fila-s perfil-personajes">
+                    {% for c in t.characters %}
+                    <li><a class="chip" href="{% url 'sheet' t.campaign.pk c.pk %}">
+                        <span class="avatar pequeno" style="background:{{ c|avatar_color }}" aria-hidden="true">{% if c.portrait %}<img src="{{ c.portrait }}" alt="" loading="lazy" style="{{ c.portrait|encuadre }}">{% else %}{{ c.name|initial }}{% endif %}</span>
+                        {{ c.name }} <span class="atenuado pequeno">· {% translate "nivel" %} {{ c.level }}</span></a></li>
+                    {% endfor %}
+                </ul>
+                {% endif %}
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}<p class="atenuado">{% translate "Ninguna todavía." %}</p>{% endif %}
+    </section>
+</section>
+{% endblock %}

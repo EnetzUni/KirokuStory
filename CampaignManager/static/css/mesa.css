@@ -56,6 +56,19 @@ button:disabled,.btn[aria-disabled="true"]{cursor:not-allowed;opacity:.5}
 .desplegable-panel a,.desplegable-panel button{color:var(--text);display:flex;flex-direction:column;min-height:var(--tap);justify-content:center;padding:6px 10px;border-radius:var(--r-ctl);text-decoration:none;border:none;background:transparent;text-align:left;width:100%;font-size:14px}
 .desplegable-panel a:hover,.desplegable-panel button:hover{background:var(--surface2)}
 .desplegable-panel .actual{background:var(--accent-soft);color:var(--accent-soft-text);font-weight:700}
+/* The bell of notices: the unread ones with a dot and a tint; the list scrolls by itself. */
+.avisos>summary{padding:0 10px;position:relative}
+.avisos>summary .insignia{position:absolute;top:-7px;right:-7px;min-width:18px;padding:0 5px;line-height:18px;text-align:center;
+  box-shadow:0 0 0 2px #283618}
+.avisos-panel{width:340px;max-height:min(70vh,520px);overflow-y:auto;overscroll-behavior:contain}
+.avisos-cabeza{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px 8px;border-bottom:1px solid var(--line)}
+.avisos-cabeza form{margin:0}
+.desplegable-panel .avisos-cabeza button{width:auto;min-height:32px;padding:0 6px;color:var(--link);font-size:13px}
+.desplegable-panel a.aviso{display:block;line-height:1.35;padding:8px 10px 8px 22px;position:relative}
+.desplegable-panel a.aviso small{display:block;margin-top:2px;color:var(--muted);font-size:12px}
+.desplegable-panel a.aviso.nuevo{background:var(--accent-soft)}
+.desplegable-panel a.aviso.nuevo::before{content:"";position:absolute;left:8px;top:14px;width:8px;height:8px;border-radius:50%;background:var(--accent)}
+.avisos-vacio{margin:0;padding:10px}
 .desplegable-panel small{color:var(--muted);font-size:12px;font-weight:400}
 .nav{display:flex;flex-wrap:wrap;margin-right:auto}
 .nav a{min-height:52px;padding:0 12px;border-bottom:3px solid transparent;display:flex;align-items:center;gap:6px;font-size:15px;color:#C9CBA6;text-decoration:none}
@@ -106,6 +119,10 @@ button:disabled,.btn[aria-disabled="true"]{cursor:not-allowed;opacity:.5}
   .cabecera{position:relative;z-index:36}
   .cabecera-inner{flex-wrap:nowrap;gap:12px;min-height:60px}
   .cabecera-inner>.desplegable,.cabecera-inner>.nav,.cabecera-inner>span{display:none}
+  .cabecera-inner>.desplegable.avisos,.cabecera-inner>.desplegable.ajustes-menu{display:block;flex:none;position:static}
+  /* Their panels hang from the header's edges, not from their button: as wide as the screen allows. */
+  .cabecera-inner>.desplegable .avisos-panel,.cabecera-inner>.desplegable .ajustes-panel{top:100%;left:8px;right:8px;width:auto;max-width:none;margin-top:4px;
+    max-height:calc(100vh - 80px);overflow-y:auto}
   .marca{flex:1 1 auto;min-width:0}
   .marca-texto{display:flex;flex-direction:column;min-width:0;line-height:1.15}
   .marca-campana{display:block;font-size:13px;font-weight:400;color:#C9CBA6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -595,59 +612,89 @@ form:has(input[data-tipo-nota][value="pista"]:checked) [data-solo-persona]{displ
 }
 /* A page without a picture: its initial on its category's colour, light. */
 .foro-miniatura[class*="cat-"]{color:rgba(255,255,255,.92)}
-/* «Rumores»: many short texts, so a compact list that scrolls by itself beside the one open (no endless page), a search
-   and, for the master, which ones to see (published or not, how true), kept while the list reloads (mesa.js). */
-.rumores-barra{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
-.rumores-buscar{flex:1 1 260px;max-width:440px}
-.rumores-buscar .entrada{width:100%}
+/* «Rumores»: many short texts, so an inbox: one line each (what it says, cut, and who; its category on the edge) in a
+   list that scrolls by itself beside the one open, a search and, for the master, which ones to see (published or not,
+   how true), kept while the list reloads (mesa.js). Small controls: the list is what matters. */
+.rumores-barra{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.rumores-buscar{flex:1 1 240px;max-width:400px}
+.rumores-buscar .entrada{width:100%;min-height:36px;padding-top:4px;padding-bottom:4px}
 .rumores-barra .chips-unidos{flex-wrap:wrap;row-gap:4px;max-width:100%}
-.rumores-barra .chips-unidos .chip{min-height:36px;font-size:14px;gap:6px;white-space:nowrap}
+.rumores-barra .chips-unidos .chip{min-height:34px;padding:0 9px;font-size:13px;gap:6px;white-space:nowrap}
 .rumores-cuenta{margin-left:auto}
 .punto-verdad{display:inline-block;flex:none;width:9px;height:9px;border-radius:50%;background:var(--track);border:1px solid var(--line);vertical-align:middle;padding:0}
 .punto-verdad.p-verde{background:#5E7A2E;border-color:#5E7A2E}
 .punto-verdad.p-ambar{background:#C9892A;border-color:#C9892A}
 .punto-verdad.p-coral{background:#B4532A;border-color:#B4532A}
-.foro-compacta{grid-template-columns:minmax(300px,460px) minmax(0,1fr)}
-.foro-compacta .foro-lista{gap:6px}
-.foro-js.foro-compacta .foro-lista{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;padding:2px 6px 2px 2px;
-  overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
-.foro-compacta .foro-item{min-height:0;grid-template-columns:minmax(0,1fr);padding:8px 44px 8px 12px;gap:0}
-.foro-compacta .foro-texto{gap:4px}
-.foro-compacta .foro-desc{font-size:15px;line-height:1.35;color:var(--text)}
-.foro-compacta .foro-desc .punto-verdad{margin:-2px 7px 0 0}
-.foro-compacta .foro-meta b{color:var(--text2);font-weight:700}
-.foro-compacta .foro-entrada>.accion-tarjeta{top:50%;bottom:auto;transform:translateY(-50%);width:30px;height:30px}
+/* The categories: small chips, and the master's editor of them a dropdown at the end of the row. */
+.rumores-cats{position:relative;gap:6px}
+.rumores-cats .chip{min-height:32px;padding:0 10px;font-size:13px}
+.rumores-categorias>summary{list-style:none;cursor:pointer;gap:6px;color:var(--text2)}
+.rumores-categorias>summary::-webkit-details-marker{display:none}
+.rumores-categorias[open]>summary{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-soft-text)}
+.rumores-categorias{position:relative}
+.rumores-categorias-panel{position:absolute;left:0;top:calc(100% + 6px);z-index:30;width:min(480px,calc(100vw - 32px));
+  box-shadow:0 12px 32px rgba(0,0,0,.22)}
+/* The list: rows touching, in one box that scrolls by itself (the page does not grow with it). */
+.foro-compacta{grid-template-columns:minmax(320px,520px) minmax(0,1fr)}
+.foro-compacta .foro-lista{gap:0;border:1px solid var(--line);border-radius:var(--r-card);background:var(--surface)}
+.foro-js.foro-compacta .foro-lista{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;overscroll-behavior:contain;
+  scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 .foro-compacta .foro-entrada[hidden]{display:none}
+.foro-compacta .rumor-fila{display:flex;align-items:center;gap:7px;min-height:36px;padding:5px 10px 5px 9px;border:0;
+  border-bottom:1px solid var(--line);border-left:4px solid var(--borde-item,var(--line));border-radius:0;background:var(--surface)}
+.foro-compacta .rumor-fila .foro-desc{flex:1 1 auto;min-width:0;display:block;font-size:14px;line-height:1.3;color:var(--text);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rumor-fuente{flex:0 0 auto;max-width:32%;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.foro-compacta .rumor-fila:hover{background:var(--surface2)}
+.foro-compacta .rumor-fila.on{background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent)}
+.foro-compacta .rumor-fila.on .foro-desc{font-weight:700}
+.foro-compacta .rumor-fila:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.foro-compacta .rumor-fila .punto-verdad{flex:none}
 .rumores-vista[data-ver="publicados"] .foro-entrada[data-estado="oculto"],
 .rumores-vista[data-ver="ocultos"] .foro-entrada[data-estado="publicado"],
 .rumores-vista[data-verdad="verdad"] .foro-entrada:not([data-verdad="verdad"]),
 .rumores-vista[data-verdad="medias"] .foro-entrada:not([data-verdad="medias"]),
 .rumores-vista[data-verdad="mentira"] .foro-entrada:not([data-verdad="mentira"]),
 .rumores-vista[data-verdad="sin_decidir"] .foro-entrada:not([data-verdad="sin_decidir"]){display:none}
-.rumores-vacio{padding:12px 4px}
-/* The master's two blocks: a heading that stays at the top of the list while its block scrolls; the unpublished ones
-   striped and dimmer, with a crossed eye, the published ones plain, with an open one. */
-.rumores-grupo{display:flex;flex-direction:column;gap:6px}
+.rumores-vacio{margin:0;padding:12px}
+/* The master's two blocks: a heading that folds its block and stays at the top of the list while the block scrolls;
+   the unpublished ones striped and dimmer, with a crossed eye, the published ones plain, with an open one. */
 .rumores-grupo[hidden]{display:none}
-.rumores-grupo+.rumores-grupo{margin-top:12px}
-.rumores-grupo-cabeza{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:7px;margin:0;padding:7px 10px;
-  border-radius:var(--r-ctl);font-size:13px;letter-spacing:.04em}
+.rumores-grupo-cabeza{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:7px;margin:0;padding:6px 10px;
+  font-size:12px;letter-spacing:.04em;cursor:pointer;list-style:none;border-bottom:1px solid var(--line)}
+.rumores-grupo-cabeza::-webkit-details-marker{display:none}
+.rumores-grupo-cabeza::before{content:"";flex:none;width:7px;height:7px;margin:0 2px 0 1px;border:solid currentColor;
+  border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px);transition:transform .15s}
+.rumores-grupo:not([open])>.rumores-grupo-cabeza::before{transform:rotate(-45deg)}
+.rumores-grupo-cabeza:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .rumores-grupo-cabeza span{margin-left:auto;font-size:12px;letter-spacing:0;text-transform:none;font-weight:400;color:inherit;opacity:.85}
-.rumores-publicado .rumores-grupo-cabeza{background:var(--ok-bg);color:var(--ok-text);border:1px solid #9FB070}
-.rumores-oculto .rumores-grupo-cabeza{background:var(--secret-bg);color:var(--secret-text);border:1px dashed var(--secret-text)}
-.rumores-grupo-vacio{margin:0;padding:2px 4px 4px}
-.rumor-ojo{display:inline-flex;vertical-align:-3px;margin-right:6px}
-.foro-compacta .foro-item:not(.oculta) .rumor-ojo{color:var(--ok-text)}
-.foro-compacta .foro-item.oculta .rumor-ojo{color:var(--secret-text)}
-.foro-compacta .foro-item.oculta{background:repeating-linear-gradient(135deg,var(--surface2) 0 10px,var(--surface) 10px 20px)}
-.foro-compacta .foro-item.oculta .foro-desc{color:var(--text2)}
-.foro-compacta .foro-item.oculta:hover{background:var(--surface2)}
-.foro-compacta .foro-item.oculta.on{background:var(--accent-soft)}
+.rumores-publicado>.rumores-grupo-cabeza{background:var(--ok-bg);color:var(--ok-text)}
+.rumores-oculto>.rumores-grupo-cabeza{background:var(--secret-bg);color:var(--secret-text)}
+.rumores-grupo+.rumores-grupo>.rumores-grupo-cabeza{border-top:1px solid var(--line)}
+.rumores-grupo-vacio{margin:0;padding:8px 12px}
+.rumor-ojo{display:inline-flex;flex:none}
+.foro-compacta .rumor-fila:not(.oculta) .rumor-ojo{color:var(--ok-text)}
+.foro-compacta .rumor-fila.oculta .rumor-ojo{color:var(--secret-text)}
+.foro-compacta .rumor-fila.oculta{background:repeating-linear-gradient(135deg,var(--surface2) 0 10px,var(--surface) 10px 20px)}
+.foro-compacta .rumor-fila.oculta .foro-desc{color:var(--text2)}
+.foro-compacta .rumor-fila.oculta:hover{background:var(--surface2)}
+.foro-compacta .rumor-fila.oculta.on{background:var(--accent-soft)}
 .rumores-vista[data-ver="publicados"] [data-grupo="oculto"],.rumores-vista[data-ver="ocultos"] [data-grupo="publicado"]{display:none}
+/* Over the one open: ‹ › to the one before and after, and where it is. */
+.rumores-pasos{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.rumores-pasos-botones{display:inline-flex;align-items:center;gap:4px;margin-left:auto;padding:3px;border:1px solid var(--line);
+  border-radius:var(--r-ctl);background:var(--surface)}
+.rumores-pasos-botones [data-rumores-posicion]{min-width:5em;text-align:center;color:var(--text2)}
+.rumores-pasos-botones[hidden]{display:none}
+.rumores-pasos-botones .btn{min-width:36px;min-height:32px;justify-content:center;font-size:18px;line-height:1}
 @media (max-width:900px){
-  .foro-js.foro-compacta .foro-lista{position:static;max-height:none;overflow:visible;padding:0}
+  .foro-js.foro-compacta .foro-lista{position:static;max-height:none;overflow:visible}
+  .foro-compacta .rumor-fila{min-height:44px}
+  .rumores-categorias{position:static}
+  .rumores-categorias-panel{width:auto;right:0}
   .rumores-cuenta{margin-left:0}
 }
+@media (max-width:560px){.rumor-fuente{display:none}}
 @media (max-width:420px){.foro-miniatura{width:72px;height:56px}}
 .escena-item{min-height:var(--tap);text-align:left;padding:12px 14px;border-radius:var(--r-card);border:1px solid var(--line);background:var(--surface);display:flex;flex-direction:column;gap:4px;text-decoration:none;color:var(--text)}
 .escena-item[aria-current="page"]{background:var(--accent-soft);border-color:var(--accent)}
@@ -1070,6 +1117,16 @@ html.pantalla-abierta,html.pantalla-abierta body{overflow:hidden}
 .pip.lleno{background:var(--magic);border-color:var(--magic)}
 .fila-tabla{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 16px;border-bottom:1px solid var(--line)}
 .fila-tabla:last-child{border-bottom:none}
+/* Gold, the first row of the inventory. */
+.fila-oro{background:color-mix(in srgb,var(--ochre) 12%,transparent)}
+.fila-oro .numero-medio{font-size:20px}
+.oro-controles{align-items:flex-end;gap:6px}
+.oro-controles .entrada-num{width:90px}
+/* Upgrades of a weapon or armor (game rule 26): their count, as labels and between the − and + of each kind. */
+.mejoras-cuenta{display:inline-flex;flex-wrap:wrap;gap:4px;vertical-align:middle}
+.mejoras-cuenta .pastilla{font-size:12px;font-variant-numeric:tabular-nums}
+.chips-unidos .cuenta-mejora{display:inline-flex;align-items:center;justify-content:center;min-width:38px;min-height:40px;padding:0 6px;
+  border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--surface);font-weight:700;font-size:14px;font-variant-numeric:tabular-nums}
 .cabeza-tabla{display:flex;gap:12px;padding:10px 16px;background:var(--surface2);border-bottom:1px solid var(--line);font-size:14px;font-weight:700;color:var(--label)}
 /* ---------- Boxes that scroll ----------
    A list that can grow (the sheet's inventory, abilities, spells, attacks…) keeps a fixed most height and scrolls
@@ -1711,6 +1768,8 @@ form:has(input[name="oculto"][type="checkbox"]:checked) .silueta-enlace,form:has
 
 .hoja-oro{display:flex;flex-direction:column;gap:6px;align-items:flex-start;padding-bottom:8px;border-bottom:1px solid var(--raya)}
 .hoja-oro .hoja-fila-ctl{justify-content:flex-start}
+.hoja-oro-pasos{display:flex;flex-wrap:wrap;gap:4px}
+.hoja-oro-pasos .hoja-mini-btn{width:auto;min-width:44px;padding:0 8px;font-size:15px}
 .hoja-objetos{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
 .hoja-objetos li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;padding:4px 0;border-bottom:1px solid var(--raya);font-size:14px}
 .hoja-objeto-nombre{flex:1 1 120px}
@@ -2337,3 +2396,68 @@ a.tl-cabeza:hover .tl-cabeza-editar{opacity:1}
 .cronica-vecino.siguiente{text-align:right;margin-left:auto}
 .cronica-vecino small{color:var(--muted)}
 .cronica-escribir h3{font-size:19px}
+
+/* ---------- Configuración (preferences.py, views_settings.py) ----------
+   The gear of the header (partials/settings_menu.html): the reader's quick settings, their account, and for a master
+   the campaign's settings. Then what the settings do to every page: the size of the text (a zoom: the sizes here are
+   in pixels), high contrast and reduced motion (classes on <html>). */
+.ajustes-menu>summary{padding:0 10px}
+.ajustes-panel{width:320px}
+.desplegable-panel a.ajustes-cabeza{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;padding:6px 10px 10px;border-bottom:1px solid var(--line);margin-bottom:4px;line-height:1.25;border-radius:8px 8px 0 0}
+.ajustes-cabeza .avatar{width:40px;height:40px;font-size:17px}
+.ajustes-cabeza b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ajustes-rapidos{display:flex;flex-direction:column;gap:6px;padding:2px 10px 10px;border-bottom:1px solid var(--line);margin-bottom:4px}
+.ajuste-rapido{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:14px}
+.desplegable-panel .ajuste-rapido .btn{width:auto;display:inline-flex;flex-direction:row;align-items:center;justify-content:center;min-height:36px;min-width:40px;
+  padding:0 10px;border:1px solid var(--line);border-radius:0;background:var(--surface);font-weight:700}
+.desplegable-panel .ajuste-rapido .btn+.btn{margin-left:-1px}
+.desplegable-panel .ajuste-rapido .chips-unidos>:first-child{border-radius:var(--r-ctl) 0 0 var(--r-ctl)}
+.desplegable-panel .ajuste-rapido .chips-unidos>:last-child{border-radius:0 var(--r-ctl) var(--r-ctl) 0}
+.desplegable-panel .ajuste-rapido .btn[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.desplegable-panel .ajuste-rapido .btn:disabled{opacity:.45;cursor:default}
+.ajuste-rapido .cuenta-mejora{min-height:36px;min-width:84px;font-size:13px}
+.desplegable-panel .ajuste-rapido .mesa-interruptor{width:auto;min-height:36px;padding:4px}
+.ajustes-grupo{display:block;padding:10px 10px 2px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--label);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* The settings' pages (settings.html, campaign_config.html): the assistant's guide and cards. */
+.ajustes-parte{scroll-margin-top:12px}
+.ajustes-parte h2{display:flex;align-items:center;gap:8px}
+.ajustes-dos{grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr))}
+a.parte{color:inherit;text-decoration:none}
+.ajuste-resumen{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-card);background:var(--surface2);color:var(--text);text-decoration:none}
+.ajuste-resumen:hover{border-color:var(--accent);background:var(--surface)}
+.ajuste-resumen>span:last-child{display:flex;flex-direction:column;min-width:0}
+.ajuste-miniatura{flex:none;width:76px;height:50px;border-radius:var(--r-ctl);background-size:cover;background-position:center;border:1px solid var(--line)}
+.ajuste-icono{flex:none;font-size:30px;line-height:1}
+.regla-config{align-items:flex-start;gap:12px;flex-wrap:nowrap}
+.zona-peligro{border-color:var(--danger-text)}
+.zona-peligro h2{color:var(--danger-text)}
+html.letra-pequena body{zoom:.9}
+html.letra-grande body{zoom:1.125}
+html.letra-enorme body{zoom:1.25}
+html.contraste-alto{--text:#111407;--muted:#2E331A;--line:#7D7448;--label:#6B360A;--link:#5C2C04;--accent:#465226;--track:#CFC48F}
+html.contraste-alto .cabecera{background:#18200C}
+html.menos-movimiento *,html.menos-movimiento *::before,html.menos-movimiento *::after{animation-duration:.001ms!important;animation-iteration-count:1!important;
+  transition-duration:.001ms!important;scroll-behavior:auto!important}
+
+/* Profiles (views_settings.profile): the user's photo or initial, their name and what they tell about themselves. */
+.avatar.pequeno{width:24px;height:24px;font-size:11px}
+.persona-chip{display:inline-flex;align-items:center;gap:6px;padding:2px 10px 2px 2px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:inherit;text-decoration:none;font-size:14px}
+.persona-chip:hover{border-color:var(--accent)}
+.perfil{max-width:860px}
+.perfil-cabeza{display:flex;flex-direction:row;align-items:center;gap:20px;flex-wrap:wrap}
+.perfil-nombre{flex:1 1 220px;min-width:0;gap:2px;align-items:flex-start}
+.perfil-nombre h1{overflow-wrap:anywhere}
+.perfil-bio{white-space:pre-line;overflow-wrap:anywhere;line-height:1.55}
+.perfil-mesa{padding:10px 0;border-top:1px solid var(--line)}
+.perfil-mesa:first-child{border-top:0;padding-top:0}
+.perfil-personajes{margin-top:8px;gap:6px;justify-content:flex-start}
+.perfil-personajes .chip{display:inline-flex;align-items:center;gap:6px;text-decoration:none;color:inherit}
+
+/* The master deletes a scene's message (views_diary.post_delete): its ✕ at the top right, on hovering it. */
+.chat-mensaje{position:relative}
+.chat-borrar{position:absolute;top:2px;right:4px;opacity:0;transition:opacity .15s}
+.chat-mensaje:hover .chat-borrar,.chat-borrar:focus-within{opacity:1}
+@media (hover:none){.chat-borrar{opacity:.7}}
+.chat-borrar .btn{min-height:28px;min-width:28px;padding:0 6px;color:var(--danger-text)}
+.chat-acciones{gap:6px}

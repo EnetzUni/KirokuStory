@@ -50,7 +50,7 @@ class ImagenURLField(models.URLField):
     """La URL de una imagen. Los campos de este tipo son los que el almacén mira para saber
     qué imágenes se usan (servicios.ids_en_uso) y para borrar las que dejan de usarse (signals.py).
 
-    encuadre: "personaje" u "objeto" para que, al poner la imagen, se elija qué parte se ve y con qué
+    encuadre: "personaje", "objeto" o "perfil" (la foto de un usuario) para que, al poner la imagen, se elija qué parte se ve y con qué
     zoom. El encuadre va en la propia URL («…/uuid.jpg#encuadre=50,30,1.4», ver encuadre.py) y lo aplica
     el CSS al enseñarla: el archivo original no se recorta nunca."""
 

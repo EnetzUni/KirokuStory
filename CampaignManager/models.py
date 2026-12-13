@@ -29,6 +29,36 @@ class User(AbstractUser):
     # How this user likes to see character sheets: the web cards or the paper sheet layout.
     sheet_view = models.CharField(max_length=5, choices=SheetView.choices, default=SheetView.WEB)
 
+    # «Configuración» (views_settings.py, preferences.py): what each user sets for themselves, on any device.
+    class TextSize(models.TextChoices):
+        PEQUENA = "pequena", "Pequeña"
+        NORMAL = "normal", "Normal"
+        GRANDE = "grande", "Grande"
+        ENORME = "enorme", "Muy grande"
+
+    class Motion(models.TextChoices):
+        SISTEMA = "", "Como diga el sistema"
+        SI = "si", "Siempre en movimiento"
+        NO = "no", "Reducido: nada se mueve"
+
+    language = models.CharField(max_length=8, blank=True, default="",
+                                help_text="The language of the pages; empty: the browser's (settings.LANGUAGES)")
+    text_size = models.CharField(max_length=8, choices=TextSize.choices, default=TextSize.NORMAL)
+    motion = models.CharField(max_length=2, choices=Motion.choices, blank=True, default=Motion.SISTEMA,
+                              help_text="Animations and the weather in motion: the system's choice, always, or never")
+    high_contrast = models.BooleanField(default=False, help_text="Darker text and lines")
+    show_backdrop = models.BooleanField(default=True, help_text="The campaign's backdrop and weather behind its pages")
+    login_notice = models.BooleanField(default=True, help_text="On logging in, say how many notices are unread")
+
+    # Their profile (views_settings.profile): what the others at their tables see of them.
+    BIO_MAX = 2000
+    avatar = ImagenURLField(encuadre="perfil", help_text="Their profile photo (the image store's or another site's)")
+    bio = models.TextField(blank=True, max_length=BIO_MAX, help_text="Whatever they want to tell about themselves")
+
+    @property
+    def display_name(self):
+        return self.first_name.strip() or self.username
+
 
 def time_zone_choices():
     """The system's IANA time zones, for forms. Not stored in the model (nor its migration):
@@ -195,6 +225,17 @@ class Character(models.Model):
     notes = models.TextField(blank=True, help_text="The player's own notes")
     # Characters made by a player wait for a master's approval.
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.APROBADO)
+
+    class AnswersReview(models.TextChoices):
+        DEFINITIVA = "", "Definitiva"
+        PENDIENTE = "pendiente", "Pendiente del máster"
+        RECHAZADA = "rechazada", "Rechazada: por actualizar"
+
+    # A race, lineage, class or subclass a player wrote by hand («Otra…»): they play with it while a master reviews it;
+    # accepted, the sheet is final; rejected, the player is told to update it (with the master's note).
+    answers_review = models.CharField(max_length=10, choices=AnswersReview.choices, default="", blank=True,
+                                      help_text="Whether the race, class... the player wrote by hand waits for a master")
+    answers_note = models.TextField(blank=True, help_text="The master's note on rejecting them")
     # Knocked down and death (house rule): at 0 HP or less the character is knocked
     # down; it dies at minus half its maximum HP (rules.death_hp) or when knocked down
     # a second time in the same fight. `knocked_down_in` is the fight of the last
@@ -639,11 +680,30 @@ class UniqueSkill(models.Model):
         self.save()
 
 
+class Notification(models.Model):
+    """A notice for one user about a campaign: a master learns that a player proposed something to review (a unique
+    skill, a race or class written by hand); a player, what the master answered. The bell of the header lists them;
+    opening one marks it read (notifications.py)."""
+    campaign = models.ForeignKey("Campaign", on_delete=models.CASCADE, related_name="notifications")
+    recipient = models.ForeignKey(User, on_delete=models.CASCADE, related_name="notifications")
+    text = models.CharField(max_length=400)
+    url = models.CharField(max_length=300, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    read = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        indexes = [models.Index(fields=["recipient", "read"])]
+
+    def __str__(self):
+        return f"{self.recipient} - {self.text[:60]}"
+
+
 class Race(models.Model):
     name = models.CharField(max_length=100)
     description = models.TextField(blank=True)
     speed = models.IntegerField(help_text="In meters")
-    # Made by a master for one character (NPC creator, sheet editor): kept out of the players' lists.
+    # Written by hand for one character (a creator's «Otra…», the sheet editor): kept out of the players' lists.
     bespoke = models.BooleanField(default=False, help_text="Made by a master for a character: players do not see it in the catalog lists")
 
     # otorga
@@ -658,6 +718,8 @@ class Subrace(models.Model):
     description = models.TextField(blank=True)
     # tiene
     race = models.ForeignKey("Race", on_delete=models.CASCADE, related_name="subraces")
+    # Written by hand for one character (a creator's «Otro…», the sheet editor): kept out of the players' lists.
+    bespoke = models.BooleanField(default=False, help_text="Written for a character: players do not see it in the catalog lists")
 
     # otorga
     abilities = models.ManyToManyField("Ability", through="SubraceAbility")
@@ -681,7 +743,7 @@ class CharacterClass(models.Model):
     description = models.TextField(blank=True)
     magic = models.CharField(max_length=10, choices=Magic.choices, default=Magic.NINGUNA,
                              help_text="Gives the character's magic points at each level")
-    # Made by a master for one character (NPC creator, sheet editor): kept out of the players' lists.
+    # Written by hand for one character (a creator's «Otra…», the sheet editor): kept out of the players' lists.
     bespoke = models.BooleanField(default=False, help_text="Made by a master for a character: players do not see it in the catalog lists")
     # Our own classes, such as the Arcane Warrior: campaigns that play with the standard SRD do not offer them.
     aegis_only = models.BooleanField(default=False, help_text="A class of Aegis: campaigns with the standard SRD 5.2.1 do not offer it")
@@ -709,6 +771,8 @@ class Subclass(models.Model):
     description = models.TextField(blank=True)
     # tiene
     char_class = models.ForeignKey("CharacterClass", on_delete=models.CASCADE, related_name="subclasses")
+    # Written by hand for one character (a creator's «Otro…», the sheet editor): kept out of the players' lists.
+    bespoke = models.BooleanField(default=False, help_text="Written for a character: players do not see it in the catalog lists")
 
     # otorga
     abilities = models.ManyToManyField("Ability", through="SubclassAbility")
@@ -1118,7 +1182,7 @@ class Item(models.Model):
                                  help_text="In kg; empty: not weighed")
     # A picture of the item, weapon or armor. Copies get their template's (see shown_image).
     image = ImagenURLField(encuadre="objeto", help_text="URL of a picture of the item (the image store's or another site's)")
-    # Made by a master for one character (NPC creator, sheet editor): kept out of the players' lists.
+    # Written by hand for one character (a creator's «Otra…», the sheet editor): kept out of the players' lists.
     bespoke = models.BooleanField(default=False, help_text="Made by a master for a character: players do not see it in the catalog lists")
     # The campaign a master made it in (game rule 27): only that campaign sees it and only its masters change it.
     # Empty: the general catalog, which every campaign plays with. Only templates have one; copies follow theirs.
@@ -1211,6 +1275,8 @@ class Item(models.Model):
                 ap=self.armor.ap,
                 magic_ap=self.armor.magic_ap,
                 equipped=self.armor.equipped and keep_equipped,
+                ap_upgrades=0 if self.is_template else self.armor.ap_upgrades,
+                magic_ap_upgrades=0 if self.is_template else self.armor.magic_ap_upgrades,
             )
         return new
 
@@ -1381,7 +1447,7 @@ class Weapon(models.Model):
         help_text="Handling upgrades of this piece: +1 to hit each, up to 5. Only for a named character's weapon")
     damage_upgrades = models.PositiveSmallIntegerField(
         default=0, validators=[MaxValueValidator(rules.MAX_DAMAGE_UPGRADES)],
-        help_text="Damage upgrades of this piece: + the damage per upgrade each. Only for a named character's weapon")
+        help_text="Damage upgrades of this piece: + the damage per upgrade each, up to 5. Only for a named character's weapon")
 
     # realiza
     attacks = models.ManyToManyField("Attack", blank=True)
@@ -1391,6 +1457,9 @@ class Weapon(models.Model):
             models.CheckConstraint(condition=models.Q(handling_upgrades__lte=rules.MAX_HANDLING_UPGRADES),
                                    name="handling_upgrades_up_to_max",
                                    violation_error_message="A weapon has at most 5 handling upgrades."),
+            models.CheckConstraint(condition=models.Q(damage_upgrades__lte=rules.MAX_DAMAGE_UPGRADES),
+                                   name="damage_upgrades_up_to_max",
+                                   violation_error_message="A weapon has at most 5 damage upgrades."),
         ]
 
     def __str__(self):
@@ -1426,8 +1495,15 @@ class Armor(models.Model):
     item = models.OneToOneField("Item", on_delete=models.CASCADE)
     armor_type = models.ForeignKey("ArmorType", on_delete=models.PROTECT)
     ap = models.IntegerField(default=0, help_text="This piece's own AP, including upgrades")
-    magic_ap = models.IntegerField(default=0, help_text="This piece's own magic AP")
+    magic_ap = models.IntegerField(default=0, help_text="This piece's own magic AP, including upgrades")
     equipped = models.BooleanField(default=False)
+    # Its upgrades at the smith (game rule 26): +1 AP or +1 magic AP each, already added to `ap` and `magic_ap`;
+    # counted to show them and to take back only those.
+    ap_upgrades = models.PositiveSmallIntegerField(
+        default=0, validators=[MaxValueValidator(rules.MAX_ARMOR_UPGRADES)], help_text="AP upgrades of this piece: +1 each")
+    magic_ap_upgrades = models.PositiveSmallIntegerField(
+        default=0, validators=[MaxValueValidator(rules.MAX_ARMOR_UPGRADES)],
+        help_text="Magic AP upgrades of this piece: +1 each")
 
     def __str__(self):
         return str(self.item)

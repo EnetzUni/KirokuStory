@@ -2,8 +2,8 @@ from django.contrib.auth import views as auth_views
 from django.urls import path
 
 from . import (
-    views, views_catalog, views_characters, views_diary, views_home, views_map, views_rumours, views_setup, views_table,
-    views_turns, views_world,
+    views, views_catalog, views_characters, views_diary, views_home, views_map, views_rumours, views_settings, views_setup,
+    views_table, views_turns, views_world,
 )
 
 campaign = "c/<int:campaign_id>/"
@@ -12,6 +12,11 @@ urlpatterns = [
     path("", views_home.start, name="start"),
     path("entrar/", auth_views.LoginView.as_view(template_name="registration/login.html", redirect_authenticated_user=True), name="login"),
     path("salir/", auth_views.LogoutView.as_view(), name="logout"),
+    # Configuración (the gear): each user's own, and a campaign's for its masters (views_settings.py)
+    path("configuracion/", views_settings.user_settings, name="settings"),
+    path("configuracion/rapido/", views_settings.settings_quick, name="settings_quick"),
+    path("perfil/<str:username>/", views_settings.profile, name="profile"),
+    path(campaign + "configuracion/", views_settings.campaign_config, name="campaign_config"),
 
     # Asistente de campaña: create a campaign and fill it tab by tab
     path("campanas/nueva/", views_setup.campaign_new, name="campaign_new"),
@@ -38,6 +43,7 @@ urlpatterns = [
     path(campaign + "diario/", views_diary.AdventureListView.as_view(), name="diary"),
     path(campaign + "diario/sesion/nueva/", views_diary.SessionCreateView.as_view(), name="diary_session_new"),
     path(campaign + "diario/sesion/<int:pk>/editar/", views_diary.SessionUpdateView.as_view(), name="diary_session_edit"),
+    path(campaign + "diario/sesion/<int:pk>/borrar/", views_diary.session_delete, name="diary_session_delete"),
     path(campaign + "diario/linea/", views_diary.TimelineView.as_view(), name="diary_timeline"),
     path(campaign + "diario/linea/suceso/", views_diary.event_add, name="diary_event_add"),
     path(campaign + "diario/linea/suceso/<int:pk>/visibilidad/", views_diary.event_toggle, name="diary_event_toggle"),
@@ -54,10 +60,14 @@ urlpatterns = [
     path(campaign + "diario/escenas/<int:pk>/", views_diary.SceneView.as_view(), name="diary_scene"),
     path(campaign + "diario/escenas/<int:pk>/publicar/", views_diary.post_add, name="diary_post"),
     path(campaign + "diario/escenas/<int:pk>/estado/", views_diary.scene_toggle, name="diary_scene_toggle"),
+    path(campaign + "diario/escenas/<int:pk>/editar/", views_diary.SceneUpdateView.as_view(), name="diary_scene_edit"),
+    path(campaign + "diario/escenas/<int:pk>/borrar/", views_diary.scene_delete, name="diary_scene_delete"),
+    path(campaign + "diario/escenas/mensaje/<int:pk>/borrar/", views_diary.post_delete, name="diary_post_delete"),
     # «Misiones» are now the adventures; the old address takes you there.
     path(campaign + "diario/misiones/", views_diary.OldQuestsRedirect.as_view(), name="diary_quests"),
     path(campaign + "diario/aventuras/nueva/", views_diary.QuestCreateView.as_view(), name="diary_quest_new"),
     path(campaign + "diario/aventuras/<int:pk>/editar/", views_diary.QuestUpdateView.as_view(), name="diary_quest_edit"),
+    path(campaign + "diario/aventuras/<int:pk>/borrar/", views_diary.quest_delete, name="diary_quest_delete"),
     path(campaign + "diario/aventuras/objetivo/<int:pk>/", views_diary.objective_toggle, name="diary_objective_toggle"),
 
     # Mundo
@@ -93,6 +103,7 @@ urlpatterns = [
     path(campaign + "mapa/", views_map.MapView.as_view(), name="map"),
     path(campaign + "mapa/nuevo/", views_map.map_new, name="map_new"),
     path(campaign + "mapa/<int:map_id>/editar/", views_map.map_edit, name="map_edit"),
+    path(campaign + "mapa/<int:map_id>/borrar/", views_map.map_delete, name="map_delete"),
     path(campaign + "mapa/<int:map_id>/lugar/", views_map.location_add, name="map_location_add"),
     path(campaign + "mapa/lugar/<int:pk>/", views_map.location_action, name="map_location_action"),
     path(campaign + "mapa/tramo/<int:pk>/", views_map.move_path, name="map_move_path"),
@@ -106,6 +117,7 @@ urlpatterns = [
     # Personajes
     path(campaign + "personajes/", views_characters.CharacterListView.as_view(), name="characters"),
     path(campaign + "personajes/crear/", views_characters.creator, name="creator"),
+    path(campaign + "personajes/<int:pk>/raza-y-clase/", views_characters.character_answers, name="character_answers"),
     path(campaign + "personajes/crear-pnj/", views_characters.npc_creator, name="npc_creator"),
     path(campaign + "personajes/xp/", views_characters.party_xp, name="party_xp"),
     path(campaign + "personajes/habilidad-unica/<int:pk>/", views_characters.unique_skill_review, name="unique_skill_review"),
@@ -134,6 +146,8 @@ urlpatterns = [
 
     # Reglas: the SRD catalog (pages from E3)
     path("reglas/", views.index, name="index"),
+    path("avisos/<int:pk>/", views.notification_open, name="notification_open"),
+    path("avisos/leidos/", views.notifications_read, name="notifications_read"),
     path("reglas/campanas/", views.CampaignListView.as_view(), name="campaign_list"),
     path("reglas/campanas/<int:pk>/", views.CampaignDetailView.as_view(), name="campaign_detail"),
     path("reglas/personajes/", views.CharacterListView.as_view(), name="character_list"),

@@ -45,6 +45,10 @@
 .encuadre-marco.arrastrando{cursor:grabbing}
 .encuadre-dialogo[data-forma="objeto"] .encuadre-marco{width:min(260px,100%);aspect-ratio:1}
 .encuadre-dialogo[data-forma="objeto"] .solo-personaje,.encuadre-dialogo[data-forma="personaje"] .solo-objeto{display:none}
+.encuadre-dialogo:not([data-forma="perfil"]) .solo-perfil,.encuadre-dialogo[data-forma="perfil"] .solo-personaje,
+.encuadre-dialogo[data-forma="perfil"] .solo-objeto{display:none}
+.encuadre-dialogo[data-forma="perfil"] .encuadre-marco{width:min(260px,100%);aspect-ratio:1;border-radius:50%}
+.encuadre-perfil{width:108px;height:108px}
 .encuadre-vistas{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;flex:1 1 280px}
 .encuadre-vistas figure{margin:0;display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted,#666)}
 .encuadre-ficha{width:112px;aspect-ratio:3/4;border-top:4px solid #606C38;border-radius:10px}

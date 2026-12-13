@@ -1,0 +1,53 @@
+{% load i18n %}{% comment %}
+The gear of the header (views_settings.py): the reader's name, the settings changed most (the size of the text, the
+language, the motion), each a small form that saves it on the account and comes back to the same page; then all of
+the reader's settings, and for a campaign's master its settings and its table's; and the account's links.
+{% endcomment %}{% get_current_language as LANGUAGE_CODE %}{% get_available_languages as LANGUAGES %}
+<details class="desplegable ajustes-menu">
+    <summary aria-label="{% translate 'Configuración y cuenta' %}" title="{% translate 'Configuración y cuenta' %}">
+        {% include "partials/icono.html" with nombre="engranaje" tam=19 %}</summary>
+    <div class="desplegable-panel derecha ajustes-panel">
+        <a class="ajustes-cabeza" href="{% url 'profile' user.username %}" title="{% translate 'Ver tu perfil' %}">
+            {% include "partials/user_avatar.html" with u=user %}
+            <span class="pila-s" style="gap:0;min-width:0"><b>{{ user.display_name }}</b><small>@{{ user.username }} · {% translate "Ver tu perfil" %}</small></span>
+        </a>
+
+        <div class="ajustes-rapidos">
+            <form method="post" action="{% url 'settings_quick' %}" class="ajuste-rapido">{% csrf_token %}
+                <input type="hidden" name="next" value="{{ request.get_full_path }}"><input type="hidden" name="ajuste" value="letra">
+                <span>{% translate "Letra" %}</span>
+                <span class="chips-unidos" role="group" aria-label="{% translate 'Tamaño de la letra' %}">
+                    <button type="submit" class="btn btn-pequeno" name="valor" value="menos"{% if user.text_size == "pequena" %} disabled{% endif %} aria-label="{% translate 'Letra más pequeña' %}">A−</button>
+                    <span class="cuenta-mejora">{% translate user.get_text_size_display %}</span>
+                    <button type="submit" class="btn btn-pequeno" name="valor" value="mas"{% if user.text_size == "enorme" %} disabled{% endif %} aria-label="{% translate 'Letra más grande' %}">A+</button>
+                </span>
+            </form>
+            <form method="post" action="{% url 'settings_quick' %}" class="ajuste-rapido">{% csrf_token %}
+                <input type="hidden" name="next" value="{{ request.get_full_path }}"><input type="hidden" name="ajuste" value="idioma">
+                <span>{% translate "Idioma" %}</span>
+                <span class="chips-unidos" role="group" aria-label="{% translate 'Idioma' %}">
+                    {% for code, name in LANGUAGES %}<button type="submit" class="btn btn-pequeno" name="valor" value="{{ code }}" aria-pressed="{% if code == LANGUAGE_CODE %}true{% else %}false{% endif %}" title="{{ name }}" lang="{{ code }}">{{ code|upper }}</button>{% endfor %}
+                </span>
+            </form>
+            <form method="post" action="{% url 'settings_quick' %}" class="ajuste-rapido">{% csrf_token %}
+                <input type="hidden" name="next" value="{{ request.get_full_path }}"><input type="hidden" name="ajuste" value="movimiento">
+                <span>{% translate "Animaciones" %}</span>
+                <button type="submit" class="mesa-interruptor" role="switch" aria-checked="{% if user.motion == 'no' %}false{% else %}true{% endif %}" name="valor" value="{% if user.motion == 'no' %}{% else %}no{% endif %}"
+                        aria-label="{% translate 'Animaciones y clima en movimiento' %}" title="{% if user.motion == 'no' %}{% translate 'Reducidas: nada se mueve. Pulsa para volver a como diga el sistema.' %}{% else %}{% translate 'Pulsa para reducirlas: nada se moverá.' %}{% endif %}">
+                    <span class="palanca{% if user.motion != 'no' %} on{% endif %}" aria-hidden="true"><i></i></span></button>
+            </form>
+        </div>
+        <a href="{% url 'settings' %}">{% translate "Toda tu configuración" %}<small>{% translate "Perfil, apariencia, idioma, fichas, avisos, cuenta y contraseña" %}</small></a>
+
+        {% if nav_is_master %}
+        <span class="ajustes-grupo">{{ nav_campaign.name }}</span>
+        <a href="{% url 'campaign_config' nav_campaign.pk %}">{% translate "Configuración de la campaña" %}<small>{% translate "Lo del asistente, quién juega, reglas opcionales…" %}</small></a>
+        <a href="{% url 'table_settings' nav_campaign.pk %}">{% translate "Ajustes de la mesa" %}<small>{% translate "Fondo, clima, peso, hambre y contadores" %}</small></a>
+        {% endif %}
+
+        <span class="ajustes-grupo">{% translate "Cuenta" %}</span>
+        {% if user.is_staff %}<a href="{% url 'admin:index' %}">{% translate "Administración" %}</a>{% endif %}
+        <a href="{% url 'index' %}">{% translate "Reglas" %}<small>{% translate "Razas, clases, conjuros y objetos del SRD" %}</small></a>
+        <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit">{% translate "Cerrar sesión" %}</button></form>
+    </div>
+</details>

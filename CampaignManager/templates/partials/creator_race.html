@@ -1,0 +1,63 @@
+{% load i18n mesa %}{% comment %}
+The race and its lineage as cards, with «Otra raza» and «Otro linaje» (their fields show while chosen, mesa.js): the
+creator's first step, and the page where a player corrects what the master rejected (character_answers.html). Needs
+`form` (a RaceStepForm), `race_groups`, `races`, `chosen_race`, `chosen_subrace`, `other` and `npc`.
+{% endcomment %}
+{{ form.race.errors }}
+{% for title, group in race_groups %}
+<fieldset class="grupo-elecciones campo">
+    <legend class="sr-only">{% if title %}{% translate title %}{% else %}{% translate "Raza" %}{% endif %}</legend>
+    {% if title %}<h3 aria-hidden="true">{% translate title %} <span class="pastilla">{{ group|length }}</span></h3>{% endif %}
+    <div class="rejilla-elecciones">
+        {% for r in group %}
+        <label class="eleccion"><input type="radio" name="race" value="{{ r.race.pk }}"{% if r.checked %} checked{% endif %} data-raza>
+            <span class="eleccion-cabeza"><span class="eleccion-icono" style="background:{{ r.race|avatar_color }}" aria-hidden="true">{{ r.race.name|initial }}</span>
+                <span class="pila-s" style="gap:0"><strong>{{ r.race.name }}</strong>
+                    <span class="pequeno atenuado">{% translate "Velocidad" %} {{ r.race.speed }} m{% if r.subraces %} · {% blocktranslate count n=r.subraces|length %}{{ n }} linaje{% plural %}{{ n }} linajes{% endblocktranslate %}{% endif %}{% if r.npcs %} · {% blocktranslate count n=r.npcs %}{{ n }} PNJ{% plural %}{{ n }} PNJ{% endblocktranslate %}{% endif %}</span></span></span>
+            {% if not r.race.bespoke %}<span class="pequeno atenuado">{{ r.race.description|plain|truncatechars:140 }}</span>{% endif %}
+            {% if r.gifts %}<span class="eleccion-detalle"><b>{% translate "A nivel 1" %}:</b> {{ r.gifts|join:" · " }}</span>{% endif %}
+        </label>
+        {% endfor %}
+    </div>
+</fieldset>
+{% endfor %}
+{% comment %}«Otra raza»: one not in the list, with its name (it can wait: «Por concretar») and its speed. Its fields
+show when it is chosen (or when they have an error).{% endcomment %}
+<fieldset class="grupo-elecciones campo">
+    <legend class="sr-only">{% translate "Otra raza" %}</legend>
+    <div class="rejilla-elecciones">
+        <label class="eleccion eleccion-otra"><input type="radio" name="race" value="{{ other }}"{% if chosen_race == other %} checked{% endif %} data-raza>
+            <span class="eleccion-cabeza"><span class="eleccion-icono claro" aria-hidden="true">{% include "partials/icono.html" with nombre="mas" tam=20 %}</span>
+                <span class="pila-s" style="gap:0"><strong>{% translate "Otra raza" %}</strong>
+                    <span class="pequeno atenuado">{% translate "No está en la lista, o aún no lo sabes" %}</span></span></span>
+            <span class="pequeno atenuado">{% if npc %}{% translate "Escribe su nombre y su velocidad. Queda guardada para tus próximos PNJ; los jugadores no la ven." %}{% else %}{% translate "Escribe su nombre si lo tienes; el máster le pondrá sus reglas. Puedes dejarlo para luego." %}{% endif %}</span>
+        </label>
+    </div>
+</fieldset>
+<div class="otra-campos" data-otra-de="race"{% if chosen_race == other or form.race_name.errors or form.race_speed.errors %} data-abierta{% endif %}>
+    <div class="fila-s" style="align-items:flex-start">
+        <div style="flex:1 1 220px">{% include "partials/field.html" with field=form.race_name %}</div>
+        <div style="flex:0 1 160px">{% include "partials/field.html" with field=form.race_speed %}</div>
+    </div>
+</div>
+{{ form.subrace.errors }}
+{% for r in races %}{% if r.subraces %}
+<fieldset class="grupo-elecciones campo linaje-grupo" data-de-raza="{{ r.race.pk }}">
+    <legend class="etiqueta">{% blocktranslate with race=r.race.name %}Linaje de {{ race }}{% endblocktranslate %}</legend>
+    <div class="rejilla-elecciones">
+        {% for s in r.subraces %}
+        <label class="eleccion"><input type="radio" name="subrace" value="{{ s.subrace.pk }}"{% if s.checked %} checked{% endif %}>
+            <strong>{{ s.subrace.name }}</strong>
+            <span class="pequeno atenuado">{{ s.subrace.description|plain|truncatechars:150 }}</span>
+        </label>
+        {% endfor %}
+        <label class="eleccion eleccion-otra"><input type="radio" name="subrace" value="{{ other }}"{% if r.checked and chosen_subrace == other %} checked{% endif %}>
+            <strong>{% translate "Otro linaje" %}</strong>
+            <span class="pequeno atenuado">{% translate "Uno que no está en la lista: escribe su nombre, o déjalo para luego." %}</span>
+        </label>
+    </div>
+</fieldset>
+{% endif %}{% endfor %}
+<div class="otra-campos" data-otra-de="subrace"{% if chosen_subrace == other or form.subrace_name.errors %} data-abierta{% endif %}>
+    <div style="max-width:420px">{% include "partials/field.html" with field=form.subrace_name %}</div>
+</div>

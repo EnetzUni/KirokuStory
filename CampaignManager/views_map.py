@@ -153,6 +153,18 @@ def map_edit(request, campaign, map_id):
 
 @require_POST
 @campaign_member
+def map_delete(request, campaign, map_id):
+    """The map goes with what is drawn on it: its places, the party's route and its weather regions. The world's pages
+    of those places stay; the timeline's events that were in them stay, without a place."""
+    master_only(request)
+    map_ = get_object_or_404(Map, pk=map_id, campaign=campaign)
+    name = map_.name
+    map_.delete()
+    return respond(request, redirect_to=reverse("map", args=[campaign.pk]), msg=f"Mapa «{name}» borrado.")
+
+
+@require_POST
+@campaign_member
 def location_add(request, campaign, map_id):
     """A new location where the master clicked; its page in the World is created too."""
     master_only(request)

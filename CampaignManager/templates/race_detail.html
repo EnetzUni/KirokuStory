@@ -15,7 +15,7 @@
         </ul>
     </div>
     <h2 class="rotulo">{% translate "Linajes" %}</h2>
-    {% for subrace in race.subraces.all %}
+    {% for subrace in subraces %}
     <div class="tarjeta compacta">
         <h3><a href="{% url 'subrace_detail' subrace.pk %}">{{ subrace.name }}</a></h3>
         {% if subrace.description %}<div class="pequeno">{{ subrace.description|linebreaks }}</div>{% endif %}

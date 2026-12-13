@@ -1,6 +1,6 @@
 {% load static i18n mesa %}<!DOCTYPE html>
 {% get_current_language as LANGUAGE_CODE %}
-<html lang="{{ LANGUAGE_CODE }}">
+<html lang="{{ LANGUAGE_CODE }}"{% if nav_prefs_classes %} class="{{ nav_prefs_classes }}"{% endif %}>
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -14,13 +14,13 @@
     <link rel="stylesheet" href="{% asset 'almacen/imagenes.css' %}">
     {% block estilos %}{% endblock %}
 </head>
-<body{% if nav_backdrop %} class="con-fondo"{% endif %}>
+<body{% if nav_backdrop and user.show_backdrop %} class="con-fondo"{% endif %}>
 <a class="saltar" href="#principal">{% translate "Saltar al contenido" %}</a>
 {# The campaign's ambience (ambience.py): its backdrop, blurred behind the page, and the weather drawn over it. Both #}
 {# are decoration: behind the content, hidden from screen readers (the strip under the header says the weather). #}
-{% if nav_backdrop %}<div class="fondo-campana fuerza-{{ nav_backdrop_strength }}" style="--fondo:url('{{ nav_backdrop }}')" aria-hidden="true"></div>{% endif %}
+{% if nav_backdrop and user.show_backdrop %}<div class="fondo-campana fuerza-{{ nav_backdrop_strength }}" style="--fondo:url('{{ nav_backdrop }}')" aria-hidden="true"></div>{% endif %}
 {# The weather: its tint, what falls or blows (a GIF), a second veil of fog, a storm's flashes, frost on the edges. #}
-{% if nav_strip.weather.draw %}<div class="clima clima-{{ nav_strip.weather.draw }}" aria-hidden="true"><i class="clima-tinte"></i><i class="clima-gif"></i><i class="clima-velo"></i><i class="clima-destello"></i><i class="clima-escarcha"></i></div>{% endif %}
+{% if nav_strip.weather.draw and user.show_backdrop %}<div class="clima clima-{{ nav_strip.weather.draw }}" aria-hidden="true"><i class="clima-tinte"></i><i class="clima-gif"></i><i class="clima-velo"></i><i class="clima-destello"></i><i class="clima-escarcha"></i></div>{% endif %}
 
 <header class="cabecera{% if nav_as_player %} como-jugador{% endif %}">
     <div class="cabecera-inner">
@@ -58,15 +58,24 @@
         {% if nav_directs %}{% include "partials/player_view_switch.html" %}{% endif %}
 
         {% if user.is_authenticated %}
-        <details class="desplegable">
-            <summary>{{ user.get_short_name|default:user.username }}</summary>
-            <div class="desplegable-panel derecha">
-                {% if user.is_staff %}<a href="{% url 'admin:index' %}">{% translate "Administración" %}</a>{% endif %}
-                {% if nav_is_master %}<a href="{% url 'table_settings' nav_campaign.pk %}">{% translate "Ajustes de la mesa" %}<small>{% translate "Fondo, clima, peso, hambre y contadores" %}</small></a>{% endif %}
-                <a href="{% url 'index' %}">{% translate "Reglas" %}</a>
-                <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit">{% translate "Cerrar sesión" %}</button></form>
+        {% comment %}The bell: notices about the reader's campaigns (notifications.py), the unread ones marked; opening one
+        marks it read. Also on a phone, beside the menu.{% endcomment %}
+        <details class="desplegable avisos">
+            <summary aria-label="{% if nav_notices_unread %}{% blocktranslate count n=nav_notices_unread %}Avisos: {{ n }} sin leer{% plural %}Avisos: {{ n }} sin leer{% endblocktranslate %}{% else %}{% translate 'Avisos' %}{% endif %}">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+                {% if nav_notices_unread %}<span class="insignia">{{ nav_notices_unread }}</span>{% endif %}</summary>
+            <div class="desplegable-panel derecha avisos-panel">
+                <div class="avisos-cabeza"><b>{% translate "Avisos" %}</b>
+                    {% if nav_notices_unread %}<form method="post" action="{% url 'notifications_read' %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button type="submit" class="btn-texto">{% translate "Marcar todo como leído" %}</button></form>{% endif %}</div>
+                {% for n in nav_notices %}
+                <a href="{% url 'notification_open' n.pk %}" class="aviso{% if not n.read %} nuevo{% endif %}">{{ n.text }}<small>{{ n.campaign.name }} · {% blocktranslate with t=n.created_at|timesince %}hace {{ t }}{% endblocktranslate %}</small></a>
+                {% empty %}
+                <p class="pequeno atenuado avisos-vacio">{% translate "Ningún aviso todavía." %}</p>
+                {% endfor %}
             </div>
         </details>
+        {# The gear: the reader's settings (the most used, at once) and account; a master's, the campaign's settings. #}
+        {% include "partials/settings_menu.html" %}
         {# On phones and tablets all of the above is in one menu. #}
         {% include "partials/menu_movil.html" %}
         {% endif %}
@@ -101,6 +110,10 @@
         <p lang="es">Las imágenes de los objetos, armas, armaduras y conjuros del catálogo son iconos de <a href="https://game-icons.net">game-icons.net</a>, de Lorc, Delapouite y otros autores, con licencia <a href="https://creativecommons.org/licenses/by/3.0/">Creative Commons Atribución 3.0</a>.</p>
         <div class="fila-s" style="justify-content:space-between">
             <span>{% translate "Compatible con la quinta edición" %}</span>
+            {# Signed in, the language is in the gear and in «Configuración», kept on the account. #}
+            {% if user.is_authenticated %}
+            <a href="{% url 'settings' %}#idioma">{% translate "Idioma y configuración" %}</a>
+            {% else %}
             <form action="{% url 'set_language' %}" method="post" class="fila-s">
                 {% csrf_token %}
                 <input name="next" type="hidden" value="{{ request.get_full_path }}">
@@ -111,6 +124,7 @@
                 </select>
                 <button type="submit" class="btn">{% translate "Cambiar" %}</button>
             </form>
+            {% endif %}
         </div>
     </div>
 </footer>

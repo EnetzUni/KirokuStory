@@ -1,9 +1,10 @@
 """Header data: the user's campaigns, the current one, the role and the menu."""
+from django.db.models import Q
 from django.urls import reverse
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_noop
 
-from . import ambience, fx, player_view
+from . import ambience, fx, notifications, player_view, preferences
 from .models import ActiveEffect, Character, UniqueSkill
 from .permissions import user_campaigns
 from .services import active_encounter, current_combatant, scenes_awaiting
@@ -56,7 +57,11 @@ def campaign_nav(request):
     context = {"nav_campaigns": [
         {"campaign": c, "is_master": user in c.masters.all(), "as_player": c.pk in as_player,
          "status": _(STATUS_TEXT[c.status])} for c in campaigns
-    ]}
+    ],
+        # The bell: the reader's latest notices, from any of their campaigns, and how many are unread.
+        "nav_notices": notifications.latest(user), "nav_notices_unread": notifications.unread_count(user),
+        # The reader's settings that change every page (preferences.py): classes on <html>.
+        "nav_prefs_classes": preferences.html_classes(user)}
     if current is None:
         return context
     masters = list(current.masters.all())
@@ -77,7 +82,8 @@ def campaign_nav(request):
     # For masters: characters and unique skills waiting for their review.
     to_review = 0
     if is_master:
-        to_review = (Character.objects.filter(campaigns=current, status=Character.Status.PENDIENTE).count()
+        to_review = (Character.objects.filter(campaigns=current).filter(
+            Q(status=Character.Status.PENDIENTE) | Q(answers_review=Character.AnswersReview.PENDIENTE)).count()
                      + (UniqueSkill.objects.filter(character__campaigns=current, status=UniqueSkill.Status.PENDIENTE).count()
                         if current.is_aegis else 0))
     nav = []

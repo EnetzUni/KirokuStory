@@ -109,6 +109,17 @@ fieldset.campo>legend{padding:0;margin-bottom:6px}
 .eleccion .datos-rango{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
 .eleccion .datos-rango span{font-size:12px;padding:1px 7px;border-radius:var(--r-ctl);background:var(--surface2);border:1px solid var(--line)}
 .grupo-elecciones{display:flex;flex-direction:column;gap:8px}
+/* «Otra raza», «Otro linaje», «Otra clase», «Otra subclase»: a card with a dashed edge, and its fields under it, shown
+   while it is chosen (mesa.js; without JavaScript, as the server left them). */
+.eleccion-otra{border-style:dashed;background:transparent}
+.eleccion-otra:has(input:checked){border-style:solid}
+.otra-campos{padding:12px 14px;border:1px dashed var(--accent);border-radius:var(--r-card);background:var(--accent-soft)}
+.otra-campos:not([data-abierta]){display:none}
+/* On the sheet: what its player wrote by hand, provisional (amber) or rejected (coral), with the master's buttons. */
+.respuestas-propias{display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-radius:var(--r-card);border:1px solid var(--line);
+  border-left:5px solid #C9892A;background:var(--warn-bg)}
+.respuestas-propias.rechazada{border-left-color:#B4532A;background:var(--danger-bg)}
+.respuestas-propias p{margin:0}
 .grupo-elecciones>h3{font-size:15px;color:var(--label);display:flex;align-items:center;gap:8px}
 .grupo-elecciones>h3 .pastilla{font-weight:700}
 .rejilla-elecciones{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr));gap:8px}

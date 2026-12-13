@@ -6,7 +6,7 @@
    Sin jQuery, para que sirva también en el admin. Los cambios se avisan con eventos que suben por el DOM:
      imagen:previa   {src}  lo que hay que enseñar ya (el archivo local mientras sube, o la imagen guardada)
      imagen:cambiada {url}  la URL nueva del campo ("" si se ha quitado)
-   Con data-encuadre ("personaje" u "objeto"), al poner una imagen se abre el encuadre: qué parte se ve y con
+   Con data-encuadre ("personaje", "objeto" o "perfil"), al poner una imagen se abre el encuadre: qué parte se ve y con
    qué zoom. Se guarda al final de la URL («#encuadre=x,y,zoom», almacen/encuadre.py) y lo aplica el CSS: el
    archivo original no se recorta nunca. */
 (function () {
@@ -139,6 +139,10 @@
       '<figure class="solo-personaje"><div class="encuadre-avatar"><img alt="" referrerpolicy="no-referrer"></div><figcaption>Avatar</figcaption></figure>' +
       '<figure class="solo-objeto"><div class="encuadre-miniatura"><img alt="" referrerpolicy="no-referrer"></div>' +
       '<figcaption>En la ficha y el catálogo</figcaption></figure>' +
+      '<figure class="solo-perfil"><div class="encuadre-avatar encuadre-perfil"><img alt="" referrerpolicy="no-referrer"></div>' +
+      '<figcaption>Tu perfil</figcaption></figure>' +
+      '<figure class="solo-perfil"><div class="encuadre-avatar"><img alt="" referrerpolicy="no-referrer"></div>' +
+      '<figcaption>El engranaje y las mesas</figcaption></figure>' +
       '</div></div>' +
       '<label class="encuadre-zoom">Zoom <input type="range" min="1" max="4" step="0.05" data-encuadre-zoom></label>' +
       '<div class="encuadre-botones"><button type="button" class="btn" data-encuadre-centrar>Centrar</button>' +

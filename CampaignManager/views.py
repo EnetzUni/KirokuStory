@@ -7,10 +7,12 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db.models import Prefetch, Q
 from django.http import Http404
-from django.shortcuts import render
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.http import require_POST
 from django.views.generic import DetailView, ListView
 
-from .models import CharacterClass, Inventory, Item, Race, Spell, Subclass, Subrace, Weapon
+from .models import Character, CharacterClass, Inventory, Notification, Item, Race, Spell, Subclass, Subrace, Weapon
 from .permissions import shown_pieces, user_campaigns, visible_characters
 
 
@@ -19,15 +21,44 @@ def index(request):
     return render(request, "index.html")
 
 
+def without_bespoke(user, queryset, own_field=None):
+    """What was written by hand for one character (a race, lineage, class or subclass «Otra…», an item) is not shown to
+    players: it would give away an NPC. Masters see it all; a player, also what their own characters have
+    (`own_field`: the Character field that points to it), so the links of their sheet still lead somewhere."""
+    if user.dm_campaigns.exists():
+        return queryset
+    shown = Q(bespoke=False)
+    if own_field:
+        shown |= Q(pk__in=Character.objects.filter(player=user).values(own_field))
+    return queryset.filter(shown)
+
+
+# Notices (notifications.py): opening one marks it read and goes where it points; or all of them read at once.
+
+@login_required
+def notification_open(request, pk):
+    notice = get_object_or_404(Notification, pk=pk, recipient=request.user)
+    if not notice.read:
+        notice.read = True
+        notice.save(update_fields=["read"])
+    safe = notice.url and url_has_allowed_host_and_scheme(notice.url, allowed_hosts={request.get_host()})
+    return redirect(notice.url if safe else "start")
+
+
+@login_required
+@require_POST
+def notifications_read(request):
+    Notification.objects.filter(recipient=request.user, read=False).update(read=True)
+    back = request.POST.get("next", "")
+    return redirect(back if url_has_allowed_host_and_scheme(back, allowed_hosts={request.get_host()}) else "start")
+
+
 class HideBespokeMixin:
-    """Races, classes and items a master made by hand for one character are not shown to
-    players (they would give away an NPC); masters see them."""
+    """The catalog lists and pages without what was made by hand for one character (without_bespoke)."""
+    own_field = None
 
     def get_queryset(self):
-        queryset = super().get_queryset()
-        if not self.request.user.dm_campaigns.exists():
-            queryset = queryset.filter(bespoke=False)
-        return queryset
+        return without_bespoke(self.request.user, super().get_queryset(), self.own_field)
 
 
 class CampaignPiecesMixin:
@@ -110,6 +141,7 @@ class CharacterDetailView(LoginRequiredMixin, DetailView):
 
 class RaceListView(LoginRequiredMixin, HideBespokeMixin, ListView):
     queryset = Race.objects.order_by("name")
+    own_field = "race"
     context_object_name = "races"
     template_name = "race_list.html"
 
@@ -119,18 +151,26 @@ class RaceDetailView(HideBespokeMixin, CatalogDetailView):
     context_object_name = "race"
     template_name = "race_detail.html"
     character_filter = "race"
+    own_field = "race"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["subraces"] = without_bespoke(self.request.user, self.object.subraces.order_by("name"), "subrace")
+        return context
 
 
 # Subraces
 
-class SubraceListView(LoginRequiredMixin, ListView):
+class SubraceListView(LoginRequiredMixin, HideBespokeMixin, ListView):
     queryset = Subrace.objects.select_related("race").order_by("race__name", "name")
+    own_field = "subrace"
     context_object_name = "subraces"
     template_name = "subrace_list.html"
 
 
-class SubraceDetailView(CatalogDetailView):
+class SubraceDetailView(HideBespokeMixin, CatalogDetailView):
     model = Subrace
+    own_field = "subrace"
     context_object_name = "subrace"
     template_name = "subrace_detail.html"
     character_filter = "subrace"
@@ -140,6 +180,7 @@ class SubraceDetailView(CatalogDetailView):
 
 class CharacterClassListView(LoginRequiredMixin, HideBespokeMixin, ListView):
     queryset = CharacterClass.objects.order_by("name")
+    own_field = "char_class"
     context_object_name = "character_classes"
     template_name = "character_class_list.html"
 
@@ -149,18 +190,26 @@ class CharacterClassDetailView(HideBespokeMixin, CatalogDetailView):
     context_object_name = "character_class"
     template_name = "character_class_detail.html"
     character_filter = "char_class"
+    own_field = "char_class"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["subclasses"] = without_bespoke(self.request.user, self.object.subclasses.order_by("name"), "subclass")
+        return context
 
 
 # Subclasses
 
-class SubclassListView(LoginRequiredMixin, ListView):
+class SubclassListView(LoginRequiredMixin, HideBespokeMixin, ListView):
     queryset = Subclass.objects.select_related("char_class").order_by("char_class__name", "name")
+    own_field = "subclass"
     context_object_name = "subclasses"
     template_name = "subclass_list.html"
 
 
-class SubclassDetailView(CatalogDetailView):
+class SubclassDetailView(HideBespokeMixin, CatalogDetailView):
     model = Subclass
+    own_field = "subclass"
     context_object_name = "subclass"
     template_name = "subclass_detail.html"
     character_filter = "subclass"

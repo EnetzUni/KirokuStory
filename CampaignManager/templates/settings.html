@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% load i18n mesa %}
+{% block title %}{% translate "Configuración" %} · Kiroku Story{% endblock %}
+{% block content %}
+{% comment %}
+Each user's own settings (views_settings.user_settings, preferences.py), kept on their account: on any device. A guide
+on the left goes through its parts; one form saves them all, and the password has its own.
+{% endcomment %}
+<section class="pila" aria-labelledby="h-ajustes">
+    <nav class="migas" aria-label="{% translate 'Ruta' %}">
+        <a href="{% url 'start' %}">{% translate "Tus campañas" %}</a> <span aria-hidden="true">›</span> <span>{% translate "Configuración" %}</span>
+    </nav>
+    <div class="cabeza-seccion">
+        <div class="pila-s" style="gap:2px">
+            <h1 id="h-ajustes">{% include "partials/icono.html" with nombre="engranaje" tam=26 %} {% translate "Configuración" %}</h1>
+            <p class="ayuda">{% blocktranslate with name=user.username %}La de tu cuenta, {{ name }}: te sigue en cualquier dispositivo.{% endblocktranslate %}</p>
+        </div>
+    </div>
+
+    <div class="asistente">
+        <nav class="guia" aria-label="{% translate 'Partes de la configuración' %}">
+            <ol>
+                {% for key, label in sections %}
+                <li><a href="#{{ key }}"><span class="guia-marca">{{ forloop.counter }}</span><span class="guia-texto">{% translate label %}</span></a></li>
+                {% endfor %}
+            </ol>
+        </nav>
+
+        <div class="pila">
+            <form method="post" class="pila" novalidate data-editor action="{% url 'settings' %}">
+                {% csrf_token %}
+                {% if form.non_field_errors %}<div class="aviso">{{ form.non_field_errors }}</div>{% endif %}
+
+                <section id="perfil" class="tarjeta pila ajustes-parte" aria-labelledby="h-perfil">
+                    <div class="fila-s" style="justify-content:space-between">
+                        <h2 id="h-perfil">{% translate "Perfil" %}</h2>
+                        <a class="btn btn-pequeno" href="{% url 'profile' user.username %}">{% translate "Ver tu perfil" %}</a>
+                    </div>
+                    <p class="ayuda">{% translate "Lo que ven de ti los demás de tus mesas, al pulsar en tu nombre." %}</p>
+                    {% include "partials/field.html" with field=form.avatar %}
+                    {% include "partials/field.html" with field=form.first_name %}
+                    {% include "partials/field.html" with field=form.bio %}
+                </section>
+
+                <section id="apariencia" class="tarjeta pila ajustes-parte" aria-labelledby="h-apariencia">
+                    <h2 id="h-apariencia">{% translate "Apariencia" %}</h2>
+                    {% include "partials/field.html" with field=form.text_size %}
+                    {% include "partials/field.html" with field=form.high_contrast %}
+                    {% include "partials/field.html" with field=form.motion %}
+                    {% include "partials/field.html" with field=form.show_backdrop %}
+                </section>
+
+                <section id="idioma" class="tarjeta pila ajustes-parte" aria-labelledby="h-idioma">
+                    <h2 id="h-idioma">{% translate "Idioma" %}</h2>
+                    {% include "partials/field.html" with field=form.language %}
+                </section>
+
+                <section id="fichas" class="tarjeta pila ajustes-parte" aria-labelledby="h-fichas">
+                    <h2 id="h-fichas">{% translate "Fichas" %}</h2>
+                    {% include "partials/field.html" with field=form.sheet_view %}
+                </section>
+
+                <section id="avisos" class="tarjeta pila ajustes-parte" aria-labelledby="h-avisos-ajustes">
+                    <h2 id="h-avisos-ajustes">{% translate "Avisos" %}</h2>
+                    {% include "partials/field.html" with field=form.login_notice %}
+                    <p class="ayuda">{% translate "Los avisos llegan a la campana de la cabecera: una propuesta de un jugador, una mejora de un arma, la revisión de una ficha… Se guardan hasta que los leas." %}</p>
+                </section>
+
+                <section id="cuenta" class="tarjeta pila ajustes-parte" aria-labelledby="h-cuenta">
+                    <h2 id="h-cuenta">{% translate "Cuenta" %}</h2>
+                    <div class="campo"><span class="etiqueta">{% translate "Usuario" %}</span><b>{{ user.username }}</b><span class="ayuda">{% translate "Con él entras. Solo un administrador lo cambia." %}</span></div>
+                    {% include "partials/field.html" with field=form.email %}
+                </section>
+
+                <div class="editor-pie">
+                    <button class="btn btn-principal" data-guardar>{% translate "Guardar la configuración" %}</button>
+                    <span class="estado-cambios" data-estado-cambios data-sin-guardar="{% translate 'Cambios sin guardar' %}"><span class="atajo" title="{% translate 'Guardar con el teclado' %}">Ctrl + S</span></span>
+                </div>
+            </form>
+
+            <form id="contrasena" method="post" class="tarjeta pila ajustes-parte" novalidate action="{% url 'settings' %}#contrasena" aria-labelledby="h-contrasena">
+                {% csrf_token %}<input type="hidden" name="parte" value="contrasena">
+                <h2 id="h-contrasena">{% translate "Contraseña" %}</h2>
+                {% if password_form.non_field_errors %}<div class="aviso">{{ password_form.non_field_errors }}</div>{% endif %}
+                {% include "partials/field.html" with field=password_form.old_password %}
+                {% include "partials/field.html" with field=password_form.new_password1 %}
+                {% include "partials/field.html" with field=password_form.new_password2 %}
+                <div class="editor-pie"><button class="btn">{% translate "Cambiar la contraseña" %}</button></div>
+            </form>
+        </div>
+    </div>
+</section>
+{% endblock %}

@@ -193,16 +193,19 @@ def class_magic_points(magic, level):
 
 
 # ---------------------------------------------------------------------------
-# Weapon upgrades (game rule 26)
+# Weapon and armor upgrades (game rule 26)
 # ---------------------------------------------------------------------------
 # A named character's weapon (a player character or an NPC that is a person of its own) can be
 # improved at the smith. Two kinds of upgrade:
 #   - Handling («maniobrabilidad»): +1 to hit each, up to +5.
 #   - Damage («daño»): each adds the weapon's own step to the damage of all its attacks, bigger for
-#     bigger weapons, so a powerful weapon does not grow by a negligible amount (the table below).
+#     bigger weapons, so a powerful weapon does not grow by a negligible amount (the table below); up to 5.
+# Its armor too: +1 AP or +1 magic AP each upgrade, with no limit of the rules.
 # A generic NPC's weapons are the catalog's, as they are: upgrades only count for named characters.
+# The character's player upgrades them too; the campaign's masters are told each time (notifications).
 MAX_HANDLING_UPGRADES = 5
-MAX_DAMAGE_UPGRADES = 99  # no rule limit: just a sanity bound for the forms
+MAX_DAMAGE_UPGRADES = 5
+MAX_ARMOR_UPGRADES = 99  # no rule limit: just a sanity bound
 DAMAGE_STEP_BY_WEAPON = {
     2: ["Wakizashi", "Daga", "Ropera", "Espada corta", "Sable europeo", "Sable occidental", "Hachuela", "Kusarikama",
         "Escudo", "Arco corto", "Revólver", "Revolver",

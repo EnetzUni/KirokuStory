@@ -48,6 +48,8 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    # The user's own language (Configuración), over the browser's (CampaignManager/preferences.py).
+    "CampaignManager.preferences.UserLanguageMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     # A master looking at the table as a player (CampaignManager/player_view.py).
     "CampaignManager.player_view.PlayerViewMiddleware",

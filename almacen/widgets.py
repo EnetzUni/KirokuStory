@@ -19,7 +19,7 @@ class SelectorImagen(forms.URLInput):
     - quitar: botón «Quitar» para dejar el campo vacío.
     - autoenviar: envía el formulario en cuanto la imagen está subida.
     - etiqueta: el texto del botón (por defecto «Elegir imagen» o «Cambiar imagen»).
-    - encuadre: "personaje" u "objeto". Al poner una imagen se abre el encuadre (qué parte se ve y con qué
+    - encuadre: "personaje", "objeto" o "perfil". Al poner una imagen se abre el encuadre (qué parte se ve y con qué
       zoom; almacen/encuadre.py), con la vista de cómo queda: en la carta de turnos, la tarjeta de
       «Personajes» y el avatar, o en la miniatura del objeto. «Encuadrar» lo vuelve a abrir.
     - nombre: el nombre que sale en la carta de la vista previa (si no, el del campo «name» del formulario).

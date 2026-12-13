@@ -5581,3 +5581,614 @@ msgid "%(n)s ronda más"
 msgid_plural "%(n)s rondas más"
 msgstr[0] "%(n)s more round"
 msgstr[1] "%(n)s more rounds"
+
+# Settings (gear, «Configuración», campaign settings) and this round's sheet changes.
+
+msgid "Configuración y cuenta"
+msgstr "Settings and account"
+
+msgid "Letra"
+msgstr "Text"
+
+msgid "Tamaño de la letra"
+msgstr "Text size"
+
+msgid "Letra más pequeña"
+msgstr "Smaller text"
+
+msgid "Letra más grande"
+msgstr "Larger text"
+
+msgid "Animaciones"
+msgstr "Animations"
+
+msgid "Animaciones y clima en movimiento"
+msgstr "Animations and moving weather"
+
+msgid "Reducidas: nada se mueve. Pulsa para volver a como diga el sistema."
+msgstr "Reduced: nothing moves. Press to go back to what your system says."
+
+msgid "Pulsa para reducirlas: nada se moverá."
+msgstr "Press to reduce them: nothing will move."
+
+msgid "Toda tu configuración"
+msgstr "All your settings"
+
+msgid "Apariencia, idioma, fichas, avisos, cuenta y contraseña"
+msgstr "Appearance, language, sheets, notices, account and password"
+
+msgid "Configuración de la campaña"
+msgstr "Campaign settings"
+
+msgid "Lo del asistente, quién juega, reglas opcionales…"
+msgstr "The assistant, who plays, optional rules…"
+
+msgid "Ajustes de la mesa"
+msgstr "Table settings"
+
+msgid "Fondo, clima, peso, hambre y contadores"
+msgstr "Backdrop, weather, weight, hunger and counters"
+
+msgid "Cuenta"
+msgstr "Account"
+
+msgid "Razas, clases, conjuros y objetos del SRD"
+msgstr "SRD races, classes, spells and items"
+
+msgid "Configuración"
+msgstr "Settings"
+
+#, python-format
+msgid "La de tu cuenta, %(name)s: te sigue en cualquier dispositivo."
+msgstr "Your account's, %(name)s: it follows you on any device."
+
+msgid "Partes de la configuración"
+msgstr "Parts of the settings"
+
+msgid "Apariencia"
+msgstr "Appearance"
+
+msgid "Avisos"
+msgstr "Notices"
+
+msgid "Los avisos llegan a la campana de la cabecera: una propuesta de un jugador, una mejora de un arma, la revisión de una ficha… Se guardan hasta que los leas."
+msgstr "Notices arrive at the bell in the header: a player's proposal, a weapon upgrade, a sheet review… They are kept until you read them."
+
+msgid "Con él entras. Solo un administrador lo cambia."
+msgstr "You log in with it. Only an administrator can change it."
+
+msgid "Guardar la configuración"
+msgstr "Save the settings"
+
+msgid "Guardar con el teclado"
+msgstr "Save with the keyboard"
+
+msgid "Cambiar la contraseña"
+msgstr "Change the password"
+
+msgid "Todo lo de la campaña en un sitio: lo del asistente y los ajustes de la mesa. Solo lo ven sus másters."
+msgstr "Everything about the campaign in one place: the assistant and the table settings. Only its masters see it."
+
+#, python-format
+msgid "<b>%(n)s de %(total)s</b> partes con contenido"
+msgstr "<b>%(n)s of %(total)s</b> parts with content"
+
+msgid "General"
+msgstr "General"
+
+msgid "Quién juega"
+msgstr "Who plays"
+
+msgid "Cambiar quién juega"
+msgstr "Change who plays"
+
+msgid "Másters"
+msgstr "Masters"
+
+msgid "Nadie todavía."
+msgstr "Nobody yet."
+
+msgid "Contenido"
+msgstr "Content"
+
+msgid "Abrir el asistente"
+msgstr "Open the assistant"
+
+msgid "Las pestañas del asistente. Cada una se abre en su sitio, con lo que ya tiene."
+msgstr "The assistant's tabs. Each one opens in place, with what it already has."
+
+msgid "Hecho"
+msgstr "Done"
+
+msgid "Sin empezar"
+msgstr "Not started"
+
+msgid "Empezar"
+msgstr "Start"
+
+msgid "Fondo y clima"
+msgstr "Backdrop and weather"
+
+msgid "Fondo"
+msgstr "Backdrop"
+
+msgid "Sin fondo"
+msgstr "No backdrop"
+
+msgid "Clima"
+msgstr "Weather"
+
+msgid "Recordatorio en cada página"
+msgstr "Reminder on every page"
+
+msgid "Sin recordatorio"
+msgstr "No reminder"
+
+msgid "Reglas opcionales"
+msgstr "Optional rules"
+
+msgid "Cómo va cada uno del grupo con ellas"
+msgstr "How each member of the party is doing with them"
+
+msgid "Contadores"
+msgstr "Counters"
+
+msgid "Gestionar contadores"
+msgstr "Manage counters"
+
+msgid "Crear un contador"
+msgstr "Create a counter"
+
+msgid "Ninguno todavía: Cordura, Estrés, un reloj de amenaza…"
+msgstr "None yet: Sanity, Stress, a threat clock…"
+
+msgid "Vista de jugador"
+msgstr "Player view"
+
+msgid "Ver la mesa como la ven tus jugadores: sin la vida de los enemigos, sin lo oculto y sin tus herramientas. También está en la cabecera, con el ojo."
+msgstr "See the table as your players see it: without the enemies' hit points, without what is hidden and without your tools. It is also in the header, with the eye."
+
+msgid "Para siempre: sus páginas, sesiones, mapas y personajes que solo estén en ella. Antes de borrar te dice qué se pierde."
+msgstr "Forever: its pages, sessions, maps and the characters that are only in it. Before deleting it tells you what will be lost."
+
+msgid "Borrar la campaña…"
+msgstr "Delete the campaign…"
+
+msgid "vista de jugador"
+msgstr "player view"
+
+msgid "Marcar todo como leído"
+msgstr "Mark all as read"
+
+#, python-format
+msgid "hace %(t)s"
+msgstr "%(t)s ago"
+
+msgid "Ningún aviso todavía."
+msgstr "No notices yet."
+
+#, python-format
+msgid "Ves %(name)s como la ven tus jugadores: sin la vida de los enemigos, sin lo oculto y sin tus herramientas."
+msgstr "You see %(name)s as your players see it: without the enemies' hit points, without what is hidden and without your tools."
+
+msgid "Idioma y configuración"
+msgstr "Language and settings"
+
+msgid "Apariencia, idioma, fichas, avisos y cuenta"
+msgstr "Appearance, language, sheets, notices and account"
+
+msgid "Ver qué hace en el juego"
+msgstr "See what it does in the game"
+
+msgid "efectos"
+msgstr "effects"
+
+msgid "Lo que el SRD dice de este clima; «(sugerencia)» es nuestro: el máster decide."
+msgstr "What the SRD says about this weather; «(suggestion)» is ours: the master decides."
+
+msgid "Si tu sistema pide reducir el movimiento, el clima sale quieto: pulsa «Clima en movimiento» para verlo. Se guarda en tu configuración."
+msgstr "If your system asks for reduced motion, the weather stands still: press «Moving weather» to see it. It is saved in your settings."
+
+msgid "Lluvia, nieve, escarcha… en movimiento o quietas (se guarda en tu configuración)"
+msgstr "Rain, snow, frost… moving or still (saved in your settings)"
+
+msgid "Clima en movimiento"
+msgstr "Moving weather"
+
+msgid "Contadores del grupo"
+msgstr "Party counters"
+
+msgid "Mesa: clima, fondo, peso, hambre y contadores"
+msgstr "Table: weather, backdrop, weight, hunger and counters"
+
+msgid "Mesa"
+msgstr "Table"
+
+msgid "Clima en la mesa"
+msgstr "Weather at the table"
+
+msgid "¿Pasa un día para todo el grupo? Quien no haya comido suma un día sin comer."
+msgstr "Does a day pass for the whole party? Whoever has not eaten adds a day without food."
+
+msgid "Pasa un día"
+msgstr "A day passes"
+
+msgid "Quien no comió, un día más sin comer"
+msgstr "Whoever did not eat, one more day without food"
+
+msgid "Cordura, relojes, estrés… en las fichas"
+msgstr "Sanity, clocks, stress… on the sheets"
+
+msgid "Fondo, clima y reglas opcionales"
+msgstr "Backdrop, weather and optional rules"
+
+#, python-format
+msgid "%(label)s: %(n)s de %(m)s mejoras"
+msgstr "%(label)s: %(n)s of %(m)s upgrades"
+
+#, python-format
+msgid "%(label)s: %(n)s mejoras"
+msgstr "%(label)s: %(n)s upgrades"
+
+msgid "Ficha provisional"
+msgstr "Provisional sheet"
+
+msgid "Ficha por actualizar"
+msgstr "Sheet to update"
+
+#, python-format
+msgid "%(player)s escribió a mano %(answers)s. Juega con ello mientras lo revisas."
+msgstr "%(player)s wrote in %(answers)s by hand. They play with it while you review it."
+
+#, python-format
+msgid "Escribiste a mano %(answers)s. Puedes jugar con ello mientras el máster lo revisa; cuando lo acepte, la ficha será definitiva."
+msgstr "You wrote in %(answers)s by hand. You can play with it while the master reviews it; once accepted, the sheet will be final."
+
+#, python-format
+msgid "Rechazaste %(answers)s: esperando a que su jugador actualice la ficha."
+msgstr "You rejected %(answers)s: waiting for its player to update the sheet."
+
+#, python-format
+msgid "El máster ha rechazado %(answers)s: actualiza la ficha."
+msgstr "The master rejected %(answers)s: update the sheet."
+
+msgid "Nota para el jugador si lo rechazas (opcional)"
+msgstr "Note for the player if you reject it (optional)"
+
+msgid "Aceptar"
+msgstr "Accept"
+
+msgid "Aceptarlo igualmente"
+msgstr "Accept it anyway"
+
+msgid "Cambiarlo tú"
+msgstr "Change it yourself"
+
+msgid "Actualizar raza y clase"
+msgstr "Update race and class"
+
+msgid "Cambiar raza y clase"
+msgstr "Change race and class"
+
+msgid "Raza y clase"
+msgstr "Race and class"
+
+#, python-format
+msgid "Raza y clase de %(name)s"
+msgstr "Race and class of %(name)s"
+
+msgid "El máster ha rechazado lo que escribiste a mano"
+msgstr "The master rejected what you wrote by hand"
+
+msgid "Elige de la lista o escribe otra cosa: lo de la lista deja la ficha definitiva; lo escrito a mano vuelve a pasar por el máster."
+msgstr "Choose from the list or write something else: a choice from the list makes the sheet final; anything written by hand goes back to the master."
+
+msgid "Lo de la lista deja la ficha definitiva; lo escrito a mano lo revisa el máster, y mientras tanto juegas con ello."
+msgstr "A choice from the list makes the sheet final; the master reviews anything written by hand, and meanwhile you play with it."
+
+msgid "Clase y subclase"
+msgstr "Class and subclass"
+
+msgid "Volver a la ficha"
+msgstr "Back to the sheet"
+
+msgid "magia de combate"
+msgstr "combat magic"
+
+msgid "Añadidos en vez de conjuros."
+msgstr "Add-ons instead of spells."
+
+msgid "A nivel 1"
+msgstr "At level 1"
+
+#, python-format
+msgid "El típico: nivel %(level)s, %(hp)s de vida y CA %(ac)s. Lo tendrás ya puesto en «Nombre, retrato y trasfondo»."
+msgstr "The typical one: level %(level)s, %(hp)s hit points and AC %(ac)s. It will already be set in «Name, portrait and background»."
+
+msgid "Otra clase"
+msgstr "Another class"
+
+msgid "Otra clase (un rango nuevo)"
+msgstr "Another class (a new rank)"
+
+msgid "No está en la lista, o aún no lo sabes"
+msgstr "It is not on the list, or you don't know yet"
+
+msgid "Su magia decide los puntos de magia por nivel. Queda guardada para tus próximos PNJ."
+msgstr "Its magic sets the magic points per level. It is kept for your next NPCs."
+
+msgid "Escribe su nombre si lo tienes; el máster le pondrá sus reglas. Puedes dejarlo para luego."
+msgstr "Write its name if you have it; the master will give it its rules. You can leave it for later."
+
+#, python-format
+msgid "Subclase de %(c)s"
+msgstr "%(c)s subclass"
+
+#, python-format
+msgid "se suele elegir al llegar a nivel %(n)s"
+msgstr "usually chosen on reaching level %(n)s"
+
+msgid "La elegirás al subir de nivel."
+msgstr "You will choose it when you level up."
+
+msgid "Otra subclase"
+msgstr "Another subclass"
+
+msgid "Una que no está en la lista."
+msgstr "One that is not on the list."
+
+msgid "Subclase de la clase nueva"
+msgstr "Subclass of the new class"
+
+msgid "si ya la tiene"
+msgstr "if it already has one"
+
+msgid "Escribe su nombre, o déjalo para luego."
+msgstr "Write its name, or leave it for later."
+
+msgid "Otra raza"
+msgstr "Another race"
+
+msgid "Escribe su nombre y su velocidad. Queda guardada para tus próximos PNJ; los jugadores no la ven."
+msgstr "Write its name and its speed. It is kept for your next NPCs; players don't see it."
+
+msgid "Otro linaje"
+msgstr "Another lineage"
+
+msgid "Uno que no está en la lista: escribe su nombre, o déjalo para luego."
+msgstr "One that is not on the list: write its name, or leave it for later."
+
+msgid "Contraseña cambiada."
+msgstr "Password changed."
+
+msgid "Configuración guardada."
+msgstr "Settings saved."
+
+msgid "Configuración de la campaña guardada."
+msgstr "Campaign settings saved."
+
+msgid "Sesiones"
+msgstr "Sessions"
+
+msgid "Peso e inventario"
+msgstr "Weight and inventory"
+
+msgid "El inventario suma lo que lleva cada uno y su carga frena."
+msgstr "The inventory adds up what each one carries, and their load slows them down."
+
+msgid "Hambre"
+msgstr "Hunger"
+
+msgid "Cada ficha del grupo cuenta los días sin comer; 5 seguidos, Cansancio."
+msgstr "Each party sheet counts the days without food; 5 in a row, Exhaustion."
+
+msgid "El de las páginas, entres desde donde entres. También está en el engranaje."
+msgstr "The one the pages are in, wherever you log in from. It is also in the gear."
+
+msgid "Nombre que ven los demás"
+msgstr "Name the others see"
+
+msgid "Correo electrónico"
+msgstr "Email"
+
+msgid "Contraste alto"
+msgstr "High contrast"
+
+msgid "Fondo y clima de la campaña"
+msgstr "The campaign's backdrop and weather"
+
+msgid "Cómo abrir las fichas"
+msgstr "How to open sheets"
+
+msgid "Avisos al entrar"
+msgstr "Notices on logging in"
+
+msgid "En la cabecera, en los avisos y en la mesa. Vacío: tu usuario."
+msgstr "In the header, in notices and at the table. Empty: your username."
+
+msgid "Solo para ti y los administradores: no lo ve nadie más."
+msgstr "Only for you and the administrators: nobody else sees it."
+
+msgid "Agranda o achica toda la página, letra y botones."
+msgstr "Enlarges or shrinks the whole page, text and buttons."
+
+msgid "Texto más oscuro y líneas más marcadas."
+msgstr "Darker text and sharper lines."
+
+msgid "Reducido: sin animaciones, y la lluvia, la nieve o la niebla quietas."
+msgstr "Reduced: no animations, and rain, snow or fog stand still."
+
+msgid "La imagen difuminada detrás de las páginas y la lluvia, nieve… dibujadas encima."
+msgstr "The blurred image behind the pages and the rain, snow… drawn on top."
+
+msgid "La vista con la que se abre cualquier ficha. Se cambia también en cada ficha."
+msgstr "The view any sheet opens in. It can also be changed on each sheet."
+
+msgid "Al entrar, te dice cuántos avisos tienes sin leer."
+msgstr "On logging in, it tells you how many unread notices you have."
+
+msgid "Pequeña"
+msgstr "Small"
+
+msgid "Normal"
+msgstr "Normal"
+
+msgid "Grande"
+msgstr "Large"
+
+msgid "Muy grande"
+msgstr "Very large"
+
+msgid "Como diga el sistema"
+msgstr "As the system says"
+
+msgid "Siempre en movimiento"
+msgstr "Always moving"
+
+msgid "Reducido: nada se mueve"
+msgstr "Reduced: nothing moves"
+
+#, python-format
+msgid "%(n)s contador propio, %(on)s encendido."
+msgid_plural "%(n)s contadores propios, %(on)s encendidos."
+msgstr[0] "%(n)s own counter, %(on)s on."
+msgstr[1] "%(n)s own counters, %(on)s on."
+
+#, python-format
+msgid "Avisos: %(n)s sin leer"
+msgid_plural "Avisos: %(n)s sin leer"
+msgstr[0] "Notices: %(n)s unread"
+msgstr[1] "Notices: %(n)s unread"
+
+#, python-format
+msgid "%(n)s PNJ de la campaña"
+msgid_plural "%(n)s PNJ de la campaña"
+msgstr[0] "%(n)s NPC of the campaign"
+msgstr[1] "%(n)s NPCs of the campaign"
+
+#, python-format
+msgid "%(n)s PNJ"
+msgid_plural "%(n)s PNJ"
+msgstr[0] "%(n)s NPC"
+msgstr[1] "%(n)s NPCs"
+
+#, python-format
+msgid "Tienes %(n)s aviso sin leer: míralo en la campana."
+msgid_plural "Tienes %(n)s avisos sin leer: míralos en la campana."
+msgstr[0] "You have %(n)s unread notice: see it in the bell."
+msgstr[1] "You have %(n)s unread notices: see them in the bell."
+
+msgid "Perfil"
+msgstr "Profile"
+
+msgid "tú"
+msgstr "you"
+
+msgid "solo lo ves tú"
+msgstr "only you see it"
+
+msgid "Editar el perfil"
+msgstr "Edit the profile"
+
+msgid "Sobre mí"
+msgstr "About me"
+
+msgid "Aún no has contado nada de ti."
+msgstr "You haven't said anything about yourself yet."
+
+msgid "Escribir algo"
+msgstr "Write something"
+
+msgid "Aún no ha contado nada."
+msgstr "Nothing said yet."
+
+msgid "Tus mesas"
+msgstr "Your tables"
+
+msgid "Mesas que compartís"
+msgstr "Tables you share"
+
+msgid "Ninguna todavía."
+msgstr "None yet."
+
+msgid "Ver tu perfil"
+msgstr "See your profile"
+
+msgid "Lo que ven de ti los demás de tus mesas, al pulsar en tu nombre."
+msgstr "What the others at your tables see of you when they press your name."
+
+msgid "Perfil, apariencia, idioma, fichas, avisos, cuenta y contraseña"
+msgstr "Profile, appearance, language, sheets, notices, account and password"
+
+msgid "Tu perfil"
+msgstr "Your profile"
+
+msgid "Foto, nombre y lo que cuentas de ti"
+msgstr "Photo, name and what you tell about yourself"
+
+msgid "Perfil, apariencia, idioma, fichas, avisos y cuenta"
+msgstr "Profile, appearance, language, sheets, notices and account"
+
+msgid "Foto de perfil"
+msgstr "Profile photo"
+
+msgid "Sobre ti"
+msgstr "About you"
+
+msgid "Sube una (o arrástrala, o pega su enlace) y elige qué parte se ve. Sale en tu perfil, en el engranaje y donde aparezcas en las mesas."
+msgstr "Upload one (or drag it, or paste its link) and choose which part shows. It appears on your profile, in the gear and wherever you appear at the tables."
+
+msgid "Lo que quieras contar: quién eres, a qué te gusta jugar, tus personajes favoritos… Admite **negrita**, *cursiva*, _subrayado_ y -tachado-."
+msgstr "Whatever you want to tell: who you are, what you like to play, your favourite characters… It accepts **bold**, *italic*, _underlined_ and -struck-."
+
+#, python-format
+msgid "¿Borrar la escena «%(t)s» y todos sus mensajes? No se puede deshacer."
+msgstr "Delete the scene «%(t)s» and all its messages? This cannot be undone."
+
+msgid "Borrar este mensaje"
+msgstr "Delete this message"
+
+msgid "¿Borrar este mensaje? No se puede deshacer."
+msgstr "Delete this message? This cannot be undone."
+
+msgid "Editar escena"
+msgstr "Edit scene"
+
+msgid "Borrar la escena"
+msgstr "Delete the scene"
+
+msgid "Con todos sus mensajes y sus imágenes. Si ya la cerraste, su suceso sigue en la línea del tiempo: se borra allí."
+msgstr "With all its messages and pictures. If you already closed it, its event stays in the timeline: delete it there."
+
+msgid "Borrar la sesión"
+msgstr "Delete the session"
+
+msgid "Lo que pasó en ella se queda, sin sesión: sus sucesos de la línea del tiempo, los tramos del viaje, sus rumores y las aventuras que empiezan o acaban en ella."
+msgstr "What happened in it stays, without a session: its timeline events, the legs of the journey, its rumours and the adventures that start or end in it."
+
+#, python-format
+msgid "¿Borrar la sesión %(n)s? No se puede deshacer."
+msgstr "Delete session %(n)s? This cannot be undone."
+
+msgid "Borrarla"
+msgstr "Delete it"
+
+msgid "Con sus objetivos. Si es una aventura con misiones dentro, las misiones se quedan, como aventuras sueltas."
+msgstr "With its objectives. If it is an adventure with missions inside, the missions stay, as separate adventures."
+
+#, python-format
+msgid "¿Borrar «%(t)s»? No se puede deshacer."
+msgstr "Delete «%(t)s»? This cannot be undone."
+
+#, python-format
+msgid "¿Borrar el mapa «%(name)s» con sus lugares, la ruta del grupo y sus regiones de clima? Las páginas del Mundo de esos lugares se quedan. No se puede deshacer."
+msgstr "Delete the map «%(name)s» with its places, the party's route and its weather regions? The World pages of those places stay. This cannot be undone."
+
+msgid "Borrar mapa"
+msgstr "Delete map"
+
+msgid "Hilos rojos"
+msgstr "Red threads"
+
+msgid "Quitar este hilo"
+msgstr "Remove this thread"

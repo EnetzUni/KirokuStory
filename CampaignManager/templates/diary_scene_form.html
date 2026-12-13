@@ -3,10 +3,14 @@
 {% block diary %}
 <form method="post" class="tarjeta lectura">
     {% csrf_token %}
-    <h2>{% translate "Nueva escena" %}</h2>
+    <h2>{% if object %}{% translate "Editar escena" %}{% else %}{% translate "Nueva escena" %}{% endif %}</h2>
     {{ form.non_field_errors }}
     {% for field in form %}{% include "partials/field.html" %}{% endfor %}
     <div class="fila-s"><button type="submit" class="btn btn-principal">{% translate "Guardar" %}</button>
-        <a class="btn" href="{% url 'diary_scenes' campaign.pk %}">{% translate "Cancelar" %}</a></div>
+        <a class="btn" href="{% if object %}{% url 'diary_scene' campaign.pk object.pk %}{% else %}{% url 'diary_scenes' campaign.pk %}{% endif %}">{% translate "Cancelar" %}</a></div>
 </form>
+{% if object %}{% url 'diary_scene_delete' campaign.pk object.pk as url %}
+{% translate "Borrar la escena" as titulo %}{% translate "Con todos sus mensajes y sus imágenes. Si ya la cerraste, su suceso sigue en la línea del tiempo: se borra allí." as texto %}
+{% blocktranslate with t=object.title asvar confirmar %}¿Borrar la escena «{{ t }}» y todos sus mensajes? No se puede deshacer.{% endblocktranslate %}
+{% include "partials/delete_zone.html" %}{% endif %}
 {% endblock %}

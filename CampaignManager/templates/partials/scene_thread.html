@@ -11,8 +11,13 @@ starts a new line (mesa.js «Escenas»). Without JavaScript the list is a set of
             <span class="pequeno atenuado">{% if scene.is_open %}{% translate "Abierta" %}{% else %}{% translate "Cerrada · está en la línea del tiempo" %}{% endif %} · {% if scene.location %}<a href="{% url 'world_page' campaign.pk scene.location.slug %}">{{ scene.location.title }}</a>{% else %}{% translate "Sin lugar" %}{% endif %} · {% translate "Participan" %}: {% for c in scene.participants.all %}{{ c.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</span>
         </div>
         {% if is_master %}
+        <div class="fila-s chat-acciones">
         <form method="post" action="{% url 'diary_scene_toggle' campaign.pk scene.pk %}" data-ajax data-target="#escena" class="en-linea">{% csrf_token %}
             <button type="submit" class="btn btn-pequeno">{% if scene.is_open %}{% translate "Cerrar escena y pasarla a la línea del tiempo" %}{% else %}{% translate "Reabrir escena" %}{% endif %}</button></form>
+        <a class="btn btn-pequeno" href="{% url 'diary_scene_edit' campaign.pk scene.pk %}">{% translate "Editar" %}</a>
+        <form method="post" action="{% url 'diary_scene_delete' campaign.pk scene.pk %}" class="en-linea">{% csrf_token %}
+            <button type="submit" class="btn btn-pequeno btn-texto enlace-borrar" data-confirmar="{% blocktranslate with t=scene.title %}¿Borrar la escena «{{ t }}» y todos sus mensajes? No se puede deshacer.{% endblocktranslate %}">{% translate "Borrar" %}</button></form>
+        </div>
         {% endif %}
     </div>
     <ol class="chat-mensajes lista-limpia" data-chat-lista>
@@ -33,6 +38,8 @@ starts a new line (mesa.js «Escenas»). Without JavaScript the list is a set of
                 {% with images=item.post.images.all %}{% if images %}
                 <div class="chat-imagenes">{% for image in images %}<button type="button" class="chat-imagen" data-ver-imagen="{{ image.url }}" data-pie="{{ item.name }}" aria-label="{% translate 'Ver la imagen entera' %}"><img src="{{ image.url }}" referrerpolicy="no-referrer" alt="" loading="lazy" decoding="async"></button>{% endfor %}</div>
                 {% endif %}{% endwith %}
+                {% if is_master %}<form method="post" action="{% url 'diary_post_delete' campaign.pk item.post.pk %}" data-ajax data-target="#escena" class="chat-borrar">{% csrf_token %}
+                    <button type="submit" class="btn btn-pequeno btn-texto" title="{% translate 'Borrar este mensaje' %}" data-confirmar="{% translate '¿Borrar este mensaje? No se puede deshacer.' %}"><span aria-hidden="true">✕</span><span class="sr-only">{% translate "Borrar este mensaje" %}</span></button></form>{% endif %}
                 {% if item.post.roll %}<span class="tirada"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#606C38" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 21 7v10l-9 5-9-5V7z"></path><path d="M12 2 7.5 14h9z"></path></svg>{{ item.post.roll }}</span>{% endif %}
             </div>
         </li>

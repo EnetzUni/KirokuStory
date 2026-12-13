@@ -38,4 +38,8 @@
     <div class="fila-s"><button type="submit" class="btn btn-principal">{% translate "Guardar" %}</button>
         <a class="btn" href="{% url 'diary' campaign.pk %}">{% translate "Cancelar" %}</a></div>
 </form>
+{% if object %}{% url 'diary_quest_delete' campaign.pk object.pk as url %}
+{% translate "Borrarla" as titulo %}{% translate "Con sus objetivos. Si es una aventura con misiones dentro, las misiones se quedan, como aventuras sueltas." as texto %}
+{% blocktranslate with t=object.title asvar confirmar %}¿Borrar «{{ t }}»? No se puede deshacer.{% endblocktranslate %}
+{% include "partials/delete_zone.html" %}{% endif %}
 {% endblock %}

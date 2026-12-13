@@ -1356,6 +1356,34 @@
   }
   if ($(".linaje-grupo").length) { showLineages(); }
   $(document).on("change", "input[data-raza]", showLineages);
+  // The subclasses of the chosen class (with «Todavía no» checked if none is), and the fields of an «Otra…» card while it
+  // is chosen (its name, maybe its speed or magic).
+  function showSubclasses() {
+    var chosen = $("#creador, #corregir").find("input[name=char_class]:checked").val();
+    $(".subclase-grupo").each(function () {
+      var mine = chosen !== undefined && String($(this).data("de-clase")) === chosen;
+      $(this).prop("hidden", !mine);
+      if (!mine) { $(this).find("input").prop("checked", false); }
+      else if (!$(this).find("input:checked").length) { $(this).find("input").first().prop("checked", true).trigger("change"); }
+    });
+  }
+  function showOtherFields() {
+    $("[data-otra-de]").each(function () {
+      var name = this.getAttribute("data-otra-de");
+      var open = $(this).closest("form").find("input[name='" + name + "'][value='otra']:checked").length > 0;
+      this.toggleAttribute("data-abierta", open || $(this).find(".errorlist").length > 0);
+    });
+  }
+  if ($(".subclase-grupo").length) { showSubclasses(); }
+  if ($("[data-otra-de]").length) { showOtherFields(); }
+  $(document).on("change", "#creador input[name=char_class], #corregir input[name=char_class]", showSubclasses);
+  $(document).on("change", "#creador input[type=radio], #corregir input[type=radio], #subir-nivel input[type=radio]", function () {
+    showOtherFields();
+    if (this.value === "otra" && this.checked) {
+      var box = $("[data-otra-de='" + this.name + "']")[0];
+      if (box) { box.scrollIntoView({ block: "nearest" }); }
+    }
+  });
 
   // Point buy: points left and modifiers while typing (the server checks them again).
   var POINT_COST = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9 };
@@ -1877,6 +1905,7 @@
       entries.forEach(function (entry) { if (!entry.hidden && window.getComputedStyle(entry).display !== "none") { left++; } });
       group.hidden = entries.length > 0 && left === 0;
     });
+    rumoursSteps();
   }
   function applyRumoursView() {
     var view = document.querySelector(".rumores-vista");
@@ -1899,20 +1928,72 @@
   $(document).on("input", ".rumores-buscar input[type=search]", rumoursCount);
   $(document).on("mesa:actualizado", applyRumoursView);
   applyRumoursView();
-  // ↑ and ↓ on a rumour open the one above or below that is shown; the list scrolls inside itself to keep it in view.
-  $(document).on("keydown", ".foro-compacta .foro-item", function (event) {
-    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") { return; }
-    var list = $(this).closest(".foro-lista")[0];
-    var items = $(list).find(".foro-item").filter(function () {
+  // ‹ › over the one open, and ↑ ↓ on the list, open the one before or after among those in the list now (not those a
+  // filter, the search or a folded block leaves out); the list scrolls inside itself to keep it in view. «12 de 45» says
+  // where it is.
+  function rumoursInList() {
+    return $(".foro-compacta .foro-lista .foro-item").filter(function () {
       var entry = $(this).closest(".foro-entrada")[0];
-      return !entry.hidden && window.getComputedStyle(entry).display !== "none";
+      return !entry.hidden && window.getComputedStyle(entry).display !== "none" && !$(entry).closest("details:not([open]), [hidden]").length;
     }).get();
-    var next = items[items.indexOf(this) + (event.key === "ArrowDown" ? 1 : -1)];
-    if (!next) { return; }
-    event.preventDefault();
-    next.focus({ preventScroll: true });
-    next.scrollIntoView({ block: "nearest" }); // the list first; the page only if the list itself is not all in view
+  }
+  function rumoursSteps() {
+    var box = document.querySelector("[data-rumores-pasos]");
+    if (!box) { return; }
+    var items = rumoursInList(), open = document.querySelector(".foro-compacta .foro-item.on"), at = items.indexOf(open);
+    box.hidden = !items.length;
+    var where = box.querySelector("[data-rumores-posicion]");
+    if (where) { where.textContent = (at < 0 ? "–" : at + 1) + " de " + items.length; }
+    $(box).find("[data-rumores-paso='-1']").prop("disabled", at === 0);
+    $(box).find("[data-rumores-paso='1']").prop("disabled", at === items.length - 1);
+  }
+  function rumoursGo(step, fromList) {
+    var items = rumoursInList(), open = document.querySelector(".foro-compacta .foro-item.on"), at = items.indexOf(open);
+    var next = at < 0 ? items[step > 0 ? 0 : items.length - 1] : items[at + step];
+    if (!next) { return false; }
+    if (fromList) {
+      next.focus({ preventScroll: true });
+      next.scrollIntoView({ block: "nearest" }); // the list first; the page only if the list itself is not all in view
+    } else {
+      // From the panel: only the list moves, never the page.
+      var list = $(next).closest(".foro-lista")[0], r = next.getBoundingClientRect(), l = list.getBoundingClientRect();
+      var head = $(next).closest(".rumores-grupo").children("summary")[0], top = l.top + (head ? head.offsetHeight : 0);
+      if (r.top < top) { list.scrollTop -= top - r.top; } else if (r.bottom > l.bottom) { list.scrollTop += r.bottom - l.bottom; }
+    }
     next.click();
+    return true;
+  }
+  // On a wide screen the list ends where the window does: no page longer than the window because of it.
+  function rumoursFit() {
+    $(".foro-js.foro-compacta .foro-lista").each(function () {
+      this.style.maxHeight = "";
+      if (window.getComputedStyle(this).position !== "sticky") { return; }
+      var top = $(this).closest(".foro")[0].getBoundingClientRect().top + window.scrollY; // where it starts, stuck or not
+      this.style.maxHeight = Math.max(420, window.innerHeight - top - 16) + "px";
+    });
+  }
+  $(window).on("resize", rumoursFit);
+  $(document).on("mesa:actualizado", rumoursFit);
+  rumoursFit();
+  $(document).on("click", ".foro-compacta [data-foro-abre]", rumoursSteps);
+  $(document).on("click", "[data-rumores-paso]", function () { rumoursGo(Number(this.getAttribute("data-rumores-paso")), false); });
+  $(document).on("keydown", ".foro-compacta .foro-item, .foro-compacta [data-rumores-paso]", function (event) {
+    if ((event.key !== "ArrowDown" && event.key !== "ArrowUp") || event.altKey || event.ctrlKey || event.metaKey) { return; }
+    if (rumoursGo(event.key === "ArrowDown" ? 1 : -1, $(this).is(".foro-item"))) { event.preventDefault(); }
+  });
+  document.addEventListener("toggle", function (event) {
+    if (event.target.matches && event.target.matches(".rumores-grupo")) { rumoursSteps(); }
+  }, true);
+  // The master's categories, a dropdown: it closes with Esc or a click anywhere else.
+  $(document).on("click", function (event) {
+    $(".rumores-categorias[open]").each(function () { if (!$.contains(this, event.target)) { this.open = false; } });
+  });
+  $(document).on("keydown", function (event) {
+    if (event.key !== "Escape") { return; }
+    $(".rumores-categorias[open]").each(function () {
+      this.open = false;
+      $(this).children("summary").trigger("focus");
+    });
   });
 
   // ---- Turnos: the cards are tiles that unfold (<details>) ----
@@ -2388,29 +2469,38 @@
   });
   // ---- The weather in motion (base.html .clima; the switch in the strip's weather, [data-clima-movimiento]) ----
   // What moves (the GIFs of rain, snow…, the storm's flashes, the fog drifting) follows the system's «reduce motion»,
-  // unless the reader chooses otherwise for this browser: «clima-mov-si» on <html> shows it moving anyway,
-  // «clima-mov-no» keeps it still always (mesa.css). Choosing what the system already says forgets the choice.
-  var MOTION_KEY = "clima:movimiento";
+  // unless the reader chose otherwise in «Configuración» (User.motion, preferences.py): the page comes with
+  // «clima-mov-si» (always moving) or «clima-mov-no» and «menos-movimiento» (nothing moves) on <html>. The switch
+  // changes that choice on the account ([data-ajustes], views_settings.settings_quick); choosing what the system
+  // already says goes back to the system. A choice once kept in this browser only is moved to the account.
+  var OLD_MOTION_KEY = "clima:movimiento";
   var systemStill = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
-  var motionChoice = null;
-  try { motionChoice = window.localStorage.getItem(MOTION_KEY); } catch (e) { /* not kept */ }
+  var rootClasses = document.documentElement.classList;
+  var motionChoice = rootClasses.contains("clima-mov-si") ? "si" : (rootClasses.contains("clima-mov-no") ? "no" : null);
   function weatherMoves() {
     return motionChoice === "si" || (motionChoice !== "no" && !(systemStill && systemStill.matches));
   }
   function applyMotion() {
-    var root = document.documentElement, moves = weatherMoves();
-    root.classList.toggle("clima-mov-si", motionChoice === "si");
-    root.classList.toggle("clima-mov-no", motionChoice === "no");
-    $("[data-clima-movimiento]").attr("aria-pressed", moves ? "true" : "false");
+    rootClasses.toggle("clima-mov-si", motionChoice === "si");
+    rootClasses.toggle("clima-mov-no", motionChoice === "no");
+    rootClasses.toggle("menos-movimiento", motionChoice === "no");
+    $("[data-clima-movimiento]").attr("aria-pressed", weatherMoves() ? "true" : "false");
   }
+  function keepMotion() {
+    var url = $("[data-clima-movimiento]").first().data("ajustes");
+    if (url) { $.post(url, { ajuste: "movimiento", valor: motionChoice || "" }); }
+  }
+  (function moveOldChoice() {
+    var old = null;
+    try { old = window.localStorage.getItem(OLD_MOTION_KEY); window.localStorage.removeItem(OLD_MOTION_KEY); } catch (e) { /* none */ }
+    if ((old === "si" || old === "no") && motionChoice === null) { motionChoice = old; keepMotion(); }
+  })();
   applyMotion();
   $(document).on("mesa:actualizado", applyMotion);
   $(document).on("click", "[data-clima-movimiento]", function () {
     var moves = !weatherMoves(), systemMoves = !(systemStill && systemStill.matches);
     motionChoice = moves === systemMoves ? null : (moves ? "si" : "no");
-    try {
-      if (motionChoice) { window.localStorage.setItem(MOTION_KEY, motionChoice); } else { window.localStorage.removeItem(MOTION_KEY); }
-    } catch (e) { /* not kept: only on this page */ }
     applyMotion();
+    keepMotion();
   });
 })(jQuery);

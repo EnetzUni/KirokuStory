@@ -78,16 +78,18 @@ Anything can be changed, with or without the rules; only data that would break i
                     <div data-segun-caja="race">{% include "partials/field.html" with field=form.subrace %}</div>
                 </div>
                 <details class="desplegable-extra"{% if new_race_open %} open{% endif %}>
-                    <summary>{% include "partials/icono.html" with nombre="mas" tam=18 %} {% translate "O una raza nueva" %}</summary>
+                    <summary>{% include "partials/icono.html" with nombre="mas" tam=18 %} {% translate "O una raza o un linaje nuevos" %}</summary>
                     <div class="rejilla-campos dos-campos">{% include "partials/field.html" with field=form.new_race %}{% include "partials/field.html" with field=form.new_race_speed %}</div>
+                    <div class="rejilla-campos dos-campos">{% include "partials/field.html" with field=form.new_subrace %}</div>
                 </details>
                 <div class="rejilla-campos dos-campos">
                     {% include "partials/field.html" with field=form.char_class %}
                     <div data-segun-caja="char_class">{% include "partials/field.html" with field=form.subclass %}</div>
                 </div>
                 <details class="desplegable-extra"{% if new_class_open %} open{% endif %}>
-                    <summary>{% include "partials/icono.html" with nombre="mas" tam=18 %} {% translate "O una clase nueva" %}</summary>
+                    <summary>{% include "partials/icono.html" with nombre="mas" tam=18 %} {% translate "O una clase o una subclase nuevas" %}</summary>
                     <div class="rejilla-campos dos-campos">{% include "partials/field.html" with field=form.new_class %}{% include "partials/field.html" with field=form.new_class_magic %}</div>
+                    <div class="rejilla-campos dos-campos">{% include "partials/field.html" with field=form.new_subclass %}</div>
                 </details>
             </section>
 

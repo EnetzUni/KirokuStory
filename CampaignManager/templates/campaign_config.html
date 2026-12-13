@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% load i18n mesa %}
+{% block title %}{{ campaign.name }} · {% translate "Configuración de la campaña" %}{% endblock %}
+{% block content %}
+{% comment %}
+A campaign's settings, for its masters (views_settings.campaign_config): what its assistant has, in one page, and the
+table's settings. Its general data is changed here; each other part says what it has now and opens where it is changed
+(a tab of the assistant, «Ajustes de la mesa», «Contadores»). The optional rules switch here too.
+{% endcomment %}
+<section class="pila" aria-labelledby="h-config-campana">
+    <nav class="migas" aria-label="{% translate 'Ruta' %}">
+        <a href="{% url 'home' campaign.pk %}">{{ campaign.name }}</a> <span aria-hidden="true">›</span> <span>{% translate "Configuración de la campaña" %}</span>
+    </nav>
+    <div class="cabeza-seccion">
+        <div class="pila-s" style="gap:2px">
+            <h1 id="h-config-campana">{% include "partials/icono.html" with nombre="engranaje" tam=26 %} {% translate "Configuración de la campaña" %}</h1>
+            <p class="ayuda">{% translate "Todo lo de la campaña en un sitio: lo del asistente y los ajustes de la mesa. Solo lo ven sus másters." %}</p>
+        </div>
+        <span class="fila-s">
+            <a class="btn btn-pequeno" href="{{ summary_url }}">{% include "partials/icono.html" with nombre="campana" tam=16 %} {% translate "Asistente de la campaña" %}</a>
+            <a class="btn btn-pequeno" href="{% url 'home' campaign.pk %}">{% translate "Ir a la campaña" %} →</a>
+        </span>
+    </div>
+
+    <div class="asistente">
+        <nav class="guia" aria-label="{% translate 'Partes de la configuración' %}">
+            <div class="guia-progreso">
+                <span>{% blocktranslate with n=parts_done total=parts_total %}<b>{{ n }} de {{ total }}</b> partes con contenido{% endblocktranslate %}</span>
+                <span class="barra"><span style="width:{% widthratio parts_done parts_total 100 %}%"></span></span>
+            </div>
+            <ol>
+                {% for key, label in sections %}
+                <li><a href="#{{ key }}"><span class="guia-marca">{{ forloop.counter }}</span><span class="guia-texto">{% translate label %}</span></a></li>
+                {% endfor %}
+            </ol>
+        </nav>
+
+        <div class="pila">
+            {# ---- General: the assistant's first tab, the clock of the world and the master's notice ---- #}
+            <form id="general" method="post" class="tarjeta pila ajustes-parte" novalidate data-editor action="{% url 'campaign_config' campaign.pk %}#general" aria-labelledby="h-general">
+                {% csrf_token %}
+                <h2 id="h-general">{% include "partials/icono.html" with nombre="basico" tam=20 %} {% translate "General" %}</h2>
+                {% if form.non_field_errors %}<div class="aviso">{{ form.non_field_errors }}</div>{% endif %}
+                {% include "partials/field.html" with field=form.name %}
+                {% include "partials/field.html" with field=form.description %}
+                <div class="rejilla-s ajustes-dos">
+                    {% include "partials/field.html" with field=form.start_date %}
+                    {% include "partials/field.html" with field=form.time_zone %}
+                    {% include "partials/field.html" with field=form.world_year %}
+                    {% include "partials/field.html" with field=form.world_day %}
+                </div>
+                {% include "partials/field.html" with field=form.ruleset %}
+                {% include "partials/field.html" with field=form.status %}
+                {% include "partials/field.html" with field=form.notice %}
+                <div class="editor-pie">
+                    <button class="btn btn-principal" data-guardar>{% translate "Guardar" %}</button>
+                    <span class="estado-cambios" data-estado-cambios data-sin-guardar="{% translate 'Cambios sin guardar' %}"><span class="atajo" title="{% translate 'Guardar con el teclado' %}">Ctrl + S</span></span>
+                </div>
+            </form>
+
+            {# ---- Who plays ---- #}
+            <section id="mesa" class="tarjeta pila ajustes-parte" aria-labelledby="h-quien">
+                <div class="cabeza-seccion">
+                    <h2 id="h-quien">{% include "partials/icono.html" with nombre="mesa" tam=20 %} {% translate "Quién juega" %}</h2>
+                    <a class="btn btn-pequeno" href="{{ people_url }}">{% translate "Cambiar quién juega" %}</a>
+                </div>
+                <div class="fila-s"><span class="etiqueta">{% translate "Másters" %}</span>{% for u in masters %}<a class="persona-chip" href="{% url 'profile' u.username %}">{% include "partials/user_avatar.html" with u=u clase="pequeno" %}{{ u.display_name }}</a>{% endfor %}</div>
+                <div class="fila-s"><span class="etiqueta">{% translate "Jugadores" %}</span>{% for u in players %}<a class="persona-chip" href="{% url 'profile' u.username %}">{% include "partials/user_avatar.html" with u=u clase="pequeno" %}{{ u.display_name }}</a>{% empty %}<span class="atenuado pequeno">{% translate "Nadie todavía." %}</span>{% endfor %}</div>
+            </section>
+
+            {# ---- The assistant's content tabs: what each has, and the way to it ---- #}
+            <section id="contenido" class="tarjeta pila ajustes-parte" aria-labelledby="h-contenido">
+                <div class="cabeza-seccion">
+                    <h2 id="h-contenido">{% include "partials/icono.html" with nombre="resumen" tam=20 %} {% translate "Contenido" %}</h2>
+                    <a class="btn btn-pequeno" href="{{ summary_url }}">{% translate "Abrir el asistente" %}</a>
+                </div>
+                <p class="ayuda">{% translate "Las pestañas del asistente. Cada una se abre en su sitio, con lo que ya tiene." %}</p>
+                <div class="resumen-partes">
+                    {% for t in content %}
+                    <a class="parte{% if t.done %} lista{% else %} vacia{% endif %}" href="{{ t.url }}">
+                        <span class="parte-cabeza">{% include "partials/icono.html" with nombre=t.icon %}{% translate t.label %}</span>
+                        <span>{% if t.count is not None %}{{ t.count }}{% elif t.done %}{% translate "Hecho" %}{% else %}{% translate "Sin empezar" %}{% endif %}</span>
+                        <span class="pequeno">{% if t.done %}{% translate "Editar" %} →{% else %}{% translate "Empezar" %} →{% endif %}</span>
+                    </a>
+                    {% endfor %}
+                </div>
+            </section>
+
+            {# ---- The table's ambience: backdrop and weather (Ajustes de la mesa) ---- #}
+            <section id="ambiente" class="tarjeta pila ajustes-parte" aria-labelledby="h-ambiente">
+                <div class="cabeza-seccion">
+                    <h2 id="h-ambiente">{% include "partials/icono.html" with nombre="imagen" tam=20 %} {% translate "Fondo y clima" %}</h2>
+                    <a class="btn btn-pequeno" href="{% url 'table_settings' campaign.pk %}">{% translate "Ajustes de la mesa" %}</a>
+                </div>
+                <div class="rejilla-s ajustes-dos">
+                    <a class="ajuste-resumen" href="{% url 'table_settings' campaign.pk %}#fondo">
+                        {% if backdrop_url %}<span class="ajuste-miniatura" style="background-image:url('{{ backdrop_url }}')" aria-hidden="true"></span>{% endif %}
+                        <span><span class="etiqueta">{% translate "Fondo" %}</span><b>{% if backdrop_name %}{% translate backdrop_name %}{% else %}{% translate "Sin fondo" %}{% endif %}</b></span>
+                    </a>
+                    <a class="ajuste-resumen" href="{% url 'table_settings' campaign.pk %}#clima">
+                        <span class="ajuste-icono" aria-hidden="true">{{ weather.icon }}</span>
+                        <span><span class="etiqueta">{% translate "Clima" %}</span><b>{% translate weather.name %}</b>
+                            <small class="atenuado">{% if campaign.weather_aid %}{% translate "Recordatorio en cada página" %}{% else %}{% translate "Sin recordatorio" %}{% endif %}</small></span>
+                    </a>
+                </div>
+            </section>
+
+            {# ---- The optional rules: they switch here, as in «Ajustes de la mesa» ---- #}
+            <section id="reglas" class="tarjeta pila ajustes-parte" aria-labelledby="h-reglas-config">
+                <h2 id="h-reglas-config">⚖️ {% translate "Reglas opcionales" %}</h2>
+                {% for key, label, on, text in optional_rules %}
+                <div class="fila-s regla-config">
+                    <form method="post" action="{% url 'table_rules' campaign.pk %}">{% csrf_token %}<input type="hidden" name="regla" value="{{ key }}"><input type="hidden" name="next" value="{% url 'campaign_config' campaign.pk %}#reglas">
+                        <button type="submit" class="mesa-interruptor" role="switch" aria-checked="{{ on|yesno:'true,false' }}" name="valor" value="{% if on %}0{% else %}1{% endif %}" aria-label="{% translate label %}">
+                            <span class="palanca{% if on %} on{% endif %}" aria-hidden="true"><i></i></span></button>
+                    </form>
+                    <span class="pila-s" style="gap:0;flex:1 1 220px"><b>{% translate label %}</b><span class="ayuda">{% translate text %}</span></span>
+                </div>
+                {% endfor %}
+                <p class="ayuda"><a href="{% url 'table_settings' campaign.pk %}#reglas">{% translate "Cómo va cada uno del grupo con ellas" %} →</a></p>
+            </section>
+
+            {# ---- Counters ---- #}
+            <section id="contadores" class="tarjeta pila ajustes-parte" aria-labelledby="h-contadores-config">
+                <div class="cabeza-seccion">
+                    <h2 id="h-contadores-config">🧮 {% translate "Contadores" %}</h2>
+                    <a class="btn btn-pequeno" href="{% url 'counters' campaign.pk %}">{% if own_counters.total %}{% translate "Gestionar contadores" %}{% else %}+ {% translate "Crear un contador" %}{% endif %}</a>
+                </div>
+                <p class="ayuda">{% if own_counters.total %}{% blocktranslate count n=own_counters.total with on=own_counters.on %}{{ n }} contador propio, {{ on }} encendido.{% plural %}{{ n }} contadores propios, {{ on }} encendidos.{% endblocktranslate %}{% else %}{% translate "Ninguno todavía: Cordura, Estrés, un reloj de amenaza…" %}{% endif %}</p>
+            </section>
+
+            {# ---- The player's view ---- #}
+            <section id="vista" class="tarjeta pila ajustes-parte" aria-labelledby="h-vista">
+                <h2 id="h-vista">{% include "partials/icono.html" with nombre="ojo" tam=20 %} {% translate "Vista de jugador" %}</h2>
+                <p class="ayuda">{% translate "Ver la mesa como la ven tus jugadores: sin la vida de los enemigos, sin lo oculto y sin tus herramientas. También está en la cabecera, con el ojo." %}</p>
+                <div>{% include "partials/player_view_switch.html" with boton="btn" %}</div>
+            </section>
+
+            {# ---- Deleting it: it asks first, on a page of its own ---- #}
+            <section id="peligro" class="tarjeta pila ajustes-parte zona-peligro" aria-labelledby="h-peligro">
+                <h2 id="h-peligro">{% translate "Borrar la campaña" %}</h2>
+                <p class="ayuda">{% translate "Para siempre: sus páginas, sesiones, mapas y personajes que solo estén en ella. Antes de borrar te dice qué se pierde." %}</p>
+                <div><a class="btn enlace-borrar" href="{% url 'campaign_delete' campaign.pk %}">{% translate "Borrar la campaña…" %}</a></div>
+            </section>
+        </div>
+    </div>
+</section>
+{% endblock %}

@@ -1,0 +1,8 @@
+{% load i18n %}{% comment %}The master's «Borrar» at the foot of an editor: what goes with it, and a button that asks first.
+`url`: where it posts; `titulo`, `texto`: what is deleted and what stays; `confirmar`: the question. Outside the
+editor's own form (forms cannot nest).{% endcomment %}
+<form method="post" action="{{ url }}" class="tarjeta pila-s zona-peligro lectura">{% csrf_token %}
+    <h2>{{ titulo }}</h2>
+    <p class="ayuda">{{ texto }}</p>
+    <div><button type="submit" class="btn btn-peligro" data-confirmar="{{ confirmar }}">{{ titulo }}</button></div>
+</form>

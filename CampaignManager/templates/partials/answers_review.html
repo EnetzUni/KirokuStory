@@ -1,0 +1,29 @@
+{% load i18n %}{% comment %}
+What its player wrote by hand (race, lineage, class, subclass: «Otra…») while a master has not made it final. The
+player plays with it meanwhile and can change it; the master accepts it (the sheet is final) or rejects it with a note
+(the player is told to update it). Inside #ficha: the buttons answer by AJAX.
+{% endcomment %}{% url 'character_answers' campaign.pk character.pk as fix %}
+<div id="respuestas-propias" class="respuestas-propias {{ character.answers_review }}">
+    <div class="fila-s" style="justify-content:space-between">
+        <b>{% if character.answers_review == "pendiente" %}{% translate "Ficha provisional" %}{% else %}{% translate "Ficha por actualizar" %}{% endif %}</b>
+        <span class="pastilla {% if character.answers_review == 'pendiente' %}p-ambar{% else %}p-coral{% endif %}">{{ character.get_answers_review_display }}</span>
+    </div>
+    {% if character.answers_review == "pendiente" %}
+    <p>{% if is_master %}{% blocktranslate with player=character.player.username|default:_("Su jugador") answers=own_answers %}{{ player }} escribió a mano {{ answers }}. Juega con ello mientras lo revisas.{% endblocktranslate %}
+       {% else %}{% blocktranslate with answers=own_answers %}Escribiste a mano {{ answers }}. Puedes jugar con ello mientras el máster lo revisa; cuando lo acepte, la ficha será definitiva.{% endblocktranslate %}{% endif %}</p>
+    {% else %}
+    <p>{% if is_master %}{% blocktranslate with answers=own_answers %}Rechazaste {{ answers }}: esperando a que su jugador actualice la ficha.{% endblocktranslate %}
+       {% else %}{% blocktranslate with answers=own_answers %}El máster ha rechazado {{ answers }}: actualiza la ficha.{% endblocktranslate %}{% endif %}
+       {% if character.answers_note %}<br><span class="pequeno">{% translate "Nota del máster" %}: {{ character.answers_note }}</span>{% endif %}</p>
+    {% endif %}
+    {% if is_master %}
+    <form method="post" action="{{ act }}" data-ajax data-target="#ficha" class="fila-s" style="align-items:flex-end">{% include "partials/sheet_hidden.html" %}
+        {% if character.answers_review == "pendiente" %}<div class="campo" style="flex:1 1 240px;margin:0"><label for="propias-nota">{% translate "Nota para el jugador si lo rechazas (opcional)" %}</label><input id="propias-nota" class="entrada" name="nota" maxlength="2000"></div>{% endif %}
+        <button class="btn btn-pequeno btn-bien" name="accion" value="propias_aceptar">{% if character.answers_review == "pendiente" %}{% translate "Aceptar" %}{% else %}{% translate "Aceptarlo igualmente" %}{% endif %}</button>
+        {% if character.answers_review == "pendiente" %}<button class="btn btn-pequeno btn-peligro" name="accion" value="propias_rechazar">{% translate "Rechazar" %}</button>{% endif %}
+        <a class="btn btn-pequeno btn-texto" href="{% url 'character_edit' campaign.pk character.pk %}#parte-raza">{% translate "Cambiarlo tú" %}</a>
+    </form>
+    {% else %}
+    <div class="fila-s"><a class="btn btn-pequeno{% if character.answers_review == 'rechazada' %} btn-principal{% endif %}" href="{{ fix }}">{% if character.answers_review == "rechazada" %}{% translate "Actualizar raza y clase" %}{% else %}{% translate "Cambiar raza y clase" %}{% endif %}</a></div>
+    {% endif %}
+</div>

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% load i18n mesa %}
+{% block title %}{% translate "Raza y clase" %} · {{ character.name }}{% endblock %}
+{% block content %}
+{% comment %}
+A player updates the race, lineage, class and subclass of their character with the creator's cards: after the master
+rejected what they wrote by hand (with the master's note), or while it waits. Choosing from the lists makes the sheet
+final; writing by hand again sends it to the masters to review.
+{% endcomment %}
+<section class="pila" aria-labelledby="h-respuestas">
+    <nav class="migas" aria-label="{% translate 'Ruta' %}"><a href="{% url 'characters' campaign.pk %}">{% translate "Personajes" %}</a> <span aria-hidden="true">›</span> <a href="{% url 'sheet' campaign.pk character.pk %}">{{ character.name }}</a> <span aria-hidden="true">›</span> <span>{% translate "Raza y clase" %}</span></nav>
+    <div class="pila-s" style="gap:4px">
+        <h1 id="h-respuestas">{% blocktranslate with name=character.name %}Raza y clase de {{ name }}{% endblocktranslate %}</h1>
+        {% if character.answers_review == "rechazada" %}
+        <div class="aviso"><b>{% translate "El máster ha rechazado lo que escribiste a mano" %}{% if answers %}: {{ answers }}{% endif %}.</b>
+            {% if character.answers_note %}<br>{% translate "Nota del máster" %}: {{ character.answers_note }}{% endif %}
+            <br>{% translate "Elige de la lista o escribe otra cosa: lo de la lista deja la ficha definitiva; lo escrito a mano vuelve a pasar por el máster." %}</div>
+        {% else %}
+        <p class="atenuado">{% translate "Lo de la lista deja la ficha definitiva; lo escrito a mano lo revisa el máster, y mientras tanto juegas con ello." %}</p>
+        {% endif %}
+    </div>
+    <form id="corregir" method="post" class="tarjeta pila" novalidate>{% csrf_token %}
+        <h2 class="rotulo">{% translate "Raza y linaje" %}</h2>
+        {% include "partials/creator_race.html" with form=race_form %}
+        <h2 class="rotulo">{% translate "Clase y subclase" %}</h2>
+        {% include "partials/creator_class.html" with form=class_form %}
+        <div class="editor-pie">
+            <span><button class="btn btn-principal">{% translate "Guardar" %}</button></span>
+            <span><a class="btn btn-texto" href="{% url 'sheet' campaign.pk character.pk %}">{% translate "Volver a la ficha" %}</a></span>
+        </div>
+    </form>
+</section>
+{% endblock %}

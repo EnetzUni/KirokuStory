@@ -146,12 +146,18 @@ The affinities are empty boxes; skills and saves show the ability modifier.
                     <button class="btn" name="accion" value="pagar">{% translate "Pagar" %}</button>
                     <button class="btn" name="accion" value="recibir">{% translate "Recibir" %}</button>
                 </fieldset>
+                {% if is_master %}
+                <span class="hoja-oro-pasos" role="group" aria-label="{% translate 'Subir o bajar el oro' %}">
+                {% for n in gold_steps reversed %}<button class="hoja-mini-btn" name="accion" value="oro_menos:{{ n }}"{% if not gold %} disabled{% endif %} aria-label="{% blocktranslate %}Quitar {{ n }} po{% endblocktranslate %}">−{{ n }}</button>{% endfor %}
+                {% for n in gold_steps %}<button class="hoja-mini-btn" name="accion" value="oro_mas:{{ n }}" aria-label="{% blocktranslate %}Sumar {{ n }} po{% endblocktranslate %}">+{{ n }}</button>{% endfor %}
+                </span>
+                {% endif %}
             </form>
             {% if load %}{% include "partials/load_bar.html" with paper=True %}{% endif %}
             <ul id="hoja-caja-inv" class="hoja-objetos caja-scroll">
                 {% for r in inventory %}
                 <li>
-                    <span class="hoja-objeto-nombre">{{ r.item.name }}{% if r.equipped %} <span class="hoja-equipado">{% translate "Equipado" %}</span>{% endif %}{% if load %} <span class="peso-objeto">{% if r.weight is not None %}{{ r.weight|kg }} kg{% else %}—{% endif %}</span>{% endif %}</span>
+                    <span class="hoja-objeto-nombre">{{ r.item.name }}{% if r.equipped %} <span class="hoja-equipado">{% translate "Equipado" %}</span>{% endif %}{% if load %} <span class="peso-objeto">{% if r.weight is not None %}{{ r.weight|kg }} kg{% else %}—{% endif %}</span>{% endif %}{% if r.ups %}<br>{% include "partials/upgrade_counts.html" with ups=r.ups %}{% endif %}</span>
                     <form method="post" action="{{ act }}" data-ajax data-target="#ficha">{% include "partials/sheet_hidden.html" %}<input type="hidden" name="valor" value="{{ r.row.pk }}">
                         <fieldset class="hoja-fs hoja-fila-ctl"{% if not can_edit %} disabled{% endif %}>
                             {% if r.equipment %}
@@ -242,8 +248,12 @@ The affinities are empty boxes; skills and saves show the ability modifier.
                 <span class="hoja-rotulo"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="#BC6C25" d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7.1L12 17.3 5.8 21l1.6-7.1L2 9.2l7.1-.6z"></path></svg> {% translate "Habilidad única" %}</span>
                 {% if unique_skill.status == "aprobada" %}
                 <div class="texto-scroll hoja-dinamica">{% include "partials/unique_skill_card.html" with name=unique_skill.ability.name text=unique_skill.ability.description hint=enemy_dynamic owner="" %}</div>
+                {% elif unique_skill.status == "pendiente" %}
+                {# Provisional: usable while the master reviews it. #}
+                <span class="pastilla p-ambar" style="align-self:flex-start">{% translate "Provisional · pendiente del máster" %}</span>
+                <div class="texto-scroll hoja-dinamica">{% include "partials/unique_skill_card.html" with name=unique_skill.name text=unique_skill.description hint=False owner="" %}</div>
                 {% elif unique_skill %}
-                <p class="pequeno atenuado"><b>{{ unique_skill.name }}</b> · {% if unique_skill.status == "pendiente" %}{% translate "Pendiente del máster" %}{% else %}{% translate "Rechazada" %}{% endif %}</p>
+                <p class="pequeno atenuado"><b>{{ unique_skill.name }}</b> · {% translate "Rechazada: por actualizar" %}</p>
                 {% endif %}
             </div>
             {% if extra_dynamics or is_master and campaign.is_aegis %}<div class="hoja-gimmicks">{% include "partials/sheet_gimmicks.html" %}{% if is_master %}{% gimmick_bank_json %}{% endif %}</div>{% endif %}
